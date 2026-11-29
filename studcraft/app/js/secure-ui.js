@@ -1,4 +1,5 @@
 // The encrypted Drive panel. Passphrases live only in their input fields and are cleared after use.
+import { allSelected, createSelection, plural } from './bulk-select.js';
 import { DRIVE_WEB_CLIENT_ID } from './drive-config.js';
 import { DriveError, createDriveRest, createGisAuth } from './drive-rest.js';
 import { LOST_PASSPHRASE_WARNING, MIN_PASSPHRASE, SecureError, passphraseProblem, randomId, toHex } from './secure-format.js';
@@ -172,6 +173,18 @@ export function createSecurePanel({ host, el, kv, durable, prefs, notify, snapsh
     });
   };
 
+  const picked = createSelection();
+
+  /** One write to the shared sync file, however many projects are chosen. */
+  const removeMany = (ids) => work(`Deleting ${plural(ids.length, 'project')}…`, async () => {
+    ui.confirm = null;
+    const removed = await sync.deleteProjects(ids);
+    if (ids.includes(project)) project = null;
+    await refresh();
+    picked.keepOnly((ui.projects ?? []).map((x) => x.project));
+    ui.message = `Deleted ${plural(removed, 'project')} from your encrypted sync file.`;
+  });
+
   const remove = (p) => work('Deleting…', async () => {
     await sync.deleteProject(p.project);
     if (project === p.project) project = null;
@@ -218,11 +231,30 @@ export function createSecurePanel({ host, el, kv, durable, prefs, notify, snapsh
     const actions = ui.confirm === key
       ? [el('span', { class: 'hint', text: 'Delete this project from your sync file on every device?' }), button('Delete', () => remove(p), 'btn danger', { id: 'secureDeleteYes' }), button('Keep', () => { ui.confirm = null; render(); }, 'btn ghost')]
       : [p.hasLayout || p.canRebuild ? button(p.hasLayout ? 'Open' : 'Rebuild from sample', () => open(p, p.heads[0]), 'btn ghost', { 'data-secure-open': p.project }) : null, button('Delete', () => { ui.confirm = key; render(); }, 'btn ghost', { 'data-secure-delete': p.project })];
-    return el('div', { class: 'list-item', 'data-secure-project': p.project },
-      el('div', {}, el('strong', { class: 'saved-title', text: p.title || 'Untitled' }), el('p', { text: `${p.width}×${p.height} studs · ${when(p.updatedAt)}` }),
+    const box = el('input', { type: 'checkbox', class: 'bulk-check', 'data-secure-select': p.project, 'aria-label': `Select ${p.title || 'Untitled'}`, ...(picked.has(p.project) ? { checked: '' } : {}), ...(ui.busy ? { disabled: '' } : {}),
+      onchange: () => { picked.toggle(p.project); render(); } });
+    return el('div', { class: 'list-item', 'data-secure-project': p.project }, box,
+      el('div', { class: 'bulk-body' }, el('strong', { class: 'saved-title', text: p.title || 'Untitled' }), el('p', { text: `${p.width}×${p.height} studs · ${when(p.updatedAt)}` }),
         p.details ? el('p', { class: 'hint', 'data-secure-details': '', text: detailsText(p.details) }) : null,
         p.hasLayout ? null : el('p', { class: 'hint', 'data-secure-nolayout': '', text: p.canRebuild ? 'Details only. No layout is stored, but it can be rebuilt from its built-in sample.' : 'Details only. No layout is stored, so there is nothing to open.' })),
       el('div', { class: 'list-actions' }, ...actions.filter(Boolean)));
+  }
+
+  function bulkBar() {
+    const all = (ui.projects ?? []).map((p) => p.project);
+    if (!all.length) return null;
+    const chosen = picked.ids().filter((id) => all.includes(id));
+    if (ui.confirm === 'bulk:selected' || ui.confirm === 'bulk:all') {
+      const ids = ui.confirm === 'bulk:all' ? all : chosen;
+      return el('div', { class: 'secure-conflict', id: 'secureBulkConfirm' },
+        el('p', { class: 'secure-warning', text: `Delete ${plural(ids.length, 'project')}? ${ids.length === 1 ? 'It is' : 'They are'} removed from your encrypted sync file on every synced device. Google Drive keeps earlier versions of that file for a limited time, so ${ids.length === 1 ? 'it' : 'they'} may still be recoverable from its version history for a while.` }),
+        el('div', { class: 'btn-row' }, button(`Delete ${plural(ids.length, 'project')}`, () => removeMany(ids), 'btn danger', { id: 'secureBulkYes' }), button('Keep', () => { ui.confirm = null; render(); }, 'btn ghost', { id: 'secureBulkNo' })));
+    }
+    const every = allSelected(picked, all);
+    return el('div', { class: 'bulk-bar' },
+      el('label', { class: 'switch' }, el('input', { type: 'checkbox', id: 'secureSelectAll', ...(every ? { checked: '' } : {}), ...(ui.busy ? { disabled: '' } : {}), onchange: (e) => { picked.setAll(all, e.target.checked); render(); } }), el('span', { text: 'Select all' })),
+      button(`Delete selected (${chosen.length})`, () => { ui.confirm = 'bulk:selected'; render(); }, 'btn ghost', { id: 'secureDeleteSelected', ...(chosen.length ? {} : { disabled: '' }) }),
+      button(`Delete all (${all.length})`, () => { ui.confirm = 'bulk:all'; render(); }, 'btn ghost', { id: 'secureDeleteAll' }));
   }
 
   function body() {
@@ -272,6 +304,7 @@ export function createSecurePanel({ host, el, kv, durable, prefs, notify, snapsh
       change,
       el('h3', { text: 'Encrypted projects' }),
       ui.unreadable ? el('p', { class: 'hint', text: `${ui.unreadable} sync file${ui.unreadable === 1 ? '' : 's'} could not be read and ${ui.unreadable === 1 ? 'was' : 'were'} left alone.` }) : null,
+      bulkBar(),
       el('div', { id: 'secureProjects', class: 'list' }, ...(ui.projects ?? []).map(projectRow)),
       ui.projects?.length === 0 ? el('p', { class: 'hint', text: 'No encrypted projects yet.' }) : null,
       ...legacy,
@@ -318,5 +351,7 @@ export function createSecurePanel({ host, el, kv, durable, prefs, notify, snapsh
     newProject: () => { project = null; },
     setProject: (id) => { project = id; },
     project: () => project,
+    /** Cloud Library ids that already have an encrypted copy. Empty when not connected or locked. */
+    copiedFromLibrary: async (ids) => (sync?.unlocked ? sync.copiedFrom(ids).catch(() => new Set()) : new Set()),
   };
 }

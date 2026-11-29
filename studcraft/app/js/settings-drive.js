@@ -32,3 +32,16 @@ export async function fetchVault({ drive }) {
 }
 
 export const markVaultRestored = (kv, file) => kv.set(SEEN, revisionOf(file));
+
+/** Every settings backup StudCraft can see. Normally one. */
+export const listVaults = ({ drive }) => drive.findAll(FILE_NAME);
+
+/** Moves the given settings backups to Google Drive's trash. Failures are returned, not thrown. */
+export async function trashVaults({ drive, kv }, files) {
+  const failed = [];
+  for (const f of files) {
+    try { await drive.trash(f.id); } catch { failed.push(f); }
+  }
+  if (!failed.length) await kv.del?.(SEEN);
+  return { moved: files.length - failed.length, failed };
+}
