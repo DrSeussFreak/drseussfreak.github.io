@@ -168,6 +168,14 @@
     <div class="btn-row">
       <button id="backupDrive" class="btn ghost" type="button">Back up to Google Drive</button>
       <button id="restoreDrive" class="btn ghost" type="button">Restore from Google Drive</button>
+      <button id="deleteBackupDrive" class="btn ghost" type="button">Delete settings backup</button>
+    </div>
+    <div id="deleteBackupConfirm" class="restore-review" hidden>
+      <p id="deleteBackupText"></p>
+      <div class="btn-row">
+        <button id="deleteBackupYes" class="btn danger" type="button">Move to Drive trash</button>
+        <button id="deleteBackupNo" class="btn ghost" type="button">Keep it</button>
+      </div>
     </div>
     <p id="backupUnconfigured" class="hint" hidden>Google Drive backup isn't configured yet.</p>
     <div id="backupStale" class="restore-review" hidden>
@@ -222,6 +230,7 @@
       <div class="row-between"><h2>Your saved mosaics</h2><button id="cloudRefresh" class="btn ghost" type="button">Refresh</button></div>
       <p class="hint">Saved mosaics do not include an image or manual stud edits. Samples can be rebuilt. For your own images, the settings are applied to the image open now. Brightness, contrast, and saturation are not saved.</p>
       <p id="libraryStatus" class="hint library-status" role="status"></p>
+      <div id="libraryBulk"></div>
       <div id="libraryList" class="list"></div>
     </div>
   </div>

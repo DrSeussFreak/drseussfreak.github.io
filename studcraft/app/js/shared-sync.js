@@ -403,17 +403,40 @@ export class SharedSync {
   adopt(project) { return this.#locked(async () => { this.#redirects.delete(project); }); }
 
   /** Removes it from every device on their next sync. A device that edited it first keeps its edit. */
-  deleteProject(project) {
+  deleteProject(project) { return this.deleteProjects([project]).then(() => undefined); }
+
+  /** Which Cloud Library items already have an encrypted copy here. Empty while locked. */
+  copiedFrom(sourceIds) {
+    return this.#locked(async () => {
+      const found = new Set();
+      if (!this.#keys) return found;
+      const local = (await this.#load('shared-local')) ?? emptyState();
+      for (const id of sourceIds) if (local.entries.has(await importedProjectId(this.#keys, id))) found.add(id);
+      return found;
+    });
+  }
+
+  /** Deletes several projects with one merge and one write to the shared file. Resolves to how many were removed. */
+  deleteProjects(projects) {
     return this.#locked(async () => {
       if (!this.#keys) throw locked();
       const local = (await this.#load('shared-local')) ?? emptyState();
-      const entry = local.entries.get(project);
-      if (!entry) return;
-      const entries = new Map(local.entries); entries.delete(project);
-      const tombstones = new Map(local.tombstones); tombstones.set(project, { project, version: entry.meta.version, at: this.now() });
+      const at = this.now();
+      const entries = new Map(local.entries);
+      const tombstones = new Map(local.tombstones);
+      let removed = 0;
+      for (const project of new Set(projects)) {
+        const entry = entries.get(project);
+        if (!entry) continue;
+        entries.delete(project);
+        tombstones.set(project, { project, version: entry.meta.version, at });
+        this.#redirects.delete(project);
+        removed += 1;
+      }
+      if (!removed) return 0;
       await this.#store('shared-local', { entries, tombstones, imported: local.imported });
-      this.#redirects.delete(project);
       await this.#sync();
+      return removed;
     });
   }
 

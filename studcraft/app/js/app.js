@@ -1,4 +1,5 @@
 // StudCraft web UI. All text from files, AI, or the engine is written with textContent.
+import { allSelected, createSelection, plural } from './bulk-select.js';
 import * as helpers from './engine.js';
 import { PROVIDERS, PROVIDER_IDS, createClients, createCoordinator, createTransport } from './ai.js';
 import { LIMITS, UserError, displayName, redact, validateImageBytes } from './security.js';
@@ -13,7 +14,7 @@ import { MAX_IMAGE_BYTES, toB64 } from './secure-format.js';
 import { createDraftStore } from './secure-sync.js';
 import { createBestKv } from './secure-store.js';
 import { createSecurePanel } from './secure-ui.js';
-import { StaleBackupError, backupVault, fetchVault, markVaultRestored } from './settings-drive.js';
+import { StaleBackupError, backupVault, fetchVault, listVaults, markVaultRestored, trashVaults } from './settings-drive.js';
 import { createExtras } from './extras.js';
 
 const $ = (id) => document.getElementById(id);
@@ -930,6 +931,49 @@ async function backupToDrive(replace = false) {
   }
 }
 
+let pendingVaultDelete = null;
+
+async function askDeleteBackup() {
+  clearPendingRestore();
+  clearStaleBackup();
+  pendingVaultDelete = null;
+  $('deleteBackupConfirm').hidden = true;
+  $('deleteBackupDrive').disabled = true;
+  backupMessage('Connecting to Google Drive…');
+  try {
+    const session = await secure.settingsDrive();
+    const files = await listVaults(session);
+    if (!files.length) { backupMessage('No settings backup was found in Google Drive.'); return; }
+    pendingVaultDelete = { session, files };
+    const n = files.length;
+    $('deleteBackupText').textContent = n === 1
+      ? `Move your settings backup (${FILE_NAME}) to Google Drive's trash? You can restore it from Drive's trash for about 30 days.`
+      : `Move all ${n} settings backups (${FILE_NAME}) to Google Drive's trash? You can restore them from Drive's trash for about 30 days.`;
+    $('deleteBackupConfirm').hidden = false;
+    backupMessage('');
+  } catch (e) {
+    backupMessage(driveBackupError(e));
+  } finally {
+    $('deleteBackupDrive').disabled = false;
+  }
+}
+
+async function confirmDeleteBackup() {
+  const pending = pendingVaultDelete;
+  pendingVaultDelete = null;
+  $('deleteBackupConfirm').hidden = true;
+  if (!pending) return;
+  backupMessage('Moving to Drive trash…');
+  try {
+    const { moved, failed } = await trashVaults(pending.session, pending.files);
+    backupMessage(failed.length
+      ? `Moved ${moved} to Drive trash. ${failed.length} could not be moved and ${failed.length === 1 ? 'is' : 'are'} still in Drive.`
+      : `Moved ${moved} settings backup${moved === 1 ? '' : 's'} to Google Drive's trash.`);
+  } catch (e) {
+    backupMessage(driveBackupError(e));
+  }
+}
+
 async function restoreFromDrive() {
   clearPendingRestore();
   clearStaleBackup();
@@ -994,7 +1038,7 @@ async function confirmRestore() {
 }
 
 /* ---------- account and Cloud Library ---------- */
-const library = { user: null, items: [], loaded: false, confirming: null, busy: false, epoch: 0 };
+const library = { user: null, items: [], loaded: false, confirming: null, busy: false, epoch: 0, picked: createSelection(), bulk: null, copies: new Set() };
 const cloud = createCloud({ storage: localStore(), onUser: showAccount });
 
 function libraryMessage(text, isError = false) {
@@ -1009,6 +1053,10 @@ function clearLibrary() {
   library.loaded = false;
   library.confirming = null;
   library.busy = false;
+  library.bulk = null;
+  library.copies = new Set();
+  library.picked.setAll([], false);
+  $('libraryBulk').replaceChildren();
   $('libraryList').replaceChildren();
   $('cloudTitle').value = '';
   $('cloudNotes').value = '';
@@ -1068,7 +1116,69 @@ function friendlyDate(ms) {
   return ms === null ? '' : new Date(ms).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
 }
 
+function renderLibraryBulk() {
+  const all = library.items.map((m) => m.id);
+  library.picked.keepOnly(all);
+  if (!all.length) { library.bulk = null; $('libraryBulk').replaceChildren(); return; }
+  const chosen = library.picked.ids();
+  const busy = library.busy ? { disabled: '' } : {};
+  if (library.bulk) {
+    const ids = library.bulk === 'all' ? all : chosen;
+    const copies = ids.filter((id) => library.copies.has(id)).length;
+    const copyText = copies === ids.length ? ' Each one has an encrypted copy in your Drive sync file, which stays.'
+      : copies ? ` ${copies} of them ${copies === 1 ? 'has' : 'have'} an encrypted copy in your Drive sync file, which stays. The rest have no encrypted copy.`
+      : ' None of them has an encrypted copy in your Drive sync file.';
+    $('libraryBulk').replaceChildren(el('div', { class: 'restore-review', id: 'libraryBulkConfirm' },
+      el('p', { class: 'secure-warning', text: `Permanently delete ${plural(ids.length, 'saved mosaic')} from the Cloud Library? The Cloud Library has no trash, so this cannot be undone.${copyText}` }),
+      el('div', { class: 'btn-row' },
+        el('button', { class: 'btn danger', type: 'button', id: 'libraryBulkYes', text: `Delete ${plural(ids.length, 'mosaic')} permanently`, onclick: () => deleteManySaved(ids), ...busy }),
+        el('button', { class: 'btn ghost', type: 'button', id: 'libraryBulkNo', text: 'Keep', onclick: () => { library.bulk = null; renderLibrary(); } }))));
+    return;
+  }
+  $('libraryBulk').replaceChildren(el('div', { class: 'bulk-bar' },
+    el('label', { class: 'switch' }, el('input', { type: 'checkbox', id: 'librarySelectAll', ...(allSelected(library.picked, all) ? { checked: '' } : {}), ...busy, onchange: (e) => { library.picked.setAll(all, e.target.checked); renderLibrary(); } }), el('span', { text: 'Select all' })),
+    el('button', { class: 'btn ghost', type: 'button', id: 'libraryDeleteSelected', text: `Delete selected (${chosen.length})`, onclick: () => askBulk('selected'), ...(chosen.length && !library.busy ? {} : { disabled: '' }) }),
+    el('button', { class: 'btn ghost', type: 'button', id: 'libraryDeleteAll', text: `Delete all (${all.length})`, onclick: () => askBulk('all'), ...busy })));
+}
+
+async function askBulk(kind) {
+  library.bulk = kind;
+  library.confirming = null;
+  try { library.copies = await secure?.copiedFromLibrary(library.items.map((m) => m.id)) ?? new Set(); } catch { library.copies = new Set(); }
+  renderLibrary();
+}
+
+/** Deletes in small batches. Anything that fails stays listed and selected. */
+async function deleteManySaved(ids) {
+  if (!library.bulk || library.busy) return;
+  const epoch = library.epoch;
+  library.bulk = null;
+  library.busy = true;
+  renderLibrary();
+  const failed = [];
+  let done = 0;
+  try {
+    for (let i = 0; i < ids.length; i += 10) {
+      const chunk = ids.slice(i, i + 10);
+      const results = await Promise.allSettled(chunk.map((id) => cloud.remove(id)));
+      if (epoch !== library.epoch) return;
+      results.forEach((r, j) => { if (r.status === 'fulfilled') done += 1; else failed.push(chunk[j]); });
+      const gone = new Set(chunk.filter((id) => !failed.includes(id)));
+      library.items = library.items.filter((m) => !gone.has(m.id));
+      libraryMessage(`Deleted ${done} of ${ids.length}…`);
+      renderLibrary();
+    }
+    library.picked.setAll(failed, true);
+    libraryMessage(failed.length
+      ? `Deleted ${plural(done, 'saved mosaic')}. ${failed.length} could not be deleted and ${failed.length === 1 ? 'is' : 'are'} still selected.`
+      : `Deleted ${plural(done, 'saved mosaic')}.`, failed.length > 0);
+  } finally {
+    if (epoch === library.epoch) { library.busy = false; renderLibrary(); }
+  }
+}
+
 function renderLibrary() {
+  renderLibraryBulk();
   $('libraryList').replaceChildren(...library.items.map((m) => {
     const meta = [`${m.width}×${m.height} studs`, `${m.pieces.toLocaleString('en-US')} pieces`, money(m.pab), friendlyDate(m.updatedAt)].filter(Boolean).join(' · ');
     const actions = library.confirming === m.id
@@ -1077,8 +1187,10 @@ function renderLibrary() {
         el('button', { class: 'btn ghost', type: 'button', text: 'Keep', onclick: () => { library.confirming = null; renderLibrary(); } })]
       : [el('button', { class: 'btn ghost', type: 'button', text: m.sample ? 'Rebuild' : 'Use settings', 'data-load': m.id, onclick: () => openSaved(m) }),
         el('button', { class: 'btn ghost', type: 'button', text: 'Delete', 'data-delete': m.id, onclick: () => { library.confirming = m.id; renderLibrary(); } })];
-    return el('div', { class: 'list-item', 'data-mosaic': m.id },
-      el('div', {},
+    const box = el('input', { type: 'checkbox', class: 'bulk-check', 'data-library-select': m.id, 'aria-label': `Select ${m.title}`, ...(library.picked.has(m.id) ? { checked: '' } : {}), ...(library.busy ? { disabled: '' } : {}),
+      onchange: () => { library.picked.toggle(m.id); renderLibrary(); } });
+    return el('div', { class: 'list-item', 'data-mosaic': m.id }, box,
+      el('div', { class: 'bulk-body' },
         el('strong', { class: 'saved-title', text: m.title }),
         el('p', { text: meta }),
         el('p', { text: m.sample ? 'Sample image can be rebuilt' : 'Settings only, no image stored' }),
@@ -1299,6 +1411,10 @@ function wire() {
   for (const id of ['backupDrive', 'restoreDrive']) for (const type of ['pointerenter', 'focus', 'touchstart']) $(id).addEventListener(type, () => secure?.prepareDrive(), { passive: true });
   $('backupDrive').addEventListener('click', () => backupToDrive());
   $('restoreDrive').addEventListener('click', restoreFromDrive);
+  $('deleteBackupDrive').addEventListener('pointerenter', () => secure?.prepareDrive(), { passive: true });
+  $('deleteBackupDrive').addEventListener('click', askDeleteBackup);
+  $('deleteBackupYes').addEventListener('click', confirmDeleteBackup);
+  $('deleteBackupNo').addEventListener('click', () => { pendingVaultDelete = null; $('deleteBackupConfirm').hidden = true; });
   $('backupReplace').addEventListener('click', () => backupToDrive(true));
   $('backupKeep').addEventListener('click', () => { clearStaleBackup(); backupMessage('Kept the backup in Google Drive. Nothing was uploaded.'); });
   $('confirmRestore').addEventListener('click', confirmRestore);
@@ -1446,6 +1562,7 @@ async function main() {
     $('backupUnconfigured').hidden = false;
     $('backupDrive').disabled = true;
     $('restoreDrive').disabled = true;
+    $('deleteBackupDrive').disabled = true;
   }
   extras = createExtras({
     el, engine: helpers, store, colors: state.colors, catalog: state.catalog.colors,
