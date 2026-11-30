@@ -4,10 +4,11 @@ import { PROVIDERS, PROVIDER_IDS, createTransport } from './ai.js';
 import { UserError, redact, validateImageBytes } from './security.js';
 import { SCENE_LIMITS, paintScene } from './drawing.js';
 import { KeyStore, MIN_PASSPHRASE, clearVault, decryptKeys, encryptKeys, readVault, writeVault } from './vault.js';
-import { createViewer, decodeModel } from './viewer3d.js';
+import { createViewer, decodeFinish, decodeModel } from './viewer3d.js';
 import { createViewFiller, missingSides } from './ai3d.js';
 import { SAMPLES } from './samples.js';
 import { drawLayerPlan } from './layerplan.js';
+import { createEditor } from './editor3d.js';
 import { TrackerAuthError, createPriceChecker, renderGoogleButton } from './pricecheck.js';
 import { DRIVE_WEB_CLIENT_ID } from './drive-config.js';
 import { accountScope, cleanAi, createDeviceKeys } from './device-keys.js';
@@ -98,9 +99,11 @@ const stageColor = () => getComputedStyle(document.documentElement).getPropertyV
 const colorOf = (id) => state.colors.get(id)?.hex ?? 0xa0a5a9;
 let viewer = null;
 let stepViewer = null;
+let editViewer = null;
+let editor = null;
 
 /* ---------- tabs ---------- */
-const TABS = ['studio', 'parts', 'guide', 'export', 'ai', 'library'];
+const TABS = ['studio', 'edit', 'parts', 'guide', 'export', 'ai', 'library'];
 function showTab(name) {
   for (const t of TABS) {
     $(`tab-${t}`).hidden = t !== name;
@@ -109,6 +112,7 @@ function showTab(name) {
   if (name === 'guide') renderStep();
   if (name === 'studio') viewer.draw();
   if (name === 'library') library?.render();
+  if (name === 'edit') { editor?.render(); editViewer?.setModel(state.model); }
   window.scrollTo({ top: 0 });
 }
 
@@ -192,6 +196,7 @@ function readConfig() {
   return {
     longest: Number($('longest').value), unit: $('unit').value, palette: $('palette').value, hollow: $('hollow').checked,
     tolerance: Number($('tolerance').value), depth: Number($('depth').value), clean: $('clean').checked, guess: $('guess').value,
+    shape: Number($('shape').value), snot: $('snot').checked, tileTop: $('tileTop').checked, edits: state.edits ?? '',
     costs: state.livePrices ? (state.cheaper ? 'opt|' : '') + Object.entries(state.livePrices).map(([k, v]) => `${k}=${v}`).join(',') : '',
   };
 }
@@ -236,6 +241,7 @@ async function runBuild() {
 function showModel() {
   const m = state.model;
   viewer.setModel(m);
+  if (!$('tab-edit').hidden) { editor?.render(); editViewer?.setModel(m); }
   $('emptyViewer').hidden = Boolean(m);
   for (const id of ['viewFront', 'viewSide', 'viewTop', 'viewIso']) $(id).disabled = !m;
   if (!m) {
@@ -285,13 +291,23 @@ function renderParts() {
 }
 
 /* ---------- guide ---------- */
+// Part3D order in the engine.
+const PART_IDS = ['3001', '3002', '3003', '3008', '3009', '3010', '3622', '3004', '3005', '3020', '3021', '3022', '3460', '3666', '3710', '3623', '3023', '3024', '87087', '4733', '3070b', '3069b', '3068b'];
+const PART_TITLES = ['Brick 2x4', 'Brick 2x3', 'Brick 2x2', 'Brick 1x8', 'Brick 1x6', 'Brick 1x4', 'Brick 1x3', 'Brick 1x2', 'Brick 1x1', 'Plate 2x4', 'Plate 2x3', 'Plate 2x2', 'Plate 1x8', 'Plate 1x6', 'Plate 1x4', 'Plate 1x3', 'Plate 1x2', 'Plate 1x1', 'Brick 1x1 with Stud on 1 Side', 'Brick 1x1 with Studs on 4 Sides', 'Tile 1x1', 'Tile 1x2', 'Tile 2x2'];
+
 function renderStep() {
   const m = state.model;
   if (!m) {
     stepViewer.setModel(null);
     $('stepTitle').textContent = 'Build guide';
     $('stepCount').textContent = '';
-    $('stepParts').replaceChildren(el('p', { class: 'hint', text: 'Build a model first.' }));
+    const tiles = new Map();
+  for (const t of finish.filter((f) => f.y === layer)) {
+    const key = `${t.part}-${t.color}-${t.facing === 0 ? 'top' : 'side'}`;
+    if (!tiles.has(key)) tiles.set(key, { part: PART_IDS[t.part], title: PART_TITLES[t.part], color: t.color, qty: 0, where: t.facing === 0 ? 'on top (smooth finish)' : 'clipped onto side studs' });
+    tiles.get(key).qty++;
+  }
+  $('stepParts').replaceChildren(el('p', { class: 'hint', text: 'Build a model first.' }));
     return;
   }
   const step = Math.min(Math.max(1, state.step), m.layers);
@@ -303,9 +319,8 @@ function renderStep() {
   $('stepCount').textContent = `${step} of ${m.layers}`;
   stepViewer.setModel(m, { maxLayer: layer, current: layer });
   const styles = getComputedStyle(document.documentElement);
-  const list = drawLayerPlan($('planCanvas'), m, state.bricks, layer, colorOf, { background: styles.getPropertyValue('--surface').trim() || '#ffffff', ink: styles.getPropertyValue('--ink').trim() || '#1e293b' });
-  const PART_IDS = ['3001', '3002', '3003', '3008', '3009', '3010', '3622', '3004', '3005', '3020', '3021', '3022', '3460', '3666', '3710', '3623', '3023', '3024'];
-  const PART_TITLES = ['Brick 2x4', 'Brick 2x3', 'Brick 2x2', 'Brick 1x8', 'Brick 1x6', 'Brick 1x4', 'Brick 1x3', 'Brick 1x2', 'Brick 1x1', 'Plate 2x4', 'Plate 2x3', 'Plate 2x2', 'Plate 1x8', 'Plate 1x6', 'Plate 1x4', 'Plate 1x3', 'Plate 1x2', 'Plate 1x1'];
+  const finish = decodeFinish(m);
+  const list = drawLayerPlan($('planCanvas'), m, state.bricks, layer, colorOf, { finish, background: styles.getPropertyValue('--surface').trim() || '#ffffff', ink: styles.getPropertyValue('--ink').trim() || '#1e293b' });
   const below = new Set(state.bricks.filter((b) => b.y === layer - 1).flatMap((b) => { const c = []; for (let dx = 0; dx < b.sx; dx++) for (let dz = 0; dz < b.sz; dz++) c.push(`${b.x + dx},${b.z + dz}`); return c; }));
   const loose = layer === 0 ? 0 : list.filter((b) => { for (let dx = 0; dx < b.sx; dx++) for (let dz = 0; dz < b.sz; dz++) if (!below.has(`${b.x + dx},${b.z + dz}`)) return true; return false; }).length;
   const groups = new Map();
@@ -317,12 +332,21 @@ function renderStep() {
   $('stepIntro').textContent = layer === 0
     ? `Start on a flat surface or baseplate. Place ${list.length} parts as shown, front edge toward you.`
     : `Build on top of layer ${layer}. Press each part down onto the green-dot studs.${loose ? ` ${loose} part${loose === 1 ? '' : 's'} hang over open space (red rings): hold ${loose === 1 ? 'it' : 'them'} until the next layer locks ${loose === 1 ? 'it' : 'them'} in.` : ''}`;
+  const tiles = new Map();
+  for (const t of finish.filter((f) => f.y === layer)) {
+    const key = `${t.part}-${t.color}-${t.facing === 0 ? 'top' : 'side'}`;
+    if (!tiles.has(key)) tiles.set(key, { part: PART_IDS[t.part], title: PART_TITLES[t.part], color: t.color, qty: 0, where: t.facing === 0 ? 'on top (smooth finish)' : 'clipped onto side studs' });
+    tiles.get(key).qty++;
+  }
   $('stepParts').replaceChildren(
     el('p', { class: 'hint', text: `${list.length} parts in this layer.` }),
     ...[...groups.values()].sort((a, b) => a.nums[0] - b.nums[0]).map((g) => el('div', { class: 'step-row' },
       swatch(g.color),
       el('strong', { text: `${g.qty}×` }),
-      el('span', {}, el('span', { text: `${g.title} (${g.part}) · ${state.colors.get(g.color)?.name ?? ''}` }), el('small', { text: ranges(g.nums) })))));
+      el('span', {}, el('span', { text: `${g.title} (${g.part}) · ${state.colors.get(g.color)?.name ?? ''}` }), el('small', { text: ranges(g.nums) })))),
+    ...(tiles.size ? [el('p', { class: 'hint', text: 'Then finish this layer:' })] : []),
+    ...[...tiles.values()].map((g) => el('div', { class: 'step-row' }, swatch(g.color), el('strong', { text: `${g.qty}×` }),
+      el('span', {}, el('span', { text: `${g.title} (${g.part}) · ${state.colors.get(g.color)?.name ?? ''}` }), el('small', { text: g.where })))));
   $('prevStep').disabled = step <= 1;
   $('nextStep').disabled = step >= m.layers;
 }
@@ -579,6 +603,7 @@ async function loadSample(sample) {
     await decodeToView(new Uint8Array(await blob.arrayBuffer()), side);
   }
   state.sample = sample.id;
+  state.edits = '';
   library?.detach();
   $('exportTitle').value = sample.title;
   $('modelTitle').textContent = sample.title;
@@ -613,7 +638,9 @@ async function applyProject(data) {
     const c = data.settings;
     $('longest').value = String(c.longest); $('unit').value = c.unit; $('palette').value = c.palette; $('hollow').checked = c.hollow;
     $('tolerance').value = String(c.tolerance); $('depth').value = String(c.depth); $('clean').checked = c.clean; $('guess').value = c.guess ?? 'SOFT';
-    for (const id of ['longest', 'tolerance', 'depth']) $(id).dispatchEvent(new Event('input'));
+    $('shape').value = String(c.shape ?? 0); $('snot').checked = Boolean(c.snot); $('tileTop').checked = Boolean(c.tileTop);
+    state.edits = c.edits ?? '';
+    for (const id of ['longest', 'tolerance', 'depth', 'shape']) $(id).dispatchEvent(new Event('input'));
     state.sample = null;
     state.quietBuild = true;
     $('modelTitle').textContent = data.meta.title;
@@ -656,6 +683,7 @@ function newModel() {
   state.views.clear();
   state.sample = null;
   library.detach();
+  state.edits = '';
   applySettings(readDefaults());
   $('modelTitle').textContent = '3D model';
   $('exportTitle').value = 'BrickCraft Model';
@@ -686,7 +714,7 @@ function setupAccount() {
 
 /* ---------- build defaults ---------- */
 const DEFAULTS_KEY = 'brickcraft.buildDefaults';
-const FACTORY = Object.freeze({ longest: 24, unit: 'BRICK', palette: 'OFFICIAL_ACTIVE', hollow: false, tolerance: 48, depth: 0.35, clean: true, guess: 'SOFT' });
+const FACTORY = Object.freeze({ longest: 24, unit: 'BRICK', palette: 'OFFICIAL_ACTIVE', hollow: false, tolerance: 48, depth: 0.35, clean: true, guess: 'SOFT', shape: 0, snot: false, tileTop: false });
 
 function readDefaults() {
   try {
@@ -701,6 +729,7 @@ function readDefaults() {
       depth: typeof d.depth === 'number' && d.depth >= 0.1 && d.depth <= 1.5 ? d.depth : FACTORY.depth,
       clean: typeof d.clean === 'boolean' ? d.clean : FACTORY.clean,
       guess: ['BOXY', 'SOFT', 'ROUND'].includes(d.guess) ? d.guess : FACTORY.guess,
+      shape: Number.isInteger(d.shape) && d.shape >= -3 && d.shape <= 3 ? d.shape : 0, snot: d.snot === true, tileTop: d.tileTop === true,
     };
   } catch { return { ...FACTORY }; }
 }
@@ -709,7 +738,8 @@ function applySettings(c) {
   $('longest').value = String(c.longest); $('unit').value = c.unit;
   if ([...$('palette').options].some((o) => o.value === c.palette)) $('palette').value = c.palette;
   $('hollow').checked = c.hollow; $('tolerance').value = String(c.tolerance); $('depth').value = String(c.depth); $('clean').checked = c.clean; $('guess').value = c.guess ?? 'SOFT';
-  for (const id of ['longest', 'tolerance', 'depth']) $(`${id}Out`).textContent = id === 'depth' ? `${Math.round(Number($(id).value) * 100)}% of width` : $(id).value;
+  $('shape').value = String(c.shape ?? 0); $('snot').checked = Boolean(c.snot); $('tileTop').checked = Boolean(c.tileTop);
+  for (const id of ['longest', 'tolerance', 'depth', 'shape']) $(id).dispatchEvent(new Event('input'));
 }
 
 function describeDefaults() {
@@ -1025,7 +1055,7 @@ function setupSettings() {
   $('saveFile').addEventListener('click', saveModelFile);
   $('openFile').addEventListener('click', () => { $('modelFile').value = ''; $('modelFile').click(); });
   $('modelFile').addEventListener('change', (e) => openModelFile(e.target.files?.[0]));
-  $('saveDefaults').addEventListener('click', () => { store.set(DEFAULTS_KEY, JSON.stringify(readConfig())); describeDefaults(); notify('Saved as the defaults for new models.'); });
+  $('saveDefaults').addEventListener('click', () => { const { edits, costs, ...rest } = readConfig(); store.set(DEFAULTS_KEY, JSON.stringify(rest)); describeDefaults(); notify('Saved as the defaults for new models.'); });
   $('resetDefaults').addEventListener('click', () => { store.set(DEFAULTS_KEY, JSON.stringify(FACTORY)); describeDefaults(); notify('Defaults reset.'); });
   $('backupDrive').addEventListener('click', () => backupToDrive(false));
   $('replaceBackup').addEventListener('click', () => backupToDrive(true));
@@ -1050,13 +1080,13 @@ async function start() {
     state.colors.set(c.id, { name: c.name, hex: (c.r << 16) | (c.g << 8) | c.b, css: `rgb(${c.r},${c.g},${c.b})` });
   }
   $('palette').replaceChildren(...catalog.palettes.map((p) => el('option', { value: p.id, text: p.title })));
-  const outputs = { longest: (v) => `${v}`, tolerance: (v) => `${v}`, depth: (v) => `${Math.round(v * 100)}% of width` };
+  const outputs = { shape: (v) => (v === 0 ? 'as photographed' : v < 0 ? `squarer ${-v}` : `rounder ${v}`), longest: (v) => `${v}`, tolerance: (v) => `${v}`, depth: (v) => `${Math.round(v * 100)}% of width` };
   for (const [id, fmt] of Object.entries(outputs)) {
     const update = () => { $(`${id}Out`).textContent = fmt(Number($(id).value)); };
     $(id).addEventListener('input', () => { update(); rebuild(); });
     update();
   }
-  for (const id of ['unit', 'palette', 'hollow', 'clean', 'guess']) $(id).addEventListener('change', rebuild);
+  for (const id of ['unit', 'palette', 'hollow', 'clean', 'guess', 'snot', 'tileTop']) $(id).addEventListener('change', rebuild);
 
   for (const t of TABS) $(`tabbtn-${t}`).addEventListener('click', () => showTab(t));
   $('themeBtn').addEventListener('click', () => {
@@ -1091,6 +1121,10 @@ async function start() {
   deviceKeys = createDeviceKeys(best.kv);
   setupAccount();
   library = createLibrary({ host: $('libraryPanel'), el, kv: best.kv, notify, onPrefs: (p) => { onLibraryPrefs(p).catch(() => {}); }, snapshot: async () => snapshotNow(), applyProject, isSample: () => Boolean(state.sample), onSaveState });
+  editViewer = createViewer($('editViewer'), { colorOf, background: stageColor });
+  editor = createEditor({ el, host: $('editorHost'), getModel: () => state.model, getEdits: () => state.edits ?? '', colors: state.colors, notify,
+    palette: () => [...new Set(state.model?.parts.map((p) => p.color) ?? [])],
+    onChange: (text) => { state.edits = text; rebuild(); } });
   $('saveBtn').addEventListener('click', askSave);
   setupSettings();
   setupPrices();
