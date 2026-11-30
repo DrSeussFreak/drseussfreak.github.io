@@ -264,3 +264,19 @@ dialog .btn-row { margin-top: 12px; }
 .recovery code { font-size: 17px; letter-spacing: .06em; user-select: all; }
 .save-state { margin: 0 0 8px; }
 .save-state.error { color: #b42318; white-space: normal; }
+.export-group { display: grid; gap: 6px; }
+.export-group h3 { margin: 6px 0 0; }
+.export-btn { display: grid; gap: 2px; text-align: left; }
+.export-btn small { font-weight: 400; color: var(--muted); }
+.plan { display: block; width: 100%; border-radius: 10px; border: 1px solid var(--line); background: var(--surface); }
+.plan-key { display: grid; gap: 6px; margin: 10px 0; padding: 0; list-style: none; font-size: 13px; color: var(--muted); }
+.plan-key li { display: flex; align-items: center; gap: 10px; }
+.key-stud, .key-seam { position: relative; flex: none; width: 22px; height: 22px; border-radius: 4px; background: #c91a09; }
+.key-stud::after { content: ''; position: absolute; inset: 4px; border-radius: 50%; background: #e04a3c; border: 1px solid #7a1006; }
+.key-link { position: absolute; z-index: 1; left: 8px; top: 8px; width: 6px; height: 6px; border-radius: 50%; background: #16a34a; }
+.key-warn::before { content: ''; position: absolute; z-index: 1; inset: 1px; border-radius: 50%; border: 2px solid #e11d48; }
+.key-seam { background: #9db8de; border: 1.5px dashed var(--ink); }
+.stepper { margin-bottom: 8px; }
+.step-row { display: grid; grid-template-columns: 22px 38px minmax(0, 1fr); align-items: center; gap: 8px; padding: 6px 4px; border-bottom: 1px solid var(--line); font-size: 13px; }
+.step-row small { display: block; color: var(--muted); }
+.key-seam { border-color: #2563eb; }

@@ -270,5 +270,12 @@ export function createLibrary({ host, el, kv, notify, snapshot, applyProject, is
     /** New photos or a sample: the next Save starts a new project. */
     detach() { clearTimeout(saveTimer); project = null; name = null; dirty = false; idleStatus(); },
     get name() { return name; },
+    /** Drive access for the settings backup. Must start from a click: it can open Google's window. */
+    async driveSession() {
+      if (!auth) throw new DriveError('fatal');
+      if (!auth.connected()) await auth.connect();
+      const drive = makeDrive((refreshToken, stale) => auth.getToken(refreshToken, stale));
+      return { drive, kv: scopedKv(kv, await ownerHash(await drive.ownerId())) };
+    },
   };
 }

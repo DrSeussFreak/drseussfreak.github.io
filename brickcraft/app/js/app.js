@@ -7,10 +7,13 @@ import { KeyStore, MIN_PASSPHRASE, clearVault, decryptKeys, encryptKeys, readVau
 import { createViewer, decodeModel } from './viewer3d.js';
 import { createViewFiller, missingSides } from './ai3d.js';
 import { SAMPLES } from './samples.js';
+import { drawLayerPlan } from './layerplan.js';
 import { createLibrary, friendly } from './library.js';
 import { createAccount, authMessage } from './account.js';
 import { createBestKv } from './secure-store.js';
 import { fromB64 } from './secure-format.js';
+import { FILE_NAME, VaultError, describePayload, openVault, passphraseProblem, sealVault, vaultTheme, webTheme } from './settings-vault.js';
+import { StaleBackupError, backupVault, fetchVault, listVaults, markVaultRestored, trashVaults } from './settings-drive.js';
 
 const $ = (id) => document.getElementById(id);
 function el(tag, props = {}, ...children) {
@@ -184,7 +187,7 @@ function pick(side) {
 function readConfig() {
   return {
     longest: Number($('longest').value), unit: $('unit').value, palette: $('palette').value, hollow: $('hollow').checked,
-    tolerance: Number($('tolerance').value), depth: Number($('depth').value), clean: $('clean').checked,
+    tolerance: Number($('tolerance').value), depth: Number($('depth').value), clean: $('clean').checked, guess: $('guess').value,
   };
 }
 
@@ -293,44 +296,75 @@ function renderStep() {
   $('stepTitle').textContent = `Layer ${step}`;
   $('stepCount').textContent = `${step} of ${m.layers}`;
   stepViewer.setModel(m, { maxLayer: layer, current: layer });
-  const here = state.bricks.filter((b) => b.y === layer);
-  const floating = here.filter((b) => b.floating).length;
-  const groups = new Map();
-  for (const b of here) {
-    const key = `${b.part}-${b.color}`;
-    groups.set(key, (groups.get(key) ?? { part: b.part, color: b.color, qty: 0 }));
-    groups.get(key).qty++;
-  }
-  const partInfo = new Map(m.parts.map((p) => [p.part, p.title]));
+  const styles = getComputedStyle(document.documentElement);
+  const list = drawLayerPlan($('planCanvas'), m, state.bricks, layer, colorOf, { background: styles.getPropertyValue('--surface').trim() || '#ffffff', ink: styles.getPropertyValue('--ink').trim() || '#1e293b' });
   const PART_IDS = ['3001', '3002', '3003', '3008', '3009', '3010', '3622', '3004', '3005', '3020', '3021', '3022', '3460', '3666', '3710', '3623', '3023', '3024'];
-  const lines = [...groups.values()].map((g) => ({ part: PART_IDS[g.part], title: partInfo.get(PART_IDS[g.part]) ?? PART_IDS[g.part], color: g.color, qty: g.qty }))
-    .sort((a, b) => b.qty - a.qty);
+  const PART_TITLES = ['Brick 2x4', 'Brick 2x3', 'Brick 2x2', 'Brick 1x8', 'Brick 1x6', 'Brick 1x4', 'Brick 1x3', 'Brick 1x2', 'Brick 1x1', 'Plate 2x4', 'Plate 2x3', 'Plate 2x2', 'Plate 1x8', 'Plate 1x6', 'Plate 1x4', 'Plate 1x3', 'Plate 1x2', 'Plate 1x1'];
+  const below = new Set(state.bricks.filter((b) => b.y === layer - 1).flatMap((b) => { const c = []; for (let dx = 0; dx < b.sx; dx++) for (let dz = 0; dz < b.sz; dz++) c.push(`${b.x + dx},${b.z + dz}`); return c; }));
+  const loose = layer === 0 ? 0 : list.filter((b) => { for (let dx = 0; dx < b.sx; dx++) for (let dz = 0; dz < b.sz; dz++) if (!below.has(`${b.x + dx},${b.z + dz}`)) return true; return false; }).length;
+  const groups = new Map();
+  list.forEach((b, i) => {
+    const key = `${b.part}-${b.color}`;
+    if (!groups.has(key)) groups.set(key, { part: PART_IDS[b.part], title: PART_TITLES[b.part], color: b.color, qty: 0, nums: [] });
+    const g = groups.get(key); g.qty++; g.nums.push(i + 1);
+  });
+  $('stepIntro').textContent = layer === 0
+    ? `Start on a flat surface or baseplate. Place ${list.length} parts as shown, front edge toward you.`
+    : `Build on top of layer ${layer}. Press each part down onto the green-dot studs.${loose ? ` ${loose} part${loose === 1 ? '' : 's'} hang over open space (red rings): hold ${loose === 1 ? 'it' : 'them'} until the next layer locks ${loose === 1 ? 'it' : 'them'} in.` : ''}`;
   $('stepParts').replaceChildren(
-    el('p', { class: 'hint', text: `${here.length} parts in this layer.${floating ? ` ${floating} need support from below (outlined in red) until the layer above locks them in.` : ''}` }),
-    ...partRows(lines));
+    el('p', { class: 'hint', text: `${list.length} parts in this layer.` }),
+    ...[...groups.values()].sort((a, b) => a.nums[0] - b.nums[0]).map((g) => el('div', { class: 'step-row' },
+      swatch(g.color),
+      el('strong', { text: `${g.qty}×` }),
+      el('span', {}, el('span', { text: `${g.title} (${g.part}) · ${state.colors.get(g.color)?.name ?? ''}` }), el('small', { text: ranges(g.nums) })))));
   $('prevStep').disabled = step <= 1;
   $('nextStep').disabled = step >= m.layers;
 }
 
+/** "#1–#4, #7" from [1, 2, 3, 4, 7]. */
+function ranges(nums) {
+  const out = [];
+  for (let i = 0; i < nums.length; i++) {
+    let j = i;
+    while (j + 1 < nums.length && nums[j + 1] === nums[j] + 1) j++;
+    out.push(j > i ? `#${nums[i]}–#${nums[j]}` : `#${nums[i]}`);
+    i = j;
+  }
+  return out.join(', ');
+}
+
 /* ---------- export ---------- */
+// The same choices as StudCraft's Export tab, for a 3D model.
 const EXPORTS = [
-  { kind: 'STUDIO_IO', title: 'BrickLink Studio (.io)' },
-  { kind: 'LDRAW', title: 'LDraw model (.ldr)' },
-  { kind: 'BRICKLINK_XML', title: 'BrickLink wanted list (.xml)' },
-  { kind: 'PARTS_CSV', title: 'Parts list (.csv)' },
-  { kind: 'PREVIEW_PNG', title: 'Preview picture (.png)' },
+  { group: 'Build', kind: 'INSTRUCTIONS_PDF', title: 'Building instructions (.pdf)', type: 'application/pdf', hint: 'Cover, parts list, and a page per layer with studs and connection points.' },
+  { group: 'Build', kind: 'STUDIO_IO', title: 'BrickLink Studio (.io)', type: 'application/octet-stream', hint: 'Opens in Studio with one build step per layer.' },
+  { group: 'Build', kind: 'LDRAW', title: 'LDraw model (.ldr)', type: 'text/plain', hint: 'For LDraw tools; one step per layer.' },
+  { group: 'Build', kind: 'LDRAW_MPD', title: 'LDraw multi-part (.mpd)', type: 'text/plain', hint: 'Each layer is its own submodel.' },
+  { group: 'Shop', kind: 'BRICKLINK_XML', title: 'BrickLink / Brick Owl wanted list (.xml)', type: 'application/xml', hint: 'Upload to BrickLink Wanted Lists or Brick Owl Wishlist import.' },
+  { group: 'Shop', kind: 'PICK_A_BRICK_CSV', title: 'LEGO Pick a Brick list (.csv)', type: 'text/csv', hint: 'Design IDs, colors and quantities for Pick a Brick.' },
+  { group: 'Shop', kind: 'REBRICKABLE_CSV', title: 'Rebrickable parts list (.csv)', type: 'text/csv', hint: 'Import into a Rebrickable custom list to compare stores.' },
+  { group: 'Shop', kind: 'BRICKLINK_CSV', title: 'BrickLink / Brick Owl detailed list (.csv)', type: 'text/csv', hint: 'Color IDs and estimated prices.' },
+  { group: 'Shop', kind: 'WEBRICK_CSV', title: 'Webrick bulk cart (.csv)', type: 'text/csv', hint: 'For the Webrick upload tool.' },
+  { group: 'Shop', kind: 'PARTS_CSV', title: 'Parts list with prices (.csv)', type: 'text/csv', hint: 'A plain spreadsheet of every part.' },
+  { group: 'Pictures', kind: 'PREVIEW_PNG', title: 'Preview picture (.png)', type: 'image/png', hint: 'A 3/4 view of the whole model.' },
+  { group: 'Pictures', kind: 'SUMMARY_TXT', title: 'Build summary (.txt)', type: 'text/plain', hint: 'Size, cost, notes and parts in plain text.' },
 ];
 function renderExports() {
-  $('exports').replaceChildren(...EXPORTS.map((x) => el('button', { class: 'btn ghost', type: 'button', text: x.title, disabled: state.model ? null : '', onclick: () => download(x.kind) })));
-  for (const b of $('exports').querySelectorAll('button')) b.disabled = !state.model;
+  const groups = [...new Set(EXPORTS.map((x) => x.group))];
+  $('exports').replaceChildren(...groups.map((g) => el('div', { class: 'export-group' }, el('h3', { text: g }),
+    ...EXPORTS.filter((x) => x.group === g).map((x) => {
+      const b = el('button', { class: 'btn ghost export-btn', type: 'button', onclick: () => download(x.kind) }, el('strong', { text: x.title }), el('small', { text: x.hint }));
+      b.disabled = !state.model;
+      return b;
+    }))));
 }
 
 async function download(kind) {
   if (!state.model) return;
   try {
     const { name, bytes } = await callWorker('export', { kind, title: $('exportTitle').value.trim() || 'BrickCraft Model' });
-    const types = { STUDIO_IO: 'application/octet-stream', LDRAW: 'text/plain', BRICKLINK_XML: 'application/xml', PARTS_CSV: 'text/csv', PREVIEW_PNG: 'image/png' };
-    const url = URL.createObjectURL(new Blob([bytes], { type: types[kind] }));
+    const type = EXPORTS.find((x) => x.kind === kind)?.type ?? 'application/octet-stream';
+    const url = URL.createObjectURL(new Blob([bytes], { type }));
     const a = el('a', { href: url, download: name });
     document.body.append(a);
     a.click();
@@ -535,7 +569,7 @@ async function applyProject(data) {
     }
     const c = data.settings;
     $('longest').value = String(c.longest); $('unit').value = c.unit; $('palette').value = c.palette; $('hollow').checked = c.hollow;
-    $('tolerance').value = String(c.tolerance); $('depth').value = String(c.depth); $('clean').checked = c.clean;
+    $('tolerance').value = String(c.tolerance); $('depth').value = String(c.depth); $('clean').checked = c.clean; $('guess').value = c.guess ?? 'SOFT';
     for (const id of ['longest', 'tolerance', 'depth']) $(id).dispatchEvent(new Event('input'));
     state.sample = null;
     state.quietBuild = true;
@@ -579,6 +613,7 @@ function newModel() {
   state.views.clear();
   state.sample = null;
   library.detach();
+  applySettings(readDefaults());
   $('modelTitle').textContent = '3D model';
   $('exportTitle').value = 'BrickCraft Model';
   renderViews();
@@ -599,6 +634,185 @@ function setupAccount() {
   if (account.hasSessionHint()) account.prepare().catch(() => {});
 }
 
+/* ---------- build defaults ---------- */
+const DEFAULTS_KEY = 'brickcraft.buildDefaults';
+const FACTORY = Object.freeze({ longest: 24, unit: 'BRICK', palette: 'OFFICIAL_ACTIVE', hollow: false, tolerance: 48, depth: 0.35, clean: true, guess: 'SOFT' });
+
+function readDefaults() {
+  try {
+    const d = JSON.parse(store.get(DEFAULTS_KEY) ?? 'null');
+    if (!d || typeof d !== 'object') return { ...FACTORY };
+    return {
+      longest: Number.isInteger(d.longest) && d.longest >= 6 && d.longest <= 64 ? d.longest : FACTORY.longest,
+      unit: ['BRICK', 'PLATE'].includes(d.unit) ? d.unit : FACTORY.unit,
+      palette: typeof d.palette === 'string' && /^[A-Z_]{1,40}$/.test(d.palette) ? d.palette : FACTORY.palette,
+      hollow: typeof d.hollow === 'boolean' ? d.hollow : FACTORY.hollow,
+      tolerance: Number.isInteger(d.tolerance) && d.tolerance >= 8 && d.tolerance <= 140 ? d.tolerance : FACTORY.tolerance,
+      depth: typeof d.depth === 'number' && d.depth >= 0.1 && d.depth <= 1.5 ? d.depth : FACTORY.depth,
+      clean: typeof d.clean === 'boolean' ? d.clean : FACTORY.clean,
+      guess: ['BOXY', 'SOFT', 'ROUND'].includes(d.guess) ? d.guess : FACTORY.guess,
+    };
+  } catch { return { ...FACTORY }; }
+}
+
+function applySettings(c) {
+  $('longest').value = String(c.longest); $('unit').value = c.unit;
+  if ([...$('palette').options].some((o) => o.value === c.palette)) $('palette').value = c.palette;
+  $('hollow').checked = c.hollow; $('tolerance').value = String(c.tolerance); $('depth').value = String(c.depth); $('clean').checked = c.clean; $('guess').value = c.guess ?? 'SOFT';
+  for (const id of ['longest', 'tolerance', 'depth']) $(`${id}Out`).textContent = id === 'depth' ? `${Math.round(Number($(id).value) * 100)}% of width` : $(id).value;
+}
+
+function describeDefaults() {
+  const d = readDefaults();
+  const palette = $('palette').querySelector(`option[value="${d.palette}"]`)?.textContent ?? d.palette;
+  $('defaultsText').textContent = `${d.longest} studs, ${d.unit === 'PLATE' ? 'plates' : 'bricks'}, ${palette}, ${d.guess.toLowerCase()} shape guess${d.hollow ? ', hollow' : ''}.`;
+}
+
+/* ---------- encrypted settings backup ---------- */
+const backupMessage = (t) => { $('backupStatus').textContent = t; };
+const driveBackupError = (e) => (e?.kind === 'offline' ? 'You appear to be offline. Nothing was changed.' : e?.kind === 'auth' ? 'Google Drive access was not granted. Nothing was changed.' : friendly(e));
+let staleBackup = null; let pendingRestore = null; let pendingDelete = null;
+
+function sealSettings(passphrase) {
+  const theme = vaultTheme($('themeBtn').dataset.theme);
+  const d = readDefaults();
+  return sealVault({
+    createdAt: new Date().toISOString().replace(/\.\d+Z$/, 'Z'),
+    createdBy: 'web',
+    ai: { enabledProviders: [...enabled], keys: keys.snapshot(), models: { claude: settings.claudeModel.trim(), openai: settings.openAiModel.trim() } },
+    preferences: { ...(theme ? { themeMode: theme } : {}), aiOrder: $('aiOrder').value,
+      buildLongest: d.longest, buildUnit: d.unit, buildPalette: d.palette, buildHollow: d.hollow, buildTolerance: d.tolerance, buildDepth: d.depth, buildClean: d.clean, buildGuess: d.guess },
+  }, passphrase);
+}
+
+async function backupToDrive(replace = false) {
+  const a = $('backupPassphrase'); const b = $('backupPassphrase2');
+  let bytes = replace ? staleBackup?.bytes : null;
+  if (!replace) {
+    staleBackup = null; $('backupStale').hidden = true;
+    const problem = passphraseProblem(a.value, b.value);
+    if (problem) { backupMessage(problem); return; }
+  }
+  $('backupDrive').disabled = true;
+  try {
+    // Google's window must open from this click, so connect before the slow encryption.
+    const session = await library.driveSession();
+    if (!bytes) { backupMessage('Encrypting…'); bytes = new TextEncoder().encode(await sealSettings(a.value)); }
+    a.value = ''; b.value = '';
+    backupMessage('Uploading encrypted backup…');
+    await backupVault({ ...session, bytes, replace });
+    staleBackup = null; $('backupStale').hidden = true;
+    backupMessage(`Encrypted settings saved to App Backups / BrickCraft / ${FILE_NAME}.`);
+  } catch (e) {
+    if (e instanceof StaleBackupError) {
+      a.value = ''; b.value = '';
+      staleBackup = { bytes };
+      const when = e.file.modifiedTime ? new Date(e.file.modifiedTime).toLocaleString() : 'another device';
+      $('backupStaleText').textContent = `Google Drive has a settings backup this browser hasn't seen (${when}). Restore it first, or replace it with this browser's settings.`;
+      $('backupStale').hidden = false;
+      backupMessage('Nothing was uploaded.');
+    } else backupMessage(driveBackupError(e));
+  } finally {
+    $('backupDrive').disabled = false;
+  }
+}
+
+async function restoreFromDrive() {
+  const phrase = $('backupPassphrase');
+  if (!phrase.value) { backupMessage('Type the backup passphrase first.'); return; }
+  $('restoreDrive').disabled = true;
+  backupMessage('Connecting to Google Drive…');
+  try {
+    const session = await library.driveSession();
+    backupMessage('Downloading encrypted backup…');
+    const found = await fetchVault(session);
+    if (!found) { backupMessage('No settings backup was found in Google Drive.'); return; }
+    backupMessage('Decrypting…');
+    const payload = await openVault(found.bytes, phrase.value);
+    const { replaced } = describePayload(payload);
+    const p = payload.preferences ?? {};
+    if (p.aiOrder) replaced.push('AI order');
+    if (p.buildLongest !== undefined) replaced.push('Build defaults');
+    if (!replaced.length) { backupMessage('This backup has nothing this browser can restore.'); return; }
+    pendingRestore = { payload, phrase: phrase.value, session, file: found.file };
+    phrase.value = ''; $('backupPassphrase2').value = '';
+    $('restoreItems').replaceChildren(...replaced.map((item) => el('li', { text: item })));
+    $('restoreReview').hidden = false;
+    backupMessage('Review what will be replaced.');
+  } catch (e) {
+    backupMessage(e instanceof VaultError ? e.message : driveBackupError(e));
+  } finally {
+    $('restoreDrive').disabled = false;
+  }
+}
+
+async function confirmRestore() {
+  if (!pendingRestore) return;
+  const { payload, phrase, session, file } = pendingRestore;
+  try {
+    const incoming = Object.fromEntries(Object.entries(payload.keys).filter(([, v]) => v));
+    if ($('restoreRemember').checked) writeVault(vaultStorage, await encryptKeys({ ...keys.snapshot(), ...incoming }, phrase));
+    keys.load(incoming);
+    if (payload.enabledProviders) { enabled.clear(); for (const id of payload.enabledProviders) enabled.add(id); }
+    for (const id of PROVIDER_IDS) $(`enable-${id}`).checked = enabled.has(id);
+    if (payload.models.claude) modelInputs.claude.value = payload.models.claude.slice(0, 80);
+    if (payload.models.openai) modelInputs.openai.value = payload.models.openai.slice(0, 80);
+    const p = payload.preferences ?? {};
+    const theme = webTheme(p.themeMode);
+    if (theme) { applyTheme(theme); store.set('brickcraft.theme', theme); }
+    if (typeof p.aiOrder === 'string' && [...$('aiOrder').options].some((o) => o.value === p.aiOrder)) { $('aiOrder').value = p.aiOrder; store.set('brickcraft.aiOrder', p.aiOrder); }
+    if (p.buildLongest !== undefined) {
+      store.set(DEFAULTS_KEY, JSON.stringify({ longest: p.buildLongest, unit: p.buildUnit, palette: p.buildPalette, hollow: p.buildHollow, tolerance: p.buildTolerance, depth: p.buildDepth, clean: p.buildClean, guess: p.buildGuess }));
+      describeDefaults();
+    }
+    PROVIDER_IDS.forEach(refreshKeyField);
+    refreshVaultButtons();
+    await markVaultRestored(session.kv, file).catch(() => {});
+    pendingRestore = null; $('restoreReview').hidden = true;
+    backupMessage('Settings restored to this tab.');
+  } catch {
+    backupMessage('This browser could not save the keys. Nothing was restored.');
+  }
+}
+
+async function askDelete() {
+  $('deleteConfirm').hidden = true;
+  backupMessage('Connecting to Google Drive…');
+  try {
+    const session = await library.driveSession();
+    const files = await listVaults(session);
+    if (!files.length) { backupMessage('No settings backup was found in Google Drive.'); return; }
+    pendingDelete = { session, files };
+    $('deleteText').textContent = `Move your settings backup (${FILE_NAME}) to Google Drive's trash? You can restore it from Drive's trash for about 30 days.`;
+    $('deleteConfirm').hidden = false;
+    backupMessage('');
+  } catch (e) { backupMessage(driveBackupError(e)); }
+}
+
+async function confirmDelete() {
+  if (!pendingDelete) return;
+  const { session, files } = pendingDelete;
+  pendingDelete = null; $('deleteConfirm').hidden = true;
+  const out = await trashVaults(session, files);
+  backupMessage(out.failed.length ? `Moved ${out.moved}; ${out.failed.length} couldn't be moved.` : "Settings backup moved to Google Drive's trash.");
+}
+
+function setupSettings() {
+  $('saveDefaults').addEventListener('click', () => { store.set(DEFAULTS_KEY, JSON.stringify(readConfig())); describeDefaults(); notify('Saved as the defaults for new models.'); });
+  $('resetDefaults').addEventListener('click', () => { store.set(DEFAULTS_KEY, JSON.stringify(FACTORY)); describeDefaults(); notify('Defaults reset.'); });
+  $('backupDrive').addEventListener('click', () => backupToDrive(false));
+  $('replaceBackup').addEventListener('click', () => backupToDrive(true));
+  $('keepBackup').addEventListener('click', () => { staleBackup = null; $('backupStale').hidden = true; backupMessage('Kept the backup in Drive.'); });
+  $('restoreDrive').addEventListener('click', restoreFromDrive);
+  $('confirmRestore').addEventListener('click', confirmRestore);
+  $('cancelRestore').addEventListener('click', () => { pendingRestore = null; $('restoreReview').hidden = true; backupMessage('Nothing was restored.'); });
+  $('deleteBackup').addEventListener('click', askDelete);
+  $('confirmDelete').addEventListener('click', confirmDelete);
+  $('cancelDelete').addEventListener('click', () => { pendingDelete = null; $('deleteConfirm').hidden = true; backupMessage(''); });
+  applySettings(readDefaults());
+  describeDefaults();
+}
+
 /* ---------- start ---------- */
 async function start() {
   applyTheme(THEMES.includes(store.get('brickcraft.theme')) ? store.get('brickcraft.theme') : 'auto');
@@ -615,7 +829,7 @@ async function start() {
     $(id).addEventListener('input', () => { update(); rebuild(); });
     update();
   }
-  for (const id of ['unit', 'palette', 'hollow', 'clean']) $(id).addEventListener('change', rebuild);
+  for (const id of ['unit', 'palette', 'hollow', 'clean', 'guess']) $(id).addEventListener('change', rebuild);
 
   for (const t of TABS) $(`tabbtn-${t}`).addEventListener('click', () => showTab(t));
   $('themeBtn').addEventListener('click', () => {
@@ -648,6 +862,7 @@ async function start() {
   setupAccount();
   library = createLibrary({ host: $('libraryPanel'), el, kv: await createBestKv(), notify, snapshot: async () => snapshotNow(), applyProject, isSample: () => Boolean(state.sample), onSaveState });
   $('saveBtn').addEventListener('click', askSave);
+  setupSettings();
   $('newBtn').addEventListener('click', newModel);
   renderViews();
   showModel();
