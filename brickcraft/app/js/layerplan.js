@@ -15,7 +15,7 @@ function rgb(hex) { return [(hex >> 16) & 255, (hex >> 8) & 255, hex & 255]; }
 function css(c) { return `rgb(${c[0]},${c[1]},${c[2]})`; }
 function mix(a, b, t) { return a.map((v, i) => Math.round(v * (1 - t) + b[i] * t)); }
 
-export function drawLayerPlan(canvas, model, bricks, layer, colorOf, { background = '#ffffff', ink = '#1e293b' } = {}) {
+export function drawLayerPlan(canvas, model, bricks, layer, colorOf, { background = '#ffffff', ink = '#1e293b', finish = [] } = {}) {
   const dpr = Math.min(2, window.devicePixelRatio || 1);
   const cssW = canvas.clientWidth || 800;
   const W = model.width; const D = model.depth;
@@ -93,6 +93,23 @@ export function drawLayerPlan(canvas, model, bricks, layer, colorOf, { backgroun
       ctx.fillText(text, tx, ty + 0.5);
     }
   });
+
+  // Finishing: tiles on top show as a smooth square; side studs (SNOT) show a white bar on each tiled side.
+  for (const t of finish.filter((f) => f.y === layer)) {
+    if (t.facing === 0) {
+      ctx.fillStyle = 'rgba(255,255,255,0.35)';
+      ctx.fillRect(X(t.x) + s * 0.12, Y(t.z + t.sz - 1) + s * 0.12, t.sx * s - s * 0.24, t.sz * s - s * 0.24);
+      ctx.strokeStyle = 'rgba(255,255,255,0.9)'; ctx.lineWidth = 1.5;
+      ctx.strokeRect(X(t.x) + s * 0.12, Y(t.z + t.sz - 1) + s * 0.12, t.sx * s - s * 0.24, t.sz * s - s * 0.24);
+    } else {
+      const x0 = X(t.x); const y0 = Y(t.z); const w = Math.max(3, s * 0.16);
+      ctx.fillStyle = '#ffffff';
+      if (t.facing === 1) ctx.fillRect(x0, y0 + s - w, s, w);
+      if (t.facing === 2) ctx.fillRect(x0, y0, s, w);
+      if (t.facing === 4) ctx.fillRect(x0, y0, w, s);
+      if (t.facing === 8) ctx.fillRect(x0 + s - w, y0, w, s);
+    }
+  }
 
   // Seams of the layer underneath, on top, so it's clear which new parts lock them together.
   ctx.setLineDash([5, 3]);

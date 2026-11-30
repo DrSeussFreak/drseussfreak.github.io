@@ -3,11 +3,19 @@
 
 const STRIDE = 8; // x, y, z, sizeX, sizeZ, colorId, floating, part
 
+/** Finishing tiles: { x, y, z, sx, sz, color, facing (0 = on top, else a side bit), part }. */
+export function decodeFinish(model) {
+  const f = model.finish ?? [];
+  const out = [];
+  for (let i = 0; i < f.length; i += STRIDE) out.push({ x: f[i], y: f[i + 1], z: f[i + 2], sx: f[i + 3], sz: f[i + 4], color: f[i + 5], facing: f[i + 6], part: f[i + 7] });
+  return out;
+}
+
 export function decodeModel(model) {
   const b = model.bricks;
   const list = [];
   for (let i = 0; i < b.length; i += STRIDE) {
-    list.push({ id: i / STRIDE, x: b[i], y: b[i + 1], z: b[i + 2], sx: b[i + 3], sz: b[i + 4], color: b[i + 5], floating: b[i + 6] === 1, part: b[i + 7] });
+    list.push({ id: i / STRIDE, x: b[i], y: b[i + 1], z: b[i + 2], sx: b[i + 3], sz: b[i + 4], color: b[i + 5], floating: (b[i + 6] & 1) === 1, facing: b[i + 6] >> 1, part: b[i + 7] });
   }
   return list;
 }
@@ -52,6 +60,7 @@ export function createViewer(canvas, { colorOf, background = () => '#e3dec9' }) 
   const view = { yaw: -0.6, pitch: 0.45, zoom: 1 };
   let model = null;
   let bricks = [];
+  let tiled = new Set();
   let byId = [];
   let faces = [];
   let layerLimit = Infinity;
@@ -62,6 +71,8 @@ export function createViewer(canvas, { colorOf, background = () => '#e3dec9' }) 
   function setModel(m, { maxLayer = Infinity, current = -1 } = {}) {
     model = m;
     bricks = m ? decodeModel(m) : [];
+    tiled = new Set();
+    if (m) for (const t of decodeFinish(m)) if (t.facing === 0) for (let dx = 0; dx < t.sx; dx++) for (let dz = 0; dz < t.sz; dz++) tiled.add(`${t.x + dx},${t.y},${t.z + dz}`);
     byId = bricks;
     layerLimit = maxLayer;
     currentLayer = current;
@@ -149,7 +160,7 @@ export function createViewer(canvas, { colorOf, background = () => '#e3dec9' }) 
         ctx.lineTo(pts[q][0], pts[q][1]);
       });
       ctx.stroke();
-      if (f.d === 2 && studR > 2.2 && nr[2] < -0.15) {
+      if (f.d === 2 && studR > 2.2 && nr[2] < -0.15 && !tiled.has(`${f.x},${f.y},${f.z}`)) {
         const c = toScreen(f.x + 0.5, f.y + 1, f.z + 0.5);
         const up = toScreen(f.x + 0.5, f.y + 1 + 0.21 / hs, f.z + 0.5);
         ctx.fillStyle = shade(hex, 0.7, fade, bgRgb);

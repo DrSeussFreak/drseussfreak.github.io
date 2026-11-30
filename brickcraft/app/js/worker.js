@@ -24,6 +24,7 @@ const ALLOWED = {
       pixels, views.map((v) => v.side), new Int32Array(views.map((v) => v.width)), new Int32Array(views.map((v) => v.height)),
       new Int32Array(views.map((v) => (v.mirror ? 1 : 0))), new Int32Array(views.map((v) => v.rotate | 0)),
       c.longest | 0, c.unit === 'PLATE' ? 'PLATE' : 'BRICK', String(c.palette), Boolean(c.hollow), 2, c.tolerance | 0, Number(c.depth), Boolean(c.clean), ['BOXY', 'SOFT', 'ROUND'].includes(c.guess) ? c.guess : 'SOFT', typeof c.costs === 'string' ? c.costs.slice(0, 40000) : '',
+      Math.max(-3, Math.min(3, c.shape | 0)), Boolean(c.snot), Boolean(c.tileTop), typeof c.edits === 'string' ? c.edits.slice(0, 400000) : '',
     );
   },
   export: ({ kind, title }) => {
