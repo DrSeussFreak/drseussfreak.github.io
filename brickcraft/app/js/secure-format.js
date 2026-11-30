@@ -272,7 +272,8 @@ export function validateSettings(s) {
   if (!isObject(s)) throw bad();
   if (!whole(s.longest, 4, 96) || !UNITS.includes(s.unit) || typeof s.palette !== 'string' || !ENUM.test(s.palette)) throw bad();
   if (typeof s.hollow !== 'boolean' || typeof s.clean !== 'boolean' || !whole(s.tolerance, 4, 160) || !inRange(s.depth, 0.05, 2)) throw bad();
-  return { longest: s.longest, unit: s.unit, palette: s.palette, hollow: s.hollow, tolerance: s.tolerance, depth: s.depth, clean: s.clean };
+  if (s.guess !== undefined && !['BOXY', 'SOFT', 'ROUND'].includes(s.guess)) throw bad();
+  return { longest: s.longest, unit: s.unit, palette: s.palette, hollow: s.hollow, tolerance: s.tolerance, depth: s.depth, clean: s.clean, guess: s.guess ?? 'SOFT' };
 }
 
 function validateView(v) {

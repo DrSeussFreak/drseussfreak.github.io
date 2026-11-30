@@ -3,7 +3,7 @@ import * as engine from './engine.js';
 import { sanitizeCsv } from './security.js';
 
 const SIDES = ['FRONT', 'BACK', 'LEFT', 'RIGHT', 'TOP', 'BOTTOM'];
-const KINDS = ['STUDIO_IO', 'LDRAW', 'BRICKLINK_XML', 'PARTS_CSV', 'PREVIEW_PNG'];
+const KINDS = ['INSTRUCTIONS_PDF', 'STUDIO_IO', 'LDRAW', 'LDRAW_MPD', 'BRICKLINK_XML', 'PICK_A_BRICK_CSV', 'REBRICKABLE_CSV', 'BRICKLINK_CSV', 'WEBRICK_CSV', 'PARTS_CSV', 'PREVIEW_PNG', 'SUMMARY_TXT'];
 
 const ALLOWED = {
   catalog: () => engine.catalogJson(),
@@ -22,7 +22,7 @@ const ALLOWED = {
     return engine.sculptModel(
       pixels, views.map((v) => v.side), new Int32Array(views.map((v) => v.width)), new Int32Array(views.map((v) => v.height)),
       new Int32Array(views.map((v) => (v.mirror ? 1 : 0))), new Int32Array(views.map((v) => v.rotate | 0)),
-      c.longest | 0, c.unit === 'PLATE' ? 'PLATE' : 'BRICK', String(c.palette), Boolean(c.hollow), 2, c.tolerance | 0, Number(c.depth), Boolean(c.clean),
+      c.longest | 0, c.unit === 'PLATE' ? 'PLATE' : 'BRICK', String(c.palette), Boolean(c.hollow), 2, c.tolerance | 0, Number(c.depth), Boolean(c.clean), ['BOXY', 'SOFT', 'ROUND'].includes(c.guess) ? c.guess : 'SOFT',
     );
   },
   export: ({ kind, title }) => {
@@ -30,7 +30,7 @@ const ALLOWED = {
     const label = String(title ?? '').slice(0, 80);
     const data = engine.sculptExportBytes(kind, label);
     let bytes = new Uint8Array(data.buffer, data.byteOffset, data.byteLength).slice();
-    if (kind === 'PARTS_CSV') bytes = new TextEncoder().encode(sanitizeCsv(new TextDecoder().decode(bytes)));
+    if (kind.endsWith('_CSV')) bytes = new TextEncoder().encode(sanitizeCsv(new TextDecoder().decode(bytes)));
     return { name: engine.sculptExportName(kind, label), bytes };
   },
 };

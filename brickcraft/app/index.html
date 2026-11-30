@@ -34,7 +34,7 @@
   <button role="tab" id="tabbtn-parts" aria-controls="tab-parts" aria-selected="false" type="button">Parts</button>
   <button role="tab" id="tabbtn-guide" aria-controls="tab-guide" aria-selected="false" type="button">Guide</button>
   <button role="tab" id="tabbtn-export" aria-controls="tab-export" aria-selected="false" type="button">Export</button>
-  <button role="tab" id="tabbtn-ai" aria-controls="tab-ai" aria-selected="false" type="button">AI</button>
+  <button role="tab" id="tabbtn-ai" aria-controls="tab-ai" aria-selected="false" type="button">Settings</button>
   <button role="tab" id="tabbtn-library" aria-controls="tab-library" aria-selected="false" type="button">Library</button>
 </nav>
 
@@ -59,6 +59,7 @@
       <label class="field">Layers<select id="unit"><option value="BRICK">Bricks (faster, chunkier)</option><option value="PLATE">Plates (finer height, more parts)</option></select></label>
       <label class="field">Palette<select id="palette"></select></label>
       <label class="field">Background tolerance <output id="toleranceOut"></output><input id="tolerance" type="range" min="8" max="140" step="2" value="48"></label>
+      <label class="field">Shape guess for unseen sides<select id="guess"><option value="SOFT">Soft (rounded corners)</option><option value="ROUND">Round</option><option value="BOXY">Boxy (straight sides)</option></select></label>
       <label class="field">Guessed depth when no side/top photo <output id="depthOut"></output><input id="depth" type="range" min="0.1" max="1.5" step="0.05" value="0.35"></label>
       <label class="switch"><input id="hollow" type="checkbox"><span>Hollow inside (fewer parts)</span></label>
       <label class="switch"><input id="clean" type="checkbox" checked><span>Clean up stray colors</span></label>
@@ -96,14 +97,23 @@
 <section id="tab-guide" role="tabpanel" aria-labelledby="tabbtn-guide" hidden>
   <div class="card">
     <div class="row-between"><h2 id="stepTitle">Build guide</h2><span id="stepCount" class="pill"></span></div>
-    <p class="hint">One layer per step, bottom up. New parts are bright; parts placed earlier are faded. Red outlines mark parts that need support from below.</p>
-    <canvas id="stepCanvas" class="viewer" width="800" height="600" role="img" aria-label="Build step"></canvas>
+    <p id="stepIntro" class="hint"></p>
     <div class="stepper">
       <button id="prevStep" class="btn ghost" type="button">Previous</button>
       <input id="stepRange" type="range" min="1" max="1" value="1" aria-label="Layer">
       <button id="nextStep" class="btn" type="button">Next</button>
     </div>
+    <h3>Layer plan, seen from above</h3>
+    <canvas id="planCanvas" class="plan" role="img" aria-label="Top-down plan of this layer"></canvas>
+    <ul class="plan-key">
+      <li><span class="key-stud"></span>New part with its studs; the number matches the list below</li>
+      <li><span class="key-stud"><i class="key-link"></i></span>Green dot: clips onto a stud of the layer below (connection point)</li>
+      <li><span class="key-stud key-warn"></span>Red ring: nothing underneath yet; hold it until the next layer locks it in</li>
+      <li><span class="key-seam"></span>Faded with dashed lines: the layer you build on and its seams; parts crossing a seam lock it together</li>
+    </ul>
     <div id="stepParts" class="bom"></div>
+    <h3>3D view</h3>
+    <canvas id="stepCanvas" class="viewer" width="800" height="600" role="img" aria-label="Build step in 3D. Drag to turn it."></canvas>
   </div>
 </section>
 
@@ -136,6 +146,41 @@
       </div>
       <p id="vaultStatus" class="hint" role="status"></p>
     </div>
+  </div>
+  <div class="card">
+    <h2>Build defaults</h2>
+    <p class="hint">New models start with these settings. Use the Studio to pick them, then save them here.</p>
+    <p id="defaultsText" class="hint"></p>
+    <div class="btn-row">
+      <button id="saveDefaults" class="btn ghost" type="button">Use current Studio settings as defaults</button>
+      <button id="resetDefaults" class="btn ghost" type="button">Reset to BrickCraft defaults</button>
+    </div>
+  </div>
+  <div class="card">
+    <h2>Encrypted settings backup</h2>
+    <p class="hint">Back up your AI keys, models, AI order, theme and build defaults to <strong>App Backups › BrickCraft</strong> in your Google Drive, locked with a passphrase of at least 12 characters. The passphrase is never stored. If you lose it, this backup cannot be recovered.</p>
+    <input id="backupPassphrase" type="password" autocomplete="off" spellcheck="false" aria-label="Backup passphrase" placeholder="Backup passphrase">
+    <input id="backupPassphrase2" type="password" autocomplete="off" spellcheck="false" aria-label="Repeat backup passphrase" placeholder="Repeat passphrase (for backup)">
+    <div class="btn-row">
+      <button id="backupDrive" class="btn ghost" type="button">Back up to Google Drive</button>
+      <button id="restoreDrive" class="btn ghost" type="button">Restore from Google Drive</button>
+      <button id="deleteBackup" class="btn danger" type="button">Delete backup…</button>
+    </div>
+    <div id="backupStale" class="draft" hidden>
+      <p id="backupStaleText"></p>
+      <div class="btn-row"><button id="replaceBackup" class="btn danger" type="button">Replace it with this browser's settings</button><button id="keepBackup" class="btn ghost" type="button">Keep it</button></div>
+    </div>
+    <div id="restoreReview" class="draft" hidden>
+      <p>Restoring replaces these in this tab:</p>
+      <ul id="restoreItems"></ul>
+      <label class="switch"><input id="restoreRemember" type="checkbox"><span>Also remember the keys on this device (encrypted with the backup passphrase)</span></label>
+      <div class="btn-row"><button id="confirmRestore" class="btn" type="button">Restore</button><button id="cancelRestore" class="btn ghost" type="button">Cancel</button></div>
+    </div>
+    <div id="deleteConfirm" class="draft" hidden>
+      <p id="deleteText"></p>
+      <div class="btn-row"><button id="confirmDelete" class="btn danger" type="button">Move to Drive's trash</button><button id="cancelDelete" class="btn ghost" type="button">Cancel</button></div>
+    </div>
+    <p id="backupStatus" class="hint" role="status"></p>
   </div>
 </section>
 <section id="tab-library" role="tabpanel" aria-labelledby="tabbtn-library" hidden>
