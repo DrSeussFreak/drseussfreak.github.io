@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>CBS Instructions</title>
+<meta name="description" content="Turn instruction PDFs and Stud.io / LDraw models into Central Brick Society build guides. Runs in your browser; files stay on your device.">
+<link rel="icon" href="assets/icon-192.png">
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#151922">
+<link rel="stylesheet" href="style.css?v=20261130123323">
+<script src="vendor/pdf-lib.min.js?v=20261130123323"></script>
+<script src="vendor/fontkit.umd.min.js?v=20261130123323"></script>
+<script src="vendor/jszip.min.js?v=20261130123323"></script>
+</head>
+<body>
+<header>
+  <img src="assets/icon-192.png" alt="" class="logo">
+  <div class="brand"><b>CBS Instructions</b><span>Central Brick Society build guides</span></div>
+  <div class="spacer"></div>
+  <button id="open">📂 Open…</button>
+  <button id="saveModel" hidden>Save Steps to Model</button>
+  <button id="export" class="gold">⬇ Export PDF</button>
+  <button id="gear" title="Settings" aria-label="Settings">⚙︎</button>
+</header>
+<main>
+  <aside>
+    <div id="side"></div>
+    <footer class="bar">
+      <div id="status" role="status"></div>
+      <button id="exportBig" class="gold big">⬇ Export CBS PDF…</button>
+      <div id="done"></div>
+    </footer>
+  </aside>
+  <section id="pages"><div class="drop"><div>📄🧱</div><h2>Drop an instructions PDF or a Stud.io / LDraw model here</h2><p>It's rebuilt in the Central Brick Society style. Files stay on this device. AI is optional and can be added after a run.</p></div></section>
+</main>
+<input type="file" id="fileInput" accept=".pdf,.io,.ldr,.mpd" hidden>
+<dialog id="settings"><form method="dialog"></form></dialog>
+<script type="module" src="js/app.js?v=20261130123323"></script>
+</body>
+</html>
