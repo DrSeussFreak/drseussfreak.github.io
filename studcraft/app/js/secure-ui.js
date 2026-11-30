@@ -43,7 +43,7 @@ const friendly = (e) => {
 };
 
 export function createSecurePanel({ host, el, kv, durable, prefs, notify, snapshot, applyProject, library, deleteOriginal, onOpened = () => {}, onSaveState = () => {}, clientId = DRIVE_WEB_CLIENT_ID }) {
-  const ui = { step: 'intro', message: '', error: false, projects: null, unreadable: 0, confirm: null, verified: [], move: null, status: 'off', detail: '', busy: false, changing: false, recovery: null, hasLegacy: false };
+  const ui = { step: 'intro', message: '', error: false, projects: null, unreadable: 0, confirm: null, verified: [], move: null, status: 'off', detail: '', busy: false, changing: false, recovery: null, hasLegacy: false, historyOf: null, copies: null, copy: null, copyProjects: [] };
   let project = null;
   // Nothing is saved until the person names it with Save. A named project's later changes sync on their own.
   let named = false; let name = null;
@@ -168,6 +168,19 @@ export function createSecurePanel({ host, el, kv, durable, prefs, notify, snapsh
     } else ui.message = 'Nothing was changed.';
   });
 
+  const loadCopies = () => work('Looking for earlier copies…', async () => {
+    ui.copies = await sync.earlierCopies(); ui.copy = null; ui.copyProjects = [];
+    ui.message = ui.copies.length ? '' : 'Google Drive has no earlier copies of your sync file.';
+  });
+  const openCopy = (c) => work('Decrypting that earlier copy…', async () => {
+    ui.copyProjects = await sync.projectsInCopy(c.id); ui.copy = c; ui.message = '';
+  });
+  const restoreCopy = (p) => work(`Restoring “${p.title}”…`, async () => {
+    const title = await sync.restoreFromCopy(ui.copy.id, p.project);
+    await refresh();
+    ui.message = `Restored “${title}” as its own project. Nothing else was changed.`;
+  });
+
   const importLegacy = () => {
     const old = take('secureLegacyPass');
     if (!old) return;
@@ -235,13 +248,19 @@ export function createSecurePanel({ host, el, kv, durable, prefs, notify, snapsh
     const key = `delete:${p.project}`;
     const actions = ui.confirm === key
       ? [el('span', { class: 'hint', text: 'Delete this project from your sync file on every device?' }), button('Delete', () => remove(p), 'btn danger', { id: 'secureDeleteYes' }), button('Keep', () => { ui.confirm = null; render(); }, 'btn ghost')]
-      : [p.hasLayout || p.canRebuild ? button(p.hasLayout ? 'Open' : 'Rebuild from sample', () => open(p, p.heads[0]), 'btn ghost', { 'data-secure-open': p.project }) : null, button('Delete', () => { ui.confirm = key; render(); }, 'btn ghost', { 'data-secure-delete': p.project })];
+      : [p.hasLayout || p.canRebuild ? button(p.hasLayout ? 'Open' : 'Rebuild from sample', () => open(p, p.heads[0]), 'btn ghost', { 'data-secure-open': p.project }) : null,
+        p.versions.length > 1 ? button(ui.historyOf === p.project ? 'Hide history' : `History (${p.versions.length - 1})`, () => { ui.historyOf = ui.historyOf === p.project ? null : p.project; render(); }, 'btn ghost', { 'data-secure-history': p.project }) : null,
+        button('Delete', () => { ui.confirm = key; render(); }, 'btn ghost', { 'data-secure-delete': p.project })];
+    const history = ui.historyOf === p.project ? el('div', { class: 'iterations', 'data-secure-iterations': p.project },
+      ...p.versions.slice(1).map((v, i) => el('div', { class: 'iteration' },
+        el('span', { text: `Iteration ${p.versions.length - 1 - i}: ${v.title} · ${v.width}×${v.height} · ${when(v.updatedAt)}` }),
+        v.hasGrid ? button('Open', () => open(p, v.version), 'btn ghost', { 'data-secure-open-version': v.version }) : null))) : null;
     const box = el('input', { type: 'checkbox', class: 'bulk-check', 'data-secure-select': p.project, 'aria-label': `Select ${p.title || 'Untitled'}`, ...(picked.has(p.project) ? { checked: '' } : {}), ...(ui.busy ? { disabled: '' } : {}),
       onchange: () => { picked.toggle(p.project); render(); } });
     return el('div', { class: 'list-item', 'data-secure-project': p.project }, box,
       el('div', { class: 'bulk-body' }, el('strong', { class: 'saved-title', text: p.title || 'Untitled' }), el('p', { text: `${p.width}×${p.height} studs · ${when(p.updatedAt)}` }),
         p.details ? el('p', { class: 'hint', 'data-secure-details': '', text: detailsText(p.details) }) : null,
-        p.hasLayout ? null : el('p', { class: 'hint', 'data-secure-nolayout': '', text: p.canRebuild ? 'Details only. No layout is stored, but it can be rebuilt from its built-in sample.' : 'Details only. No layout is stored, so there is nothing to open.' })),
+        p.hasLayout ? null : el('p', { class: 'hint', 'data-secure-nolayout': '', text: p.canRebuild ? 'Details only. No layout is stored, but it can be rebuilt from its built-in sample.' : 'Details only. No layout is stored, so there is nothing to open.' }), history),
       el('div', { class: 'list-actions' }, ...actions.filter(Boolean)));
   }
 
@@ -260,6 +279,27 @@ export function createSecurePanel({ host, el, kv, durable, prefs, notify, snapsh
       el('label', { class: 'switch' }, el('input', { type: 'checkbox', id: 'secureSelectAll', ...(every ? { checked: '' } : {}), ...(ui.busy ? { disabled: '' } : {}), onchange: (e) => { picked.setAll(all, e.target.checked); render(); } }), el('span', { text: 'Select all' })),
       button(`Delete selected (${chosen.length})`, () => { ui.confirm = 'bulk:selected'; render(); }, 'btn ghost', { id: 'secureDeleteSelected', ...(chosen.length ? {} : { disabled: '' }) }),
       button(`Delete all (${all.length})`, () => { ui.confirm = 'bulk:all'; render(); }, 'btn ghost', { id: 'secureDeleteAll' }));
+  }
+
+  function earlierCopies() {
+    const head = [el('h3', { text: 'Earlier copies in Google Drive' }),
+      el('p', { class: 'hint', text: "Google Drive keeps earlier copies of your sync file for about 30 days. Look inside one to bring back a project as its own new save. Your current projects aren't changed." })];
+    if (!ui.copies) return [...head, el('div', { class: 'btn-row' }, button('Show earlier copies', loadCopies, 'btn ghost', { id: 'secureCopies' }))];
+    if (ui.copy) {
+      const now = new Map((ui.projects ?? []).map((p) => [p.project, p.heads[0]]));
+      return [...head, el('p', {}, el('strong', { text: `Copy from ${new Date(ui.copy.modifiedTime).toLocaleString()}` })),
+        ui.copyProjects.length ? null : el('p', { class: 'hint', text: 'This copy had no projects.' }),
+        el('div', { class: 'list', id: 'secureCopyProjects' }, ...ui.copyProjects.map((p) => {
+          const same = now.get(p.project) === p.heads[0];
+          return el('div', { class: 'list-item' }, el('div', { class: 'bulk-body' }, el('strong', { class: 'saved-title', text: p.title || 'Untitled' }), el('p', { text: `${p.width}×${p.height} studs · ${when(p.updatedAt)}${same ? ' · same as now' : ''}` })),
+            el('div', { class: 'list-actions' }, same ? null : button('Restore', () => restoreCopy(p), 'btn ghost', { 'data-secure-restore': p.project })));
+        })),
+        el('div', { class: 'btn-row' }, button('Back to the list of copies', () => { ui.copy = null; ui.copyProjects = []; render(); }, 'btn ghost'))];
+    }
+    return [...head, el('div', { class: 'list', id: 'secureCopyList' }, ...ui.copies.slice(0, 40).map((c) => el('div', { class: 'list-item' },
+      el('div', { class: 'bulk-body' }, el('span', { text: new Date(c.modifiedTime).toLocaleString() })),
+      el('div', { class: 'list-actions' }, button('Look inside', () => openCopy(c), 'btn ghost', { 'data-secure-copy': c.id }))))),
+    el('div', { class: 'btn-row' }, button('Hide earlier copies', () => { ui.copies = null; ui.copy = null; ui.copyProjects = []; render(); }, 'btn ghost'))];
   }
 
   function body() {
@@ -313,6 +353,7 @@ export function createSecurePanel({ host, el, kv, durable, prefs, notify, snapsh
       bulkBar(),
       el('div', { id: 'secureProjects', class: 'list' }, ...(ui.projects ?? []).map(projectRow)),
       ui.projects?.length === 0 ? el('p', { class: 'hint', text: 'No encrypted projects yet.' }) : null,
+      ...earlierCopies(),
       ...legacy,
       el('h3', { text: 'Cloud Library' }),
       el('p', { class: 'hint', text: 'Cloud Library items in Firestore are not end-to-end encrypted. Moving copies them here and checks each copy. Originals stay. You can delete an original separately only when its full mosaic was verified.' }),
@@ -342,7 +383,7 @@ export function createSecurePanel({ host, el, kv, durable, prefs, notify, snapsh
     disconnect() {
       saver?.disable(); saver = null; sync = null; drive = null; forget();
       auth?.forget();
-      Object.assign(ui, { step: 'intro', projects: null, verified: [], confirm: null, message: '', status: 'off', detail: '', changing: false, recovery: null, hasLegacy: false });
+      Object.assign(ui, { step: 'intro', projects: null, verified: [], confirm: null, message: '', status: 'off', detail: '', changing: false, recovery: null, hasLegacy: false, historyOf: null, copies: null, copy: null, copyProjects: [] });
       render();
     },
     prepareDrive: () => auth?.prepare(),

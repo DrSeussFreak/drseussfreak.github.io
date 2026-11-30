@@ -13,6 +13,8 @@ export const SHARED_FORMAT = 'studcraft-shared';
 export const SHARED_VERSION = 1;
 export const MAX_ATTEMPTS = 6;
 export const MAX_TOMBSTONES = 2000;
+/** Earlier saves kept for each project, when the sync file has room. */
+export const MAX_ITERATIONS = 10;
 export const RECOVERY_LENGTH = 25;
 export const RECOVERY_ALPHABET = 'ABCDEFGHJKMNPQRSTVWXYZ0123456789';
 const ENVELOPE_OVERHEAD = 4096;
@@ -25,7 +27,19 @@ const isObject = (v) => typeof v === 'object' && v !== null && !Array.isArray(v)
 const tagOf = (f) => f.version ?? f.headRevisionId ?? f.modifiedTime;
 const byId = (a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 
-export const emptyState = () => ({ entries: new Map(), tombstones: new Map(), imported: new Set() });
+export const emptyState = () => ({ entries: new Map(), tombstones: new Map(), imported: new Set(), history: new Map() });
+
+/** An iteration keeps its layout and settings. The source image stays only with the current save. */
+export const stripped = (e) => (e.snapshot.image === null ? e : { meta: { ...e.meta, hasImage: false }, snapshot: { ...e.snapshot, image: null } });
+
+/** Newest first, one per version, never the current one, at most MAX_ITERATIONS. */
+export function iterations(candidates, current) {
+  const seen = new Set();
+  return candidates.filter((e) => e.meta.version !== current && !seen.has(e.meta.version) && seen.add(e.meta.version))
+    .sort((a, b) => b.meta.updatedAt - a.meta.updatedAt || (a.meta.version < b.meta.version ? 1 : a.meta.version > b.meta.version ? -1 : 0))
+    .slice(0, MAX_ITERATIONS).map(stripped);
+}
+const historyKey = (h) => JSON.stringify([...(h ?? new Map()).entries()].filter(([, l]) => l.length).sort(([a], [b]) => (a < b ? -1 : 1)).map(([id, l]) => [id, l.map((e) => e.meta.version)]));
 
 export function newRecoveryCode() {
   const bytes = crypto.getRandomValues(new Uint8Array(RECOVERY_LENGTH));
@@ -49,12 +63,13 @@ export function sameState(a, b) {
   for (const [id, e] of a.entries) if (b.entries.get(id)?.meta.version !== e.meta.version) return false;
   for (const [id, t] of a.tombstones) { const o = b.tombstones.get(id); if (!o || o.version !== t.version || o.at !== t.at) return false; }
   for (const v of a.imported) if (!b.imported.has(v)) return false;
-  return true;
+  return historyKey(a.history) === historyKey(b.history);
 }
 
 /** Three-way merge by project. It never drops an edit: edits beat deletes, and two different edits both survive. */
 export async function mergeStates(base, local, remote, copyId) {
-  const out = new Map(); const tombs = new Map(); const losers = []; const conflicted = new Set();
+  const out = new Map(); const tombs = new Map(); const losers = []; const conflicted = new Set(); const superseded = new Map();
+  const supersede = (id, e) => { if (!superseded.has(id)) superseded.set(id, []); superseded.get(id).push(e); };
   const ids = [...new Set([...local.entries.keys(), ...remote.entries.keys(), ...local.tombstones.keys(), ...remote.tombstones.keys()])].sort();
   const single = (id, entry, deleted, baseVersion) => {
     if (deleted && (deleted.version === entry.meta.version || baseVersion === entry.meta.version)) tombs.set(id, deleted);
@@ -65,8 +80,8 @@ export async function mergeStates(base, local, remote, copyId) {
     const l = local.entries.get(id); const r = remote.entries.get(id);
     if (l && r) {
       if (l.meta.version === r.meta.version) out.set(id, l);
-      else if (baseVersion === l.meta.version) out.set(id, r);
-      else if (baseVersion === r.meta.version) out.set(id, l);
+      else if (baseVersion === l.meta.version) { out.set(id, r); supersede(id, l); }
+      else if (baseVersion === r.meta.version) { out.set(id, l); supersede(id, r); }
       else {
         const [winner, loser] = newer(l, r) ? [l, r] : [r, l];
         out.set(id, winner); losers.push(loser); conflicted.add(id);
@@ -85,7 +100,18 @@ export async function mergeStates(base, local, remote, copyId) {
     tombs.delete(id);
   }
   const kept = [...tombs.values()].sort((a, b) => b.at - a.at).slice(0, MAX_TOMBSTONES);
-  return { state: { entries: out, tombstones: new Map(kept.map((t) => [t.project, t])), imported: new Set([...local.imported, ...remote.imported]) }, conflicted };
+  const history = new Map();
+  for (const [id, entry] of out) {
+    const all = [...(local.history?.get(id) ?? []), ...(remote.history?.get(id) ?? []), ...(superseded.get(id) ?? [])];
+    const list = iterations(all, entry.meta.version);
+    if (list.length) history.set(id, list);
+  }
+  return { state: { entries: out, tombstones: new Map(kept.map((t) => [t.project, t])), imported: new Set([...local.imported, ...remote.imported]), history }, conflicted };
+}
+
+function projectsOf(state) {
+  return [...state.entries.values()].map(({ meta, snapshot: s }) => ({ project: meta.project, title: meta.title, updatedAt: meta.updatedAt, width: meta.width, height: meta.height, heads: [meta.version],
+    versions: [meta, ...(state.history?.get(meta.project) ?? []).map((e) => e.meta)], details: s.library, hasLayout: s.grid !== null, canRebuild: s.grid === null && Object.hasOwn(SAMPLE_KEYS, s.settings.sampleId ?? '') })).sort((a, b) => b.updatedAt - a.updatedAt);
 }
 
 export function entryOf(snapshot, version, updatedAt, device) {
@@ -95,13 +121,27 @@ export function entryOf(snapshot, version, updatedAt, device) {
   return { meta: clean, snapshot: { project: clean.project, title: clean.title, notes: b.notes, settings: b.settings, width: clean.width, height: clean.height, grid: b.grid, original: b.original, image: b.image, library: b.library } };
 }
 
+const rowOf = ({ meta, snapshot: s }) => ({
+  meta: { v: 1, project: meta.project, version: meta.version, parents: [], title: meta.title, updatedAt: meta.updatedAt, device: meta.device, width: meta.width, height: meta.height, hasGrid: s.grid !== null, hasImage: s.image !== null },
+  body: { v: 1, notes: s.notes, settings: s.settings, grid: s.grid, original: s.original, image: s.image, ...(s.library ? { library: s.library } : {}) },
+});
+
+/** About how many bytes one iteration adds to the encoded file. */
+export const rowSize = (e) => utf8(JSON.stringify(rowOf(e))).length + 1;
+
+function entryOfRow(row) {
+  if (!isObject(row)) throw bad();
+  const meta = validateMeta(row.meta);
+  const b = parseBody(utf8(JSON.stringify(row.body)), meta);
+  return { meta, snapshot: { project: meta.project, title: meta.title, notes: b.notes, settings: b.settings, width: meta.width, height: meta.height, grid: b.grid, original: b.original, image: b.image, library: b.library } };
+}
+
 export function encodeState(state) {
-  const projects = [...state.entries.values()].sort((a, b) => (a.meta.project < b.meta.project ? -1 : 1)).map(({ meta, snapshot: s }) => ({
-    meta: { v: 1, project: meta.project, version: meta.version, parents: [], title: meta.title, updatedAt: meta.updatedAt, device: meta.device, width: meta.width, height: meta.height, hasGrid: s.grid !== null, hasImage: s.image !== null },
-    body: { v: 1, notes: s.notes, settings: s.settings, grid: s.grid, original: s.original, image: s.image, ...(s.library ? { library: s.library } : {}) },
-  }));
+  const projects = [...state.entries.values()].sort((a, b) => (a.meta.project < b.meta.project ? -1 : 1)).map(rowOf);
   const tombstones = [...state.tombstones.values()].sort((a, b) => (a.project < b.project ? -1 : 1)).map(({ project, version, at }) => ({ project, version, at }));
-  return utf8(JSON.stringify({ v: 1, projects, tombstones, imported: [...state.imported].sort() }));
+  const history = [...(state.history ?? new Map()).entries()].filter(([, l]) => l.length).sort(([a], [b]) => (a < b ? -1 : 1))
+    .map(([project, list]) => ({ project, iterations: list.map(rowOf) }));
+  return utf8(JSON.stringify({ v: 1, projects, tombstones, imported: [...state.imported].sort(), history }));
 }
 
 export function decodeState(bytes) {
@@ -111,11 +151,9 @@ export function decodeState(bytes) {
   if (root.v !== 1 || !Array.isArray(root.projects) || !Array.isArray(root.tombstones) || !Array.isArray(root.imported)) throw bad();
   const entries = new Map();
   for (const row of root.projects) {
-    if (!isObject(row)) throw bad();
-    const meta = validateMeta(row.meta);
-    if (entries.has(meta.project)) throw bad();
-    const b = parseBody(utf8(JSON.stringify(row.body)), meta);
-    entries.set(meta.project, { meta, snapshot: { project: meta.project, title: meta.title, notes: b.notes, settings: b.settings, width: meta.width, height: meta.height, grid: b.grid, original: b.original, image: b.image, library: b.library } });
+    const e = entryOfRow(row);
+    if (entries.has(e.meta.project)) throw bad();
+    entries.set(e.meta.project, e);
   }
   const tombstones = new Map();
   for (const t of root.tombstones) {
@@ -123,7 +161,19 @@ export function decodeState(bytes) {
     tombstones.set(t.project, { project: t.project, version: t.version, at: t.at });
   }
   if (root.imported.some((v) => !isId(v))) throw bad();
-  return { entries, tombstones, imported: new Set(root.imported) };
+  // Files written before iterations were kept have no history.
+  const history = new Map();
+  if (root.history !== undefined && root.history !== null) {
+    if (!Array.isArray(root.history)) throw bad();
+    for (const h of root.history) {
+      if (!isObject(h) || !isId(h.project) || !Array.isArray(h.iterations) || history.has(h.project)) throw bad();
+      if (!entries.has(h.project)) continue;
+      const list = h.iterations.map(entryOfRow);
+      if (list.some((e) => e.meta.project !== h.project)) throw bad();
+      history.set(h.project, iterations(list, entries.get(h.project).meta.version));
+    }
+  }
+  return { entries, tombstones, imported: new Set(root.imported), history };
 }
 
 export function parseEnvelope(bytes, maxBytes = MAX_SHARED_BYTES) {
@@ -238,9 +288,26 @@ export class SharedSync {
     await this.kv.set(slot, { iv, data: await encrypt(this.#keys.content, iv, localAad(this.#keys.keyId, slot), encodeState(state)) });
   }
 
+  #fits(plain) { return Math.floor((plain + TAG_BYTES) * 4 / 3) + ENVELOPE_OVERHEAD <= this.maxBytes; }
+
   #checkSize(state) {
-    const plain = encodeState(state).length;
-    if (Math.floor((plain + TAG_BYTES) * 4 / 3) + ENVELOPE_OVERHEAD > this.maxBytes) throw this.#tooLarge();
+    if (!this.#fits(encodeState(state).length)) throw this.#tooLarge();
+  }
+
+  /** Drops the oldest earlier iterations until the file fits. Current saves are never dropped. */
+  #fit(state) {
+    let plain = encodeState(state).length;
+    const history = state.history ?? new Map();
+    if (this.#fits(plain) || !history.size) return state;
+    const drop = new Set();
+    for (const e of [...history.values()].flat().sort((a, b) => a.meta.updatedAt - b.meta.updatedAt)) {
+      if (this.#fits(plain)) break;
+      plain -= rowSize(e);
+      drop.add(e.meta.version);
+    }
+    const next = new Map();
+    for (const [id, l] of history) { const kept = l.filter((e) => !drop.has(e.meta.version)); if (kept.length) next.set(id, kept); }
+    return { ...state, history: next };
   }
 
   /** Creates the one shared file and returns the recovery code, which is never stored. */
@@ -344,6 +411,7 @@ export class SharedSync {
         seen[other.file.id] = tagOf(other.file);
         extras = true;
       }
+      merged = this.#fit(merged);
       if (!sameState(merged, target.state)) {
         const bytes = await sealEnvelope(keys, target.envelope, merged);
         if (bytes.length > this.maxBytes) throw this.#tooLarge();
@@ -370,7 +438,11 @@ export class SharedSync {
         const entry = entryOf({ ...snapshot, project, library }, versionId, this.now(), this.device);
         const entries = new Map(local.entries); entries.set(project, entry);
         const tombstones = new Map(local.tombstones); tombstones.delete(project);
-        const next = { entries, tombstones, imported: local.imported };
+        // The save it replaces becomes an earlier iteration of the same project.
+        const history = new Map(local.history);
+        const list = iterations([...(local.entries.has(project) ? [local.entries.get(project)] : []), ...(local.history.get(project) ?? [])], versionId);
+        if (list.length) history.set(project, list); else history.delete(project);
+        const next = this.#fit({ entries, tombstones, imported: local.imported, history });
         this.#checkSize(next);
         await this.#store('shared-local', next);
       }
@@ -386,17 +458,69 @@ export class SharedSync {
     return this.#locked(async () => {
       if (!this.#keys) throw locked();
       const state = (await this.#load('shared-local')) ?? emptyState();
-      const projects = [...state.entries.values()].map(({ meta, snapshot: s }) => ({ project: meta.project, title: meta.title, updatedAt: meta.updatedAt, width: meta.width, height: meta.height, heads: [meta.version], versions: [meta], details: s.library, hasLayout: s.grid !== null, canRebuild: s.grid === null && Object.hasOwn(SAMPLE_KEYS, s.settings.sampleId ?? '') })).sort((a, b) => b.updatedAt - a.updatedAt);
-      return { projects, unreadable: this.unreadableFiles };
+      return { projects: projectsOf(state), unreadable: this.unreadableFiles };
     });
   }
 
   openVersion(project, version) {
     return this.#locked(async () => {
       if (!this.#keys) throw locked();
-      const e = (await this.#load('shared-local'))?.entries.get(project);
-      if (!e || e.meta.version !== version) throw new SecureError('NOT_FOUND', 'That project is no longer in the sync file.');
-      return { meta: e.meta, notes: e.snapshot.notes, settings: e.snapshot.settings, grid: e.snapshot.grid, original: e.snapshot.original, image: e.snapshot.image, library: e.snapshot.library };
+      const state = await this.#load('shared-local');
+      const current = state?.entries.get(project);
+      const e = current?.meta.version === version ? current : state?.history.get(project)?.find((x) => x.meta.version === version);
+      if (!e) throw new SecureError('NOT_FOUND', 'That project is no longer in the sync file.');
+      // Earlier iterations don't keep the source image, so they use the current save's image.
+      const image = e === current ? e.snapshot.image : current?.snapshot.image ?? null;
+      return { meta: { ...e.meta, hasImage: image !== null }, notes: e.snapshot.notes, settings: e.snapshot.settings, grid: e.snapshot.grid, original: e.snapshot.original, image, library: e.snapshot.library };
+    });
+  }
+
+  /* ---------- earlier copies kept by Google Drive ---------- */
+  #copyCache = null;
+
+  async #sharedFile() {
+    const file = [...await this.drive.findAll(SHARED_FILE)].sort(byId)[0];
+    if (!file) throw noFile();
+    return file;
+  }
+
+  /** Earlier copies of the sync file that Google Drive still keeps, newest first. The current copy is left out. */
+  earlierCopies() {
+    return this.#locked(async () => {
+      if (!this.#keys) throw locked();
+      return (await this.drive.revisions((await this.#sharedFile()).id)).slice(0, -1).reverse();
+    });
+  }
+
+  async #readCopy(revision) {
+    if (this.#copyCache?.revision === revision) return this.#copyCache.state;
+    if (!this.#keys) throw locked();
+    const envelope = parseEnvelope(await this.drive.readRevision((await this.#sharedFile()).id, revision, { maxBytes: this.maxBytes }), this.maxBytes);
+    if (envelope.keyId !== this.#keys.keyId) throw new SecureError('KEY_MISMATCH', "That earlier copy uses a different key, so it can't be opened here.");
+    const state = await openEnvelope(this.#keys, envelope);
+    this.#copyCache = { revision, state };
+    return state;
+  }
+
+  /** The projects in an earlier copy. It is only read: nothing in Drive changes. */
+  projectsInCopy(revision) { return this.#locked(async () => projectsOf(await this.#readCopy(revision))); }
+
+  /** Adds a project from an earlier copy as a new project and syncs it. Current projects are never changed. Resolves to its title. */
+  restoreFromCopy(revision, project) {
+    return this.#locked(async () => {
+      const old = (await this.#readCopy(revision)).entries.get(project);
+      if (!old) throw new SecureError('NOT_FOUND', "That project isn't in this earlier copy.");
+      const local = (await this.#load('shared-local')) ?? emptyState();
+      const taken = [...local.entries.values()].some((e) => e.meta.title === old.meta.title);
+      const title = taken ? `${Array.from(old.meta.title).slice(0, 89).join('')} (restored)` : old.meta.title;
+      const id = randomId();
+      const entries = new Map(local.entries);
+      entries.set(id, entryOf({ ...old.snapshot, project: id, title }, randomId(), this.now(), this.device));
+      const next = this.#fit({ entries, tombstones: local.tombstones, imported: local.imported, history: local.history });
+      this.#checkSize(next);
+      await this.#store('shared-local', next);
+      await this.#sync();
+      return title;
     });
   }
 
@@ -434,7 +558,8 @@ export class SharedSync {
         removed += 1;
       }
       if (!removed) return 0;
-      await this.#store('shared-local', { entries, tombstones, imported: local.imported });
+      const history = new Map([...local.history].filter(([id]) => entries.has(id)));
+      await this.#store('shared-local', { entries, tombstones, imported: local.imported, history });
       await this.#sync();
       return removed;
     });
@@ -491,7 +616,7 @@ export class SharedSync {
         imported.add(m.version);
         added += 1;
       }
-      const next = { entries, tombstones, imported };
+      const next = { entries, tombstones, imported, history: base.history };
       this.#checkSize(next);
       await this.#store('shared-local', next);
       await this.#sync();
@@ -518,14 +643,14 @@ export class SharedSync {
           const addition = !existing ? fresh : (!existing.snapshot.library && fresh.snapshot.library ? entryOf({ ...existing.snapshot, library: fresh.snapshot.library }, randomId(), this.now(), this.device) : null);
           if (addition) {
             const candidate = new Map(entries); candidate.set(project, addition);
-            this.#checkSize({ entries: candidate, tombstones, imported: local.imported });
+            this.#checkSize({ entries: candidate, tombstones, imported: local.imported, history: local.history });
             entries.set(project, addition);
             tombstones.delete(project);
           }
           wanted.push({ sourceId: item.sourceId, project, want: fresh.snapshot });
         } catch (e) { if (!(e instanceof SecureError)) throw e; failed.push(item.sourceId); }
       }
-      await this.#store('shared-local', { entries, tombstones, imported: local.imported });
+      await this.#store('shared-local', { entries, tombstones, imported: local.imported, history: local.history });
       await this.#sync();
       const files = [...await this.drive.findAll(SHARED_FILE)].sort(byId);
       const back = (await this.#readAll(files)).readable[0]?.state;
