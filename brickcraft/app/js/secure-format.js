@@ -254,7 +254,7 @@ const ENUM = /^[A-Z0-9_]{1,48}$/;
 
 export const SIDES = Object.freeze(['FRONT', 'BACK', 'LEFT', 'RIGHT', 'TOP', 'BOTTOM']);
 const MAX_STAT = 1_000_000_000;
-const UNITS = ['BRICK', 'PLATE'];
+const UNITS = ['BRICK', 'PLATE', 'MIXED'];
 
 /** Metadata for one saved 3D project: which photo sides it has and its part count. */
 export function validateMeta(m, expect = {}) {

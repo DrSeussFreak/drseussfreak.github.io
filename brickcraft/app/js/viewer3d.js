@@ -15,7 +15,7 @@ export function decodeModel(model) {
   const b = model.bricks;
   const list = [];
   for (let i = 0; i < b.length; i += STRIDE) {
-    list.push({ id: i / STRIDE, x: b[i], y: b[i + 1], z: b[i + 2], sx: b[i + 3], sz: b[i + 4], color: b[i + 5], floating: (b[i + 6] & 1) === 1, facing: b[i + 6] >> 1, part: b[i + 7] });
+    list.push({ id: i / STRIDE, x: b[i], y: b[i + 1], z: b[i + 2], sx: b[i + 3], sz: b[i + 4], color: b[i + 5], floating: (b[i + 6] & 1) === 1, facing: (b[i + 6] >> 1) & 15, h: ((b[i + 6] >> 5) & 7) + 1, part: b[i + 7] });
   }
   return list;
 }
@@ -36,7 +36,7 @@ function buildFaces(model, bricks, maxLayer) {
   const idx = (x, y, z) => (y * D + z) * W + x;
   for (const br of bricks) {
     if (br.y > maxLayer) continue;
-    for (let dz = 0; dz < br.sz; dz++) for (let dx = 0; dx < br.sx; dx++) owner[idx(br.x + dx, br.y, br.z + dz)] = br.id;
+    for (let dy = 0; dy < br.h && br.y + dy <= maxLayer; dy++) for (let dz = 0; dz < br.sz; dz++) for (let dx = 0; dx < br.sx; dx++) owner[idx(br.x + dx, br.y + dy, br.z + dz)] = br.id;
   }
   const at = (x, y, z) => (x < 0 || y < 0 || z < 0 || x >= W || y >= H || z >= D ? -1 : owner[idx(x, y, z)]);
   const faces = [];
