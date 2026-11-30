@@ -1,7 +1,7 @@
 // Asks an AI to picture the object from a side the user has no photo of.
 // Gemini returns a picture; Claude and OpenAI describe one as drawing commands that BrickCraft paints.
-import { decodeBase64Image, LIMITS } from './security.js?v=5704c2dfdd';
-import { parseDrawing } from './drawing.js?v=5704c2dfdd';
+import { decodeBase64Image, LIMITS } from './security.js?v=972fd9518c';
+import { parseDrawing } from './drawing.js?v=972fd9518c';
 
 export const SIDE_WORDS = Object.freeze({
   FRONT: 'straight-on from the front',
