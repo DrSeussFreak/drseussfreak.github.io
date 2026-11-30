@@ -13,7 +13,7 @@ import { createEditor, packGrid, readDraft, unpackGrid } from './editor.js';
 import { MAX_IMAGE_BYTES, toB64 } from './secure-format.js';
 import { createDraftStore } from './secure-sync.js';
 import { createBestKv } from './secure-store.js';
-import { createSecurePanel } from './secure-ui.js';
+import { SAMPLE_NOT_SAVED, createSecurePanel } from './secure-ui.js';
 import { StaleBackupError, backupVault, fetchVault, listVaults, markVaultRestored, trashVaults } from './settings-drive.js';
 import { createExtras } from './extras.js';
 
@@ -136,9 +136,9 @@ function setSource(image, width, height, name, sampleId = null) {
   $('status').hidden = true;
   state.name = name;
   state.sampleId = sampleId;
+  renderSaveState();
   $('sourceName').textContent = name;
   $('renameProject').disabled = false;
-  $('saveProject').disabled = false;
   showSourcePreview();
   const [gw, gh] = fitDimensions(w, h);
   $('gridW').value = gw;
@@ -474,6 +474,15 @@ function nextName(name) {
   return out;
 }
 
+let saveState = { saved: false, name: null };
+/** Shows whether the open mosaic is saved. Samples are never saved, so Save is off for them. */
+function renderSaveState() {
+  const sample = Boolean(state.sampleId);
+  $('saveState').textContent = sample ? 'Sample · not saved' : saveState.saved ? `Saved as “${saveState.name ?? ''}”` : 'Not saved';
+  $('saveProject').textContent = saveState.saved && !sample ? 'Rename & save…' : 'Save…';
+  $('saveProject').disabled = sample || !state.source;
+}
+
 function download(text, name, type) {
   const url = URL.createObjectURL(new Blob([text], { type }));
   const link = el('a', { href: url, download: nextName(name) });
@@ -637,7 +646,7 @@ async function resetSource() {
 
 async function setupEditor() {
   editor = createEditor({
-    engine: helpers, el, drafts, draftProject: () => secure?.project() ?? null, draftLocked: () => draftPending, onEdited: () => secure?.touch(), colors: state.colors, catalog: state.catalog.colors, palettes: state.catalog.palettes,
+    engine: helpers, el, drafts, draftProject: () => secure?.project() ?? null, draftLocked: () => draftPending, isSample: () => Boolean(state.sampleId), onEdited: () => secure?.touch(), colors: state.colors, catalog: state.catalog.colors, palettes: state.catalog.palettes,
     rebuild: applyEdited,
     onTweak: tweakSource,
     onResetImage: resetSource,
@@ -667,6 +676,7 @@ async function setupEditor() {
   });
   $('saveProject').addEventListener('click', () => {
     if (!needResult()) return;
+    if (state.sampleId) { notify(SAMPLE_NOT_SAVED, true); return; }
     // Always asks for a name. An unsaved mosaic starts blank so it never saves under the file name.
     $('saveInput').value = secure?.saved() ? secure.currentName() ?? '' : '';
     $('saveDialog').showModal();
@@ -1267,6 +1277,7 @@ async function refreshLibrary() {
 
 async function saveToLibrary() {
   if (!library.user || !needResult()) return;
+  if (state.sampleId) { libraryMessage(SAMPLE_NOT_SAVED, true); return; }
   if (state.built !== state.requested) { libraryMessage('Wait for the mosaic to finish updating, then save.', true); return; }
   const epoch = library.epoch;
   const sample = SAMPLES.find((s) => s.id === state.sampleId);
@@ -1600,10 +1611,8 @@ async function main() {
     deleteOriginal: async (id) => { await cloud.remove(id); library.items = library.items.filter((m) => m.id !== id); renderLibrary(); },
     // Opening a saved project shows it in Studio instead of staying in the Library.
     onOpened: (message) => { showTab('studio'); if (message) notify(message, false, 5000); },
-    onSaveState: ({ saved, name }) => {
-      $('saveState').textContent = saved ? `Saved as “${name ?? ''}”` : 'Not saved';
-      $('saveProject').textContent = saved ? 'Rename & save…' : 'Save…';
-    },
+    onSaveState: (next) => { saveState = next; renderSaveState(); },
+    isSample: () => Boolean(state.sampleId),
   });
   if (!secure.configured) {
     $('backupUnconfigured').hidden = false;
