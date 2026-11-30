@@ -24,15 +24,28 @@ async function ownerHash(id) {
 export const friendly = (e) => {
   if (e instanceof SecureError) return e.message;
   if (e instanceof DriveError) {
-    if (e.kind === 'auth') return 'Reconnect Google Drive and try again.';
+    if (e.kind === 'auth') {
+      if (e.reason === 'popup_failed_to_open') return "Google's sign-in window was blocked. Allow pop-ups for drseussfreak.github.io, then try again.";
+      if (e.reason === 'popup_closed') return "Google's window was closed before it finished. Try again and choose Allow.";
+      if (e.reason === 'scope_not_granted' || e.reason === 'access_denied') return 'Google Drive access was not allowed. BrickCraft needs it to save your Library. Try again and tick the Drive box.';
+      return 'Google Drive is not connected. Connect it and try again.';
+    }
     if (e.kind === 'offline') return 'You appear to be offline.';
     if (e.kind === 'retry') return 'Google Drive is busy. Try again shortly.';
     const detail = [e.status ? `HTTP ${e.status}` : '', e.reason].filter(Boolean).join(', ');
     return `Google Drive could not finish that.${detail ? ` (${detail})` : ''}`;
   }
   if (e?.kind === 'retry') return 'Google Drive kept changing. Try again shortly.';
-  return 'That did not finish. Nothing was changed.';
+  return 'Something went wrong. Nothing was changed. The details below help if you report it.';
 };
+
+/** A short technical line for the details box. It never includes tokens, keys, or file contents. */
+export function errorDetail(e) {
+  if (!e) return '';
+  if (e instanceof DriveError) return `Drive ${e.kind}${e.status ? ` HTTP ${e.status}` : ''}${e.reason ? ` (${e.reason})` : ''}`;
+  if (e instanceof SecureError) return `Secure ${e.reason}`;
+  return `${e.name ?? 'Error'}: ${String(e.message ?? '').replace(/ya29\.[\w.-]+|AIza[\w-]+/g, '[hidden]').slice(0, 200)}`;
+}
 
 const when = (t) => new Date(t).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 const sidesText = (sides) => (sides.length ? sides.map((s) => s[0] + s.slice(1).toLowerCase()).join(', ') : 'no photos');
@@ -43,14 +56,16 @@ const sidesText = (sides) => (sides.length ? sides.map((s) => s[0] + s.slice(1).
  */
 export function createLibrary({ host, el, kv, notify, snapshot, applyProject, isSample, onSaveState = () => {}, clientId = DRIVE_WEB_CLIENT_ID,
   makeAuth = (id) => createGisAuth({ clientId: id }), makeDrive = (getToken) => createDriveRest({ getToken }) }) {
-  const ui = { step: 'intro', message: '', error: false, projects: null, unreadable: 0, busy: false, recovery: null, confirm: null, historyOf: null, changing: false, copies: null, copy: null, copyProjects: [] };
+  // A wrong store here once made every Connect fail with a vague error, so check it at start-up.
+  for (const f of ['get', 'set', 'del', 'keys']) if (typeof kv?.[f] !== 'function') throw new TypeError(`Library storage is missing ${f}()`);
+  const ui = { step: 'intro', message: '', error: false, detail: '', projects: null, unreadable: 0, busy: false, recovery: null, confirm: null, historyOf: null, changing: false, copies: null, copy: null, copyProjects: [] };
   let sync = null;
   const auth = clientId ? makeAuth(clientId) : null;
   // The open project. `name` is set only by Save or by opening a saved project.
   let project = null; let name = null; let saveTimer = null; let saving = null; let dirty = false;
   const status = { text: 'Not saved', error: false };
 
-  const say = (message, error = false) => { ui.message = message; ui.error = error; render(); };
+  const say = (message, error = false, detail = '') => { ui.message = message; ui.error = error; ui.detail = detail; render(); };
   const take = (id) => { const n = document.getElementById(id); const v = n?.value ?? ''; if (n) n.value = ''; return v; };
   const button = (text, onclick, cls = 'btn', extra = {}) => el('button', { class: cls, type: 'button', text, onclick, ...(ui.busy ? { disabled: '' } : {}), ...extra });
   const secret = (id, label, auto) => el('label', { class: 'field' }, label, el('input', { id, type: 'password', autocomplete: auto, maxlength: '1024', spellcheck: 'false', autocapitalize: 'off' }));
@@ -65,7 +80,11 @@ export function createLibrary({ host, el, kv, notify, snapshot, applyProject, is
   async function work(text, task) {
     if (ui.busy) return;
     ui.busy = true; say(text);
-    try { await task(); ui.busy = false; if (ui.message === text) ui.message = ''; render(); } catch (e) { ui.busy = false; say(friendly(e), true); }
+    try { await task(); ui.busy = false; if (ui.message === text) ui.message = ''; ui.detail = ''; render(); } catch (e) {
+      ui.busy = false;
+      console.warn('BrickCraft Library:', errorDetail(e));
+      say(friendly(e), true, errorDetail(e));
+    }
   }
 
   async function refresh() {
@@ -73,10 +92,10 @@ export function createLibrary({ host, el, kv, notify, snapshot, applyProject, is
     ui.projects = out.projects; ui.unreadable = out.unreadable;
   }
 
-  async function connect() {
+  async function connect(chooseAccount = false) {
     if (!auth) { say("Google Drive isn't set up for this copy of BrickCraft.", true); return; }
-    await work('Waiting for Google…', async () => {
-      await auth.connect();
+    await work('Waiting for Google… finish in the window that opened.', async () => {
+      await auth.connect({ chooseAccount });
       const drive = makeDrive((refreshToken, stale) => auth.getToken(refreshToken, stale));
       sync = new SharedSync({ drive, kv: scopedKv(kv, await ownerHash(await drive.ownerId())), device: 'web' });
       await sync.restoreCachedKey();
@@ -185,10 +204,20 @@ export function createLibrary({ host, el, kv, notify, snapshot, applyProject, is
   /* ---------- render ---------- */
   function render() {
     const parts = [];
-    const msg = ui.message ? el('p', { class: ui.error ? 'secure-error' : 'hint', role: ui.error ? 'alert' : 'status', text: ui.message }) : null;
+    const msg = ui.message ? el('div', {}, el('p', { class: ui.error ? 'secure-error' : 'hint', role: ui.error ? 'alert' : 'status', text: ui.message }),
+      ui.error && ui.detail ? el('details', { class: 'err-detail' }, el('summary', { text: 'Details' }), el('code', { text: ui.detail })) : null) : null;
     if (ui.step === 'intro' || !auth?.connected()) {
       parts.push(el('p', { class: 'hint', text: 'Your saved models live in one encrypted file in your own Google Drive (App Backups › BrickCraft), locked with a passphrase only you know. BrickCraft can see only the files it creates there.' }));
-      parts.push(button(sync ? 'Reconnect Google Drive' : 'Connect Google Drive', connect, 'btn', { 'data-lib-connect': '' }));
+      parts.push(el('div', { class: 'btn-row' },
+        button(sync ? 'Reconnect Google Drive' : 'Connect Google Drive', () => connect(false), 'btn', { 'data-lib-connect': '' }),
+        button('Use a different Google account', () => connect(true), 'btn ghost')));
+      if (ui.error) {
+        parts.push(el('details', { class: 'tips', open: '' }, el('summary', { text: 'If it keeps failing' }), el('ul', {},
+          el('li', { text: 'Allow pop-ups for drseussfreak.github.io: Google asks in a small window.' }),
+          el('li', { text: "In Google's window, choose your account and allow access to the files BrickCraft creates." }),
+          el('li', { text: 'Make sure you are signed in to Google in this browser, and that private browsing or a blocker is not stopping Google.' }),
+          el('li', { text: 'You can still keep models without Drive: use Save model to a file below.' }))));
+      }
     } else if (ui.step === 'setup') {
       parts.push(el('h3', { text: 'Create your Library passphrase' }),
         el('p', { class: 'hint', text: 'You will use it once on each device. Use at least 12 characters.' }),
