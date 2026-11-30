@@ -1,0 +1,219 @@
+// A small orthographic brick renderer on a 2D canvas: exposed faces only, drawn back to front.
+// World units are studs. x right, y up, z from the front toward the back (same as the Kotlin engine).
+
+const STRIDE = 8; // x, y, z, sizeX, sizeZ, colorId, floating, part
+
+export function decodeModel(model) {
+  const b = model.bricks;
+  const list = [];
+  for (let i = 0; i < b.length; i += STRIDE) {
+    list.push({ id: i / STRIDE, x: b[i], y: b[i + 1], z: b[i + 2], sx: b[i + 3], sz: b[i + 4], color: b[i + 5], floating: b[i + 6] === 1, part: b[i + 7] });
+  }
+  return list;
+}
+
+const DIRS = [
+  { n: [1, 0, 0], a: [0, 0, 1], b: [0, 1, 0] },
+  { n: [-1, 0, 0], a: [0, 0, 1], b: [0, 1, 0] },
+  { n: [0, 1, 0], a: [1, 0, 0], b: [0, 0, 1] },
+  { n: [0, -1, 0], a: [1, 0, 0], b: [0, 0, 1] },
+  { n: [0, 0, 1], a: [1, 0, 0], b: [0, 1, 0] },
+  { n: [0, 0, -1], a: [1, 0, 0], b: [0, 1, 0] },
+];
+
+/** Exposed faces for the bricks at or below `maxLayer`. */
+function buildFaces(model, bricks, maxLayer) {
+  const { width: W, layers: H, depth: D } = model;
+  const owner = new Int32Array(W * H * D).fill(-1);
+  const idx = (x, y, z) => (y * D + z) * W + x;
+  for (const br of bricks) {
+    if (br.y > maxLayer) continue;
+    for (let dz = 0; dz < br.sz; dz++) for (let dx = 0; dx < br.sx; dx++) owner[idx(br.x + dx, br.y, br.z + dz)] = br.id;
+  }
+  const at = (x, y, z) => (x < 0 || y < 0 || z < 0 || x >= W || y >= H || z >= D ? -1 : owner[idx(x, y, z)]);
+  const faces = [];
+  for (let y = 0; y <= Math.min(maxLayer, H - 1); y++) for (let z = 0; z < D; z++) for (let x = 0; x < W; x++) {
+    const id = owner[idx(x, y, z)];
+    if (id < 0) continue;
+    for (let d = 0; d < 6; d++) {
+      const { n, a, b } = DIRS[d];
+      if (at(x + n[0], y + n[1], z + n[2]) >= 0) continue;
+      // Edge flags: draw an outline only where the neighbouring face belongs to another brick.
+      const same = (o) => at(x + o[0], y + o[1], z + o[2]) === id && at(x + o[0] + n[0], y + o[1] + n[1], z + o[2] + n[2]) < 0;
+      const edges = [!same([-a[0], -a[1], -a[2]]), !same(a), !same([-b[0], -b[1], -b[2]]), !same(b)];
+      faces.push({ x, y, z, d, id, edges });
+    }
+  }
+  return faces;
+}
+
+export function createViewer(canvas, { colorOf, background = () => '#e3dec9' }) {
+  const ctx = canvas.getContext('2d');
+  const view = { yaw: -0.6, pitch: 0.45, zoom: 1 };
+  let model = null;
+  let bricks = [];
+  let byId = [];
+  let faces = [];
+  let layerLimit = Infinity;
+  let currentLayer = -1;
+  let spinning = false;
+  let frame = 0;
+
+  function setModel(m, { maxLayer = Infinity, current = -1 } = {}) {
+    model = m;
+    bricks = m ? decodeModel(m) : [];
+    byId = bricks;
+    layerLimit = maxLayer;
+    currentLayer = current;
+    faces = m ? buildFaces(m, bricks, maxLayer) : [];
+    draw();
+  }
+
+  function setLayer(maxLayer, current) {
+    if (!model) return;
+    layerLimit = maxLayer;
+    currentLayer = current;
+    faces = buildFaces(model, bricks, maxLayer);
+    draw();
+  }
+
+  const shade = (hex, f, mix = 0, bg = [0, 0, 0]) => {
+    const r = (hex >> 16) & 255, g = (hex >> 8) & 255, b = hex & 255;
+    const c = [r, g, b].map((v, i) => Math.round(Math.min(255, v * f) * (1 - mix) + bg[i] * mix));
+    return `rgb(${c[0]},${c[1]},${c[2]})`;
+  };
+
+  function draw() {
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const cssW = canvas.clientWidth || canvas.width;
+    const cssH = canvas.clientHeight || canvas.height;
+    if (canvas.width !== Math.round(cssW * dpr) || canvas.height !== Math.round(cssH * dpr)) {
+      canvas.width = Math.round(cssW * dpr);
+      canvas.height = Math.round(cssH * dpr);
+    }
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.fillStyle = background();
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    if (!model || faces.length === 0) return;
+    const hs = model.layerMm / 8;
+    const { width: W, layers: H, depth: D } = model;
+    const cy = Math.cos(view.yaw), sy = Math.sin(view.yaw), cp = Math.cos(view.pitch), sp = Math.sin(view.pitch);
+    const rot = (x, y, z) => {
+      const x1 = x * cy + z * sy;
+      const z1 = -x * sy + z * cy;
+      return [x1, y * cp + z1 * sp, -y * sp + z1 * cp];
+    };
+    const radius = Math.hypot(W, H * hs, D) / 2 || 1;
+    const scale = (Math.min(canvas.width, canvas.height) / (2 * radius)) * 0.92 * view.zoom;
+    const ox = canvas.width / 2, oy = canvas.height / 2;
+    const toScreen = (x, y, z) => {
+      const p = rot(x - W / 2, y * hs - (H * hs) / 2, z - D / 2);
+      return [ox + p[0] * scale, oy - p[1] * scale, p[2]];
+    };
+    const light = (() => { const l = [-0.35, 0.75, -0.55]; const m = Math.hypot(...l); return l.map((v) => v / m); })();
+    const normals = DIRS.map(({ n }) => rot(n[0], n[1], n[2]));
+    const list = [];
+    for (const f of faces) {
+      const nr = normals[f.d];
+      if (nr[2] > 1e-6) continue; // faces pointing away
+      const { n, a, b } = DIRS[f.d];
+      const base = [f.x + (n[0] > 0 ? 1 : 0), f.y + (n[1] > 0 ? 1 : 0), f.z + (n[2] > 0 ? 1 : 0)];
+      const corner = (i, j) => toScreen(base[0] + a[0] * i + b[0] * j, base[1] + a[1] * i + b[1] * j, base[2] + a[2] * i + b[2] * j);
+      const pts = [corner(0, 0), corner(1, 0), corner(1, 1), corner(0, 1)];
+      const depth = (pts[0][2] + pts[1][2] + pts[2][2] + pts[3][2]) / 4;
+      list.push({ f, pts, depth, nr });
+    }
+    list.sort((p, q) => q.depth - p.depth);
+    const studR = scale * 0.3;
+    const bgRgb = (() => { const m = /#(..)(..)(..)/.exec(background()); return m ? [1, 2, 3].map((i) => parseInt(m[i], 16)) : [227, 222, 201]; })();
+    ctx.lineJoin = 'round';
+    for (const { f, pts, nr } of list) {
+      const brick = byId[f.id];
+      const lit = Math.max(0, nr[0] * light[0] + nr[1] * light[1] + nr[2] * light[2]);
+      const fade = currentLayer >= 0 && brick.y < currentLayer ? 0.55 : 0;
+      const hex = colorOf(brick.color);
+      ctx.beginPath();
+      ctx.moveTo(pts[0][0], pts[0][1]);
+      for (let i = 1; i < 4; i++) ctx.lineTo(pts[i][0], pts[i][1]);
+      ctx.closePath();
+      ctx.fillStyle = shade(hex, 0.55 + 0.6 * lit, fade, bgRgb);
+      ctx.fill();
+      // Outline: edges 0..3 are (-a), (+a), (-b), (+b) -> corner pairs.
+      const pairs = [[3, 0], [1, 2], [0, 1], [2, 3]];
+      ctx.strokeStyle = currentLayer >= 0 && brick.floating && brick.y === currentLayer ? '#e11d48' : shade(hex, 0.45, fade, bgRgb);
+      ctx.lineWidth = Math.max(0.6, Math.min(2, scale / 18));
+      ctx.beginPath();
+      pairs.forEach(([p, q], k) => {
+        if (!f.edges[k]) return;
+        ctx.moveTo(pts[p][0], pts[p][1]);
+        ctx.lineTo(pts[q][0], pts[q][1]);
+      });
+      ctx.stroke();
+      if (f.d === 2 && studR > 2.2 && nr[2] < -0.15) {
+        const c = toScreen(f.x + 0.5, f.y + 1, f.z + 0.5);
+        const up = toScreen(f.x + 0.5, f.y + 1 + 0.21 / hs, f.z + 0.5);
+        ctx.fillStyle = shade(hex, 0.7, fade, bgRgb);
+        ctx.beginPath(); ctx.ellipse(c[0], c[1], studR, Math.max(0.5, Math.abs(-nr[2]) * studR), 0, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = shade(hex, 1.15, fade, bgRgb);
+        ctx.beginPath(); ctx.ellipse(up[0], up[1], studR, Math.max(0.5, Math.abs(-nr[2]) * studR), 0, 0, Math.PI * 2); ctx.fill();
+      }
+    }
+  }
+
+  function spinLoop() {
+    if (!spinning) return;
+    view.yaw += 0.012;
+    draw();
+    frame = requestAnimationFrame(spinLoop);
+  }
+
+  let drag = null;
+  const pointers = new Map();
+  canvas.addEventListener('pointerdown', (e) => {
+    canvas.setPointerCapture(e.pointerId);
+    pointers.set(e.pointerId, [e.clientX, e.clientY]);
+    drag = { x: e.clientX, y: e.clientY, yaw: view.yaw, pitch: view.pitch, dist: null, zoom: view.zoom };
+  });
+  canvas.addEventListener('pointermove', (e) => {
+    if (!drag || !pointers.has(e.pointerId)) return;
+    pointers.set(e.pointerId, [e.clientX, e.clientY]);
+    if (pointers.size === 2) {
+      const [p, q] = [...pointers.values()];
+      const dist = Math.hypot(p[0] - q[0], p[1] - q[1]);
+      if (drag.dist === null) drag.dist = dist;
+      view.zoom = Math.min(6, Math.max(0.3, drag.zoom * (dist / drag.dist)));
+    } else {
+      view.yaw = drag.yaw + (e.clientX - drag.x) * 0.01;
+      view.pitch = Math.min(1.55, Math.max(-1.55, drag.pitch + (e.clientY - drag.y) * 0.01));
+    }
+    draw();
+  });
+  const end = (e) => { pointers.delete(e.pointerId); if (pointers.size === 0) drag = null; };
+  canvas.addEventListener('pointerup', end);
+  canvas.addEventListener('pointercancel', end);
+  canvas.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    view.zoom = Math.min(6, Math.max(0.3, view.zoom * Math.exp(-e.deltaY * 0.0015)));
+    draw();
+  }, { passive: false });
+  window.addEventListener('resize', () => draw());
+
+  return {
+    setModel,
+    setLayer,
+    draw,
+    preset(name) {
+      const p = { front: [0, 0], side: [Math.PI / 2, 0], top: [0, Math.PI / 2 - 0.0001], iso: [-0.6, 0.45] }[name];
+      if (!p) return;
+      [view.yaw, view.pitch] = p;
+      view.zoom = 1;
+      draw();
+    },
+    spin(on) {
+      spinning = on;
+      cancelAnimationFrame(frame);
+      if (on) spinLoop();
+    },
+    get view() { return { ...view }; },
+  };
+}

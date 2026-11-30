@@ -1,0 +1,128 @@
+// Asks an AI to picture the object from a side the user has no photo of.
+// Gemini returns a picture; Claude and OpenAI describe one as drawing commands that BrickCraft paints.
+import { decodeBase64Image, LIMITS } from './security.js';
+import { parseDrawing } from './drawing.js';
+
+export const SIDE_WORDS = Object.freeze({
+  FRONT: 'straight-on from the front',
+  BACK: 'straight-on from the back',
+  LEFT: 'straight-on from its left side (as you face the front), so the front of the object is on the right of the picture',
+  RIGHT: 'straight-on from its right side (as you face the front), so the front of the object is on the left of the picture',
+  TOP: 'straight down from directly above, with the front edge of the object at the bottom of the picture',
+  BOTTOM: 'straight up from directly below, with the front edge of the object at the top of the picture',
+});
+
+/** Which sides to ask for: the three main ones that carving needs, minus what the user already has. */
+export function missingSides(have) {
+  const s = new Set(have);
+  const out = [];
+  if (!s.has('FRONT') && !s.has('BACK')) out.push('FRONT');
+  if (!s.has('LEFT') && !s.has('RIGHT')) out.push('LEFT');
+  if (!s.has('TOP') && !s.has('BOTTOM')) out.push('TOP');
+  return out;
+}
+
+export function viewPrompt(side, have) {
+  return [
+    `The attached photo${have.length > 1 ? 's show' : ' shows'} one object (${have.map((h) => h.toLowerCase()).join(', ')} view${have.length > 1 ? 's' : ''}).`,
+    `Show the same object ${SIDE_WORDS[side]}.`,
+    'Use an orthographic, flat, non-perspective view, as in a technical drawing, with the object filling most of the frame.',
+    'Keep the same proportions and colors. Put it on a plain pure white background with no shadow, floor, text, or other objects.',
+  ].join(' ');
+}
+
+const DRAW_SYSTEM = 'You draw orthographic views of objects for a brick-building app. Return ONLY one raw JSON object, with no markdown, in this form: {"background":"#FFFFFF","shapes":[...]}. ' +
+  'The canvas is 512 by 512 with 0,0 at the top left. Shapes are painted in order, back to front. ' +
+  'Allowed shapes: {"type":"rect","x":0,"y":0,"w":10,"h":10,"r":0,"fill":"#RRGGBB"}, {"type":"ellipse","cx":0,"cy":0,"rx":10,"ry":10,"fill":"#RRGGBB"}, ' +
+  '{"type":"polygon","points":[[0,0],[10,0],[10,10]],"fill":"#RRGGBB"}, and {"type":"line","x1":0,"y1":0,"x2":10,"y2":10,"width":4,"color":"#RRGGBB"}. ' +
+  'Draw the object\'s true outline accurately and large, with its real colors, on a pure white background. Never use white inside the object. Use 20 to 150 shapes. No text.';
+
+function parse(text) { try { const v = JSON.parse(text); return v && typeof v === 'object' ? v : {}; } catch { return {}; } }
+const detail = (body) => { const m = parse(body)?.error?.message; return typeof m === 'string' ? m.slice(0, 200) : ''; };
+
+/**
+ * `call` is the shared transport from ai.js (keys never leave it). `photos` are {side, type, b64}.
+ * `renderScene` paints a drawing to PNG bytes.
+ */
+export function createViewFiller({ call, helpers, renderScene }) {
+  async function gemini(side, photos) {
+    const list = await call('gemini', '/v1beta/models?pageSize=200', { timeout: 10_000 });
+    if (!list.ok) throw new Error(detail(list.text) ? `Gemini HTTP ${list.code}: ${detail(list.text)}` : `Gemini couldn't list models (HTTP ${list.code}).`);
+    const ids = (parse(list.text).models ?? [])
+      .filter((m) => Array.isArray(m?.supportedGenerationMethods) && m.supportedGenerationMethods.includes('generateContent') && typeof m.name === 'string')
+      .map((m) => m.name.replace(/^models\//, '')).filter((id) => /^[a-zA-Z0-9._-]{1,80}$/.test(id));
+    const models = Array.from(helpers.orderImageModels(ids));
+    if (models.length === 0) throw new Error("Your Gemini key doesn't have an image model available.");
+    const body = {
+      contents: [{ role: 'user', parts: [{ text: viewPrompt(side, photos.map((p) => p.side)) }, ...photos.map((p) => ({ inlineData: { mimeType: p.type, data: p.b64 } }))] }],
+      generationConfig: { responseModalities: ['TEXT', 'IMAGE'] },
+    };
+    const errors = [];
+    for (const model of models) {
+      let res;
+      try {
+        res = await call('gemini', `/v1beta/models/${encodeURIComponent(model)}:generateContent`, { method: 'POST', body, timeout: 90_000 });
+      } catch (e) { errors.push(`${model}: ${e.message}`); continue; }
+      if (res.ok) {
+        const parts = parse(res.text)?.candidates?.[0]?.content?.parts ?? [];
+        const data = parts.map((p) => p?.inlineData ?? p?.inline_data).find((d) => typeof d?.data === 'string' && d.data);
+        if (data) return decodeBase64Image(data.data).bytes;
+        errors.push(`${model}: no picture returned`);
+        continue;
+      }
+      errors.push(`${model}: ${res.code === 429 ? 'limit reached' : `HTTP ${res.code}`}`);
+      if (!helpers.canTryNextModel(res.code, res.text)) break;
+    }
+    throw new Error(`Gemini couldn't draw the ${side.toLowerCase()} side. ${errors.slice(0, 4).join('; ')}.`);
+  }
+
+  async function claude(side, photos, settings) {
+    const model = settings.claudeModel.trim() || helpers.defaultModel('claude');
+    const content = [...photos.map((p) => ({ type: 'image', source: { type: 'base64', media_type: p.type, data: p.b64 } })), { type: 'text', text: viewPrompt(side, photos.map((p) => p.side)) }];
+    const body = { model, max_tokens: 12_000, system: DRAW_SYSTEM, messages: [{ role: 'user', content }] };
+    const res = await call('claude', '/v1/messages', { method: 'POST', body, timeout: 150_000 });
+    if (!res.ok) throw new Error(detail(res.text) ? `Claude HTTP ${res.code}: ${detail(res.text)}` : `Claude rejected the request (HTTP ${res.code}).`);
+    const text = (parse(res.text).content ?? []).filter((b) => b?.type === 'text').map((b) => b.text).join('');
+    return renderScene(parseDrawing(text));
+  }
+
+  async function openai(side, photos, settings) {
+    const body = {
+      model: settings.openAiModel.trim() || helpers.defaultModel('openai'),
+      max_completion_tokens: 12_000,
+      messages: [{ role: 'system', content: DRAW_SYSTEM }, { role: 'user', content: [
+        { type: 'text', text: viewPrompt(side, photos.map((p) => p.side)) },
+        ...photos.map((p) => ({ type: 'image_url', image_url: { url: `data:${p.type};base64,${p.b64}` } })),
+      ] }],
+    };
+    const res = await call('openai', '/v1/chat/completions', { method: 'POST', body, timeout: 150_000 });
+    if (!res.ok) throw new Error(detail(res.text) ? `OpenAI HTTP ${res.code}: ${detail(res.text)}` : `OpenAI rejected the request (HTTP ${res.code}).`);
+    const text = parse(res.text)?.choices?.[0]?.message?.content;
+    return renderScene(parseDrawing(typeof text === 'string' ? text : ''));
+  }
+
+  const RUN = { gemini, claude, openai };
+
+  return {
+    /**
+     * Tries each AI in `order` that has a key. `confirmClaude()` must resolve true before Claude is used.
+     * Returns { bytes, provider } or throws with every AI's reason.
+     */
+    async fill(side, photos, settings, order, confirmClaude) {
+      if (photos.length === 0) throw new Error('Add at least one photo first.');
+      if (photos.reduce((n, p) => n + p.b64.length, 0) > LIMITS.maxAiResponseBytes / 2) throw new Error('The photos are too large to send.');
+      const reasons = [];
+      for (const provider of order) {
+        if (!settings.keys.has(provider)) continue;
+        if (provider === 'claude' && !(await confirmClaude(side))) { reasons.push('Claude: skipped (you said no)'); continue; }
+        try {
+          return { bytes: await RUN[provider](side, photos, settings), provider };
+        } catch (e) {
+          reasons.push(e.message);
+        }
+      }
+      if (reasons.length === 0) throw new Error('Add a Gemini, Claude, or OpenAI key on the AI tab first.');
+      throw new Error(reasons.join(' '));
+    },
+  };
+}
