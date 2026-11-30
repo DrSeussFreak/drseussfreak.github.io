@@ -42,9 +42,13 @@ const friendly = (e) => {
   return 'That did not finish. Nothing was changed.';
 };
 
-export function createSecurePanel({ host, el, kv, durable, prefs, notify, snapshot, applyProject, library, deleteOriginal, clientId = DRIVE_WEB_CLIENT_ID }) {
+export function createSecurePanel({ host, el, kv, durable, prefs, notify, snapshot, applyProject, library, deleteOriginal, onOpened = () => {}, onSaveState = () => {}, clientId = DRIVE_WEB_CLIENT_ID }) {
   const ui = { step: 'intro', message: '', error: false, projects: null, unreadable: 0, confirm: null, verified: [], move: null, status: 'off', detail: '', busy: false, changing: false, recovery: null, hasLegacy: false };
   let project = null;
+  // Nothing is saved until the person names it with Save. A named project's later changes sync on their own.
+  let named = false; let name = null;
+  const saveState = () => onSaveState({ saved: named, name });
+  const forget = () => { project = null; named = false; name = null; saveState(); };
   let sync = null; let saver = null; let drive = null;
   const auth = clientId ? createGisAuth({ clientId }) : null;
 
@@ -64,7 +68,7 @@ export function createSecurePanel({ host, el, kv, durable, prefs, notify, snapsh
     saver?.disable();
     saver = new AutoSaver({
       sync, queue: createQueue(sync.kv),
-      snapshot: async () => { const s = await snapshot({ includeImage: prefs.get(IMAGE_PREF) === '1' }); if (!s) return null; project ??= randomId(); return { ...s, project }; },
+      snapshot: async () => { if (!named) return null; const s = await snapshot({ includeImage: prefs.get(IMAGE_PREF) === '1' }); if (!s) return null; project ??= randomId(); return { ...s, project, title: name ?? s.title }; },
       online: () => navigator.onLine !== false,
       onStatus: (status, detail) => { ui.status = status; ui.detail = detail; renderStatus(); },
     });
@@ -153,13 +157,14 @@ export function createSecurePanel({ host, el, kv, durable, prefs, notify, snapsh
     }
     if (await applyProject(data)) {
       if (data.grid) {
-        project = p.project;
+        project = p.project; named = true; name = data.meta.title || p.title || null; saveState();
         await sync.adopt(p.project);
         ui.message = `Opened “${data.meta.title}”.`;
       } else {
-        project = null; // A rebuild is a new mosaic. It never replaces the preserved record.
+        forget(); // A rebuild is a new mosaic. It never replaces the preserved record, and it stays unsaved until named.
         ui.message = `Rebuilt “${data.meta.title}” from its built-in sample and settings. It may differ from the original, which had no saved layout.`;
       }
+      onOpened(ui.message);
     } else ui.message = 'Nothing was changed.';
   });
 
@@ -179,7 +184,7 @@ export function createSecurePanel({ host, el, kv, durable, prefs, notify, snapsh
   const removeMany = (ids) => work(`Deleting ${plural(ids.length, 'project')}…`, async () => {
     ui.confirm = null;
     const removed = await sync.deleteProjects(ids);
-    if (ids.includes(project)) project = null;
+    if (ids.includes(project)) forget();
     await refresh();
     picked.keepOnly((ui.projects ?? []).map((x) => x.project));
     ui.message = `Deleted ${plural(removed, 'project')} from your encrypted sync file.`;
@@ -187,7 +192,7 @@ export function createSecurePanel({ host, el, kv, durable, prefs, notify, snapsh
 
   const remove = (p) => work('Deleting…', async () => {
     await sync.deleteProject(p.project);
-    if (project === p.project) project = null;
+    if (project === p.project) forget();
     ui.confirm = null;
     await refresh();
     ui.message = 'Deleted from your encrypted sync file.';
@@ -293,7 +298,8 @@ export function createSecurePanel({ host, el, kv, durable, prefs, notify, snapsh
       el('div', { class: 'btn-row' }, button('Import older saves', importLegacy, 'btn ghost', { id: 'secureLegacyImport' }))] : [];
     return [
       recovery,
-      el('label', { class: 'switch' }, auto, el('span', { text: 'Auto-sync with Google Drive' })),
+      el('label', { class: 'switch' }, auto, el('span', { text: 'Auto-save changes to saved projects' })),
+      el('p', { class: 'hint', text: 'New mosaics are saved only when you press Save in Studio and give them a name.' }),
       el('label', { class: 'switch' }, image, el('span', { text: 'Include the source image (up to 3 MB)' })),
       el('p', { id: 'secureDetail', class: 'hint', text: ui.detail }),
       auth.connected() ? null : button('Reconnect Google Drive', reconnect, 'btn', { id: 'secureReconnect' }),
@@ -334,7 +340,7 @@ export function createSecurePanel({ host, el, kv, durable, prefs, notify, snapsh
     configured: Boolean(clientId),
     /** Signing out of StudCraft also ends this tab's Drive session. Encrypted data stays. */
     disconnect() {
-      saver?.disable(); saver = null; sync = null; drive = null; project = null;
+      saver?.disable(); saver = null; sync = null; drive = null; forget();
       auth?.forget();
       Object.assign(ui, { step: 'intro', projects: null, verified: [], confirm: null, message: '', status: 'off', detail: '', changing: false, recovery: null, hasLegacy: false });
       render();
@@ -347,9 +353,27 @@ export function createSecurePanel({ host, el, kv, durable, prefs, notify, snapsh
       drive ??= createDriveRest({ getToken: (refresh, stale) => auth.getToken(refresh, stale) });
       return { drive, kv: ownerKv(kv, await ownerHash(await drive.ownerId())) };
     },
-    touch: () => saver?.touch(),
-    newProject: () => { project = null; },
-    setProject: (id) => { project = id; },
+    touch: () => { if (named) saver?.touch(); },
+    newProject: () => forget(),
+    setProject: (id) => { project = id; named = Boolean(ui.projects?.some((p) => p.project === id)); name = named ? ui.projects.find((p) => p.project === id).title : null; saveState(); },
+    /** Renames the current mosaic. A saved one syncs the new name; an unsaved one keeps it for Save. */
+    rename: (title) => { name = title; saveState(); if (named) saver?.touch(); },
+    saved: () => named,
+    currentName: () => name,
+    /** Saves the current mosaic under a name the person typed. Resolves to a message and whether it failed. */
+    async save(title) {
+      if (!title) return { error: true, message: 'Type a name to save this mosaic.' };
+      if (!sync || !saver || ui.step !== 'ready') return { error: true, message: 'Connect Google Drive in the Library tab to save. Nothing was saved.' };
+      named = true; name = title; saveState();
+      try {
+        const wasOn = saver.enabled;
+        if (!wasOn) await saver.enable();
+        await saver.flush();
+        if (!wasOn) saver.disable();
+        await refresh(); render();
+        return { error: false, message: `Saved “${title}”.` };
+      } catch (e) { return { error: true, message: friendly(e) }; }
+    },
     project: () => project,
     /** Cloud Library ids that already have an encrypted copy. Empty when not connected or locked. */
     copiedFromLibrary: async (ids) => (sync?.unlocked ? sync.copiedFrom(ids).catch(() => new Set()) : new Set()),
