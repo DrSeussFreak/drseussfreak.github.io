@@ -57,3 +57,5 @@ ul { margin: 0; padding-left: 18px; }
   header button { padding: 7px 9px; font-size: 12px; line-height: 1.15; }
   .bar { position: sticky; bottom: 0; }
 }
+.modelrow { display: flex; gap: 6px; margin-top: 2px; } .modelrow select { flex: 1; min-width: 0; } .modelrow button { white-space: nowrap; font-size: 12px; padding: 4px 8px; }
+.problem { color: #b3261e; font-size: 12px; margin: 0; } .problem:empty { display: none; }

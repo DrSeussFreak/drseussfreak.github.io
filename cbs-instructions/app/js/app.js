@@ -1,9 +1,10 @@
 // CBS Instructions — web app. Everything runs in this browser; files never leave the device.
-import { loadColors, Library, key } from './ldraw.js?v=20261130124301';
-import { ModelBuild, STYLES } from './model.js?v=20261130124301';
-import { Pictures, docFromModel, renderPDF, fileName, piecesLabel, pieceCount } from './guide.js?v=20261130124301';
-import { docFromPDF, pagePNG, loadPDF } from './pdfin.js?v=20261130124301';
-import { saveModel } from './writer.js?v=20261130124301';
+import { loadColors, Library, key } from './ldraw.js?v=20261130154725';
+import { ModelBuild, STYLES } from './model.js?v=20261130154725';
+import { Pictures, docFromModel, renderPDF, fileName, piecesLabel, pieceCount } from './guide.js?v=20261130154725';
+import { docFromPDF, pagePNG, loadPDF } from './pdfin.js?v=20261130154725';
+import { saveModel } from './writer.js?v=20261130154725';
+import { createModelCatalog, title as modelTitle } from './modellists.js?v=20261130154725';
 
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -132,8 +133,15 @@ const ops = {
 const AI = {
   order: () => localStorage.getItem('ai.order') || 'gemini,claude',
   gemini: () => localStorage.getItem('ai.gemini') || '', claude: () => localStorage.getItem('ai.claude') || '',
-  gModel: () => localStorage.getItem('ai.geminiModel') || 'gemini-3.8-flash', cModel: () => localStorage.getItem('ai.claudeModel') || 'claude-sonnet-5-5',
 };
+const models = createModelCatalog();
+/** A 404 means the model is gone (it costs nothing): drop it and try once more with Recommended. */
+async function sendWithModel(p, send) {
+  const model = models.model(p);
+  let r = await send(model);
+  if (r.status === 404) { models.drop(p, model); if (models.model(p) !== model) r = await send(models.model(p)); }
+  return r;
+}
 const PROMPT = `This is one step of a brick-building instruction booklet (new pieces outlined in gold, earlier ones faded, or a page from an existing booklet).
 Reply with JSON only: {"title": "1-4 words naming what the step does", "text": "1-3 short, plain, friendly sentences telling the builder what to do"}.
 Never mention software. Keep the parts as given.`;
@@ -143,15 +151,15 @@ async function askAI(png64, context, note) {
   for (const p of AI.order().split(',')) {
     try {
       if (p === 'gemini' && AI.gemini()) {
-        const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${AI.gModel()}:generateContent`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': AI.gemini() },
-          body: JSON.stringify({ contents: [{ role: 'user', parts: [{ inline_data: { mime_type: 'image/png', data: png64 } }, { text: prompt }] }], generationConfig: { responseMimeType: 'application/json', temperature: 0.2 } }) });
+        const r = await sendWithModel('gemini', (model) => fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': AI.gemini() },
+          body: JSON.stringify({ contents: [{ role: 'user', parts: [{ inline_data: { mime_type: 'image/png', data: png64 } }, { text: prompt }] }], generationConfig: { responseMimeType: 'application/json', temperature: 0.2 } }) }));
         const j = await r.json(); if (!r.ok) throw new Error(`Gemini HTTP ${r.status} ${j.error?.message || ''}`);
         return { used: 'Gemini', json: JSON.parse(j.candidates[0].content.parts.map((x) => x.text).join('').replace(/^```\w*|```$/g, '')) };
       }
       if (p === 'claude' && AI.claude()) {
         if (!claudeOK) { claudeOK = confirm(`${errs.length ? 'Gemini didn’t work (' + errs[errs.length - 1] + ').' : 'Claude is first in your AI order.'}\n\nUse your Claude API key for the rest of this run?`); S.claudeOK = claudeOK; if (!claudeOK) { errs.push('Claude: not approved'); continue; } }
-        const r = await fetch('https://api.anthropic.com/v1/messages', { method: 'POST', headers: { 'content-type': 'application/json', 'x-api-key': AI.claude(), 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true' },
-          body: JSON.stringify({ model: AI.cModel(), max_tokens: 1000, messages: [{ role: 'user', content: [{ type: 'image', source: { type: 'base64', media_type: 'image/png', data: png64 } }, { type: 'text', text: prompt }] }] }) });
+        const r = await sendWithModel('claude', (model) => fetch('https://api.anthropic.com/v1/messages', { method: 'POST', headers: { 'content-type': 'application/json', 'x-api-key': AI.claude(), 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true' },
+          body: JSON.stringify({ model, max_tokens: 1000, messages: [{ role: 'user', content: [{ type: 'image', source: { type: 'base64', media_type: 'image/png', data: png64 } }, { type: 'text', text: prompt }] }] }) }));
         const j = await r.json(); if (!r.ok) throw new Error(`Claude HTTP ${r.status} ${j.error?.message || ''}`);
         const t = j.content.map((x) => x.text || '').join(''); return { used: 'Claude', json: JSON.parse(t.slice(t.indexOf('{'), t.lastIndexOf('}') + 1)) };
       }
@@ -168,6 +176,7 @@ async function stepPNG(s) {
 async function aiFix(only) {
   if (!AI.gemini() && !AI.claude()) return status('Add a Gemini (or Claude) API key in Settings first.');
   S.claudeOK = false; busy(true);
+  await models.refreshStale();
   const note = $('#aiNote')?.value || '';
   const list = only ? [only] : S.doc.steps;
   let done = 0, used = '';
@@ -313,6 +322,22 @@ document.addEventListener('click', (e) => {
   if (a === 'startover' && S.file) { localStorage.removeItem(runKey()); openFile(S.file, S.handle); }
 });
 
+const PROVIDERS = ['gemini', 'claude'];
+const modelField = (p, label) => `<label>${label}<span class="modelrow"><select data-model="${p}"></select><button type="button" data-refresh="${p}">Refresh list</button></span></label><p class="problem" data-problem="${p}" role="status"></p>`;
+/** The model dropdown: Recommended first, then the models this key can use, newest first. */
+function renderModels(p) {
+  const select = $(`[data-model="${p}"]`); if (!select) return;
+  const has = !!models.key(p), choice = models.choice(p), listed = models.list(p);
+  const options = has ? [new Option(`Recommended — ${models.recommended(p)}`, ''), ...listed.map((m) => new Option(modelTitle(m), m.id))] : [new Option('Add a key first', '')];
+  // a saved pick stays selectable before the first list arrives
+  if (has && choice && !listed.some((m) => m.id === choice)) options.push(new Option(choice, choice));
+  select.replaceChildren(...options);
+  select.value = has ? choice : '';
+  select.disabled = !has;
+  $(`[data-refresh="${p}"]`).disabled = !has;
+}
+models.onChange(renderModels);
+
 function openSettings() {
   const dlg = $('#settings');
   const get = (k, d = '') => localStorage.getItem(k) || d;
@@ -320,14 +345,29 @@ function openSettings() {
     <h3>Step size when opening a model</h3><select name="steps.style">${[['junior', 'Junior (4+): up to 3 pieces a step'], ['standard', 'Standard (8+): up to 8 pieces, 4 kinds'], ['expert', 'Expert (14+): up to 14 pieces, 6 kinds'], ['keep', 'Keep the designer’s steps']].map(([k, l]) => `<option value="${k}" ${get('steps.style', 'standard') === k ? 'selected' : ''}>${l}</option>`).join('')}</select>
     <h3>LDraw part library (for .ldr files)</h3><p class="sub">.io files carry their own part shapes. For .ldr, choose your LDraw folder (e.g. /Applications/Studio 2.0/ldraw). ${S.lib.hasFolder ? `Loaded: ${S.lib.folder.size} files.` : ''}</p><input type="file" id="ldrawFolder" webkitdirectory>
     <h3>AI</h3><label>Order<select name="ai.order"><option value="gemini,claude">Gemini, then Claude</option><option value="gemini">Gemini only</option><option value="claude,gemini">Claude, then Gemini</option><option value="claude">Claude only</option></select></label>
-    <label>Gemini API key<input type="password" name="ai.gemini" value="${esc(get('ai.gemini'))}"></label><label>Gemini model<input name="ai.geminiModel" value="${esc(get('ai.geminiModel', 'gemini-3.8-flash'))}"></label>
-    <label>Claude API key<input type="password" name="ai.claude" value="${esc(get('ai.claude'))}"></label><label>Claude model<input name="ai.claudeModel" value="${esc(get('ai.claudeModel', 'claude-sonnet-5-5'))}"></label>
+    <label>Gemini API key<input type="password" name="ai.gemini" value="${esc(get('ai.gemini'))}"></label>${modelField('gemini', 'Gemini model')}
+    <label>Claude API key<input type="password" name="ai.claude" value="${esc(get('ai.claude'))}"></label>${modelField('claude', 'Claude model')}
     <p class="sub">Claude is never used without asking you first. Keys stay in this browser.</p>
     <h3>Branding</h3><label>Tagline<input name="brand.tagline" value="${esc(get('brand.tagline', 'Where all builders belong'))}"></label><label>Address<input name="brand.address" value="${esc(get('brand.address', '461 Central Ave, Highland Park, IL'))}"></label><label>Website<input name="brand.website" value="${esc(get('brand.website', 'centralbricksociety.com'))}"></label>
     <div class="row"><span></span><button value="ok" class="gold">Done</button></div>`;
   dlg.querySelector('[name="ai.order"]').value = get('ai.order', 'gemini,claude');
   dlg.querySelector('#ldrawFolder').onchange = (e) => { S.lib.addFolder(e.target.files); status(`LDraw library: ${S.lib.folder.size} files ready. Reopen the .ldr to use it.`); };
-  dlg.onclose = () => { for (const el of dlg.querySelectorAll('[name]')) localStorage.setItem(el.name, el.value); schedulePreview(); };
+  for (const p of PROVIDERS) {
+    renderModels(p);
+    dlg.querySelector(`[data-model="${p}"]`).onchange = (e) => models.choose(p, e.target.value);
+    dlg.querySelector(`[data-refresh="${p}"]`).onclick = async (e) => {
+      const note = dlg.querySelector(`[data-problem="${p}"]`); note.textContent = ''; e.target.disabled = true;
+      note.textContent = (await models.refresh(p, true)) ?? '';
+      e.target.disabled = !models.key(p);
+    };
+    // a new key is saved straight away so its list can be fetched
+    dlg.querySelector(`[name="ai.${p}"]`).onchange = (e) => {
+      localStorage.setItem(`ai.${p}`, e.target.value.trim()); dlg.querySelector(`[data-problem="${p}"]`).textContent = '';
+      renderModels(p); models.refresh(p);
+    };
+    models.refresh(p);
+  }
+  dlg.onclose = () => { for (const el of dlg.querySelectorAll('[name]')) localStorage.setItem(el.name, el.type === 'password' ? el.value.trim() : el.value); schedulePreview(); models.refreshStale(); };
   dlg.showModal();
 }
 
@@ -346,6 +386,10 @@ for (const ev of ['dragover', 'drop']) document.addEventListener(ev, async (e) =
   const f = e.dataTransfer.files[0]; if (f) openFile(f, h && h.kind === 'file' ? h : null);
 });
 window.CBS = { openFile, state: S };   // handy for testing from the console
+// model lists: on start, then checked hourly (and when the tab comes back) and fetched when a day old
+models.refreshStale();
+setInterval(() => models.refreshStale(), 3600000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) models.refreshStale(); });
 await loadColors();
 renderAll();
 status('Open an instructions PDF or a Stud.io / LDraw model to start.');
