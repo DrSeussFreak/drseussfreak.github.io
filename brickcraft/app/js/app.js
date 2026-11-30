@@ -1,24 +1,24 @@
 // BrickCraft web UI. All text from files, AI, or the engine is written with textContent.
-import * as helpers from './engine.js?v=5704c2dfdd';
-import { PROVIDERS, PROVIDER_IDS, createTransport } from './ai.js?v=5704c2dfdd';
-import { UserError, redact, validateImageBytes } from './security.js?v=5704c2dfdd';
-import { SCENE_LIMITS, paintScene } from './drawing.js?v=5704c2dfdd';
-import { KeyStore, MIN_PASSPHRASE, clearVault, decryptKeys, encryptKeys, readVault, writeVault } from './vault.js?v=5704c2dfdd';
-import { createViewer, decodeFinish, decodeModel } from './viewer3d.js?v=5704c2dfdd';
-import { createViewFiller, missingSides } from './ai3d.js?v=5704c2dfdd';
-import { SAMPLES } from './samples.js?v=5704c2dfdd';
-import { drawLayerPlan } from './layerplan.js?v=5704c2dfdd';
-import { createEditor } from './editor3d.js?v=5704c2dfdd';
-import { TrackerAuthError, createPriceChecker, renderGoogleButton } from './pricecheck.js?v=5704c2dfdd';
-import { DRIVE_WEB_CLIENT_ID } from './drive-config.js?v=5704c2dfdd';
-import { accountScope, cleanAi, createDeviceKeys } from './device-keys.js?v=5704c2dfdd';
-import { createLibrary, friendly } from './library.js?v=5704c2dfdd';
-import { createAccount, authMessage } from './account.js?v=5704c2dfdd';
-import { createBestKv } from './secure-store.js?v=5704c2dfdd';
-import { fromB64, randomId } from './secure-format.js?v=5704c2dfdd';
-import { entryOf } from './shared-sync.js?v=5704c2dfdd';
-import { FILE_NAME, VaultError, describePayload, openVault, passphraseProblem, sealVault, vaultTheme, webTheme } from './settings-vault.js?v=5704c2dfdd';
-import { StaleBackupError, backupVault, fetchVault, listVaults, markVaultRestored, trashVaults } from './settings-drive.js?v=5704c2dfdd';
+import * as helpers from './engine.js?v=972fd9518c';
+import { PROVIDERS, PROVIDER_IDS, createTransport } from './ai.js?v=972fd9518c';
+import { UserError, redact, validateImageBytes } from './security.js?v=972fd9518c';
+import { SCENE_LIMITS, paintScene } from './drawing.js?v=972fd9518c';
+import { KeyStore, MIN_PASSPHRASE, clearVault, decryptKeys, encryptKeys, readVault, writeVault } from './vault.js?v=972fd9518c';
+import { createViewer, decodeFinish, decodeModel } from './viewer3d.js?v=972fd9518c';
+import { createViewFiller, missingSides } from './ai3d.js?v=972fd9518c';
+import { SAMPLES } from './samples.js?v=972fd9518c';
+import { drawLayerPlan } from './layerplan.js?v=972fd9518c';
+import { createEditor } from './editor3d.js?v=972fd9518c';
+import { TrackerAuthError, createPriceChecker, renderGoogleButton } from './pricecheck.js?v=972fd9518c';
+import { DRIVE_WEB_CLIENT_ID } from './drive-config.js?v=972fd9518c';
+import { accountScope, cleanAi, createDeviceKeys } from './device-keys.js?v=972fd9518c';
+import { createLibrary, friendly } from './library.js?v=972fd9518c';
+import { createAccount, authMessage } from './account.js?v=972fd9518c';
+import { createBestKv } from './secure-store.js?v=972fd9518c';
+import { fromB64, randomId } from './secure-format.js?v=972fd9518c';
+import { entryOf } from './shared-sync.js?v=972fd9518c';
+import { FILE_NAME, VaultError, describePayload, openVault, passphraseProblem, sealVault, vaultTheme, webTheme } from './settings-vault.js?v=972fd9518c';
+import { StaleBackupError, backupVault, fetchVault, listVaults, markVaultRestored, trashVaults } from './settings-drive.js?v=972fd9518c';
 
 const $ = (id) => document.getElementById(id);
 function el(tag, props = {}, ...children) {
@@ -53,7 +53,7 @@ function notify(message, isError = false, ms = 9000) {
 }
 
 /* ---------- worker ---------- */
-const worker = new Worker(new URL('./worker.js?v=5704c2dfdd', import.meta.url), { type: 'module' });
+const worker = new Worker(new URL('./worker.js?v=972fd9518c', import.meta.url), { type: 'module' });
 const waiting = new Map();
 let nextCall = 1;
 worker.onmessage = ({ data }) => {

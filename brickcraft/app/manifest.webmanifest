@@ -1,0 +1,15 @@
+{
+  "name": "BrickCraft",
+  "short_name": "BrickCraft",
+  "description": "Turn photos into a buildable 3D brick model.",
+  "id": "/brickcraft/app/",
+  "start_url": "/brickcraft/app/",
+  "scope": "/brickcraft/app/",
+  "display": "standalone",
+  "background_color": "#14213D",
+  "theme_color": "#14213D",
+  "icons": [
+    { "src": "assets/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "assets/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }
+  ]
+}
