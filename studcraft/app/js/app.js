@@ -16,6 +16,7 @@ import { createBestKv } from './secure-store.js';
 import { SAMPLE_NOT_SAVED, createSecurePanel } from './secure-ui.js';
 import { StaleBackupError, backupVault, fetchVault, listVaults, markVaultRestored, trashVaults } from './settings-drive.js';
 import { createExtras } from './extras.js';
+import { createModelCatalog, title as modelTitle } from './model-lists.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -739,18 +740,19 @@ async function setupEditor() {
 /* ---------- AI ---------- */
 const keys = new KeyStore();
 const enabled = new Set();
-const modelInputs = {};
 
 const settings = {
   keys,
-  get claudeModel() { return modelInputs.claude?.value ?? ''; },
-  get openAiModel() { return modelInputs.openai?.value ?? ''; },
+  get geminiModel() { return catalog.model('gemini'); },
+  get claudeModel() { return catalog.model('claude'); },
+  get openAiModel() { return catalog.model('openai'); },
   active: () => PROVIDER_IDS.filter((p) => enabled.has(p) && keys.has(p)),
   withKeys: () => PROVIDER_IDS.filter((p) => keys.has(p)),
 };
 
 const call = createTransport({ fetchImpl: (...args) => window.fetch(...args), keys });
-const clients = createClients({ call, helpers });
+const catalog = createModelCatalog({ call, keys, storage: store, defaultModel: (p) => helpers.defaultModel(p) });
+const clients = createClients({ call, helpers, catalog });
 
 async function renderScene(scene) {
   const canvas = document.createElement('canvas');
@@ -825,6 +827,26 @@ function refreshKeyField(id) {
   input.placeholder = has ? 'Key held in memory' : `Paste ${PROVIDERS[id].title} API key`;
   $(`keystate-${id}`).textContent = has ? 'Key ready' : 'No key';
   $(`keystate-${id}`).className = has ? 'pill pass' : 'pill';
+  $(`modelstate-${id}`).textContent = '';
+  renderModels(id);
+  if (has) catalog.refresh(id).catch(() => {});
+}
+
+/** The model dropdown: Recommended first, then the models this key can use, newest first. */
+function renderModels(id) {
+  const select = $(`model-${id}`);
+  const has = keys.has(id);
+  const choice = catalog.choice(id);
+  const listed = catalog.list(id);
+  const options = has
+    ? [el('option', { value: '', text: `Recommended — ${catalog.recommended(id)}` }), ...listed.map((m) => el('option', { value: m.id, text: modelTitle(m) }))]
+    : [el('option', { value: '', text: 'Add a key first' })];
+  // A saved pick stays selectable before the first list arrives.
+  if (has && choice && !listed.some((m) => m.id === choice)) options.push(el('option', { value: choice, text: choice }));
+  select.replaceChildren(...options);
+  select.value = has ? choice : '';
+  select.disabled = !has;
+  $(`modelrefresh-${id}`).disabled = !has;
 }
 
 function buildProviders() {
@@ -848,14 +870,22 @@ function buildProviders() {
         el('label', { class: 'switch' }, toggle, el('span', { text: PROVIDERS[id].title })),
         el('span', { id: `keystate-${id}`, class: 'pill', text: 'No key' })),
       input);
-    if (id !== 'gemini') {
-      const model = el('input', { type: 'text', id: `model-${id}`, value: helpers.defaultModel(id), spellcheck: 'false', autocapitalize: 'off', maxlength: '80', 'aria-label': `${PROVIDERS[id].title} model` });
-      modelInputs[id] = model;
-      box.append(el('label', { class: 'field' }, 'Model', model));
-    }
+    const select = el('select', { id: `model-${id}`, 'aria-label': `${PROVIDERS[id].title} model`, onchange: (e) => { catalog.choose(id, e.target.value); } });
+    const refresh = el('button', { type: 'button', class: 'btn', id: `modelrefresh-${id}`, text: 'Refresh list', onclick: async () => {
+      refresh.disabled = true;
+      $(`modelstate-${id}`).textContent = '';
+      $(`modelstate-${id}`).textContent = (await catalog.refresh(id, true).catch(() => "Couldn't refresh the list.")) ?? '';
+      refresh.disabled = !keys.has(id);
+    } });
+    box.append(el('label', { class: 'field' }, 'Model', select), refresh,
+      el('p', { class: 'hint', id: `modelstate-${id}`, role: 'status' }));
     return box;
   }));
   PROVIDER_IDS.forEach(refreshKeyField);
+  catalog.onChange(renderModels);
+  // The page can stay open for days; only lists older than a day are fetched again.
+  setInterval(() => catalog.refreshAll().catch(() => {}), 60 * 60 * 1000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) catalog.refreshAll().catch(() => {}); });
 }
 
 function vaultMessage(text) { $('vaultStatus').textContent = text; }
@@ -933,7 +963,7 @@ function sealSettings(passphrase) {
   return sealVault({
     createdAt: new Date().toISOString().replace(/\.\d+Z$/, 'Z'),
     createdBy: 'web',
-    ai: { enabledProviders: [...enabled], keys: keys.snapshot(), models: { claude: settings.claudeModel.trim(), openai: settings.openAiModel.trim() } },
+    ai: { enabledProviders: [...enabled], keys: keys.snapshot(), models: { gemini: catalog.choice('gemini'), claude: catalog.choice('claude'), openai: catalog.choice('openai'), picked: true } },
     preferences: theme ? { themeMode: theme } : {},
   }, passphrase);
 }
@@ -1072,8 +1102,7 @@ async function confirmRestore() {
       for (const id of payload.enabledProviders) enabled.add(id);
       for (const id of PROVIDER_IDS) $(`enable-${id}`).checked = enabled.has(id);
     }
-    if (payload.models.claude) modelInputs.claude.value = payload.models.claude.slice(0, 80);
-    if (payload.models.openai) modelInputs.openai.value = payload.models.openai.slice(0, 80);
+    for (const id of PROVIDER_IDS) if (payload.models[id] !== undefined) catalog.choose(id, payload.models[id]);
     const theme = webTheme(payload.preferences.themeMode);
     if (theme) { applyTheme(theme); store.set('studcraft.theme', theme); }
     PROVIDER_IDS.forEach(refreshKeyField);
