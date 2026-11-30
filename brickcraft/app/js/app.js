@@ -1,24 +1,24 @@
 // BrickCraft web UI. All text from files, AI, or the engine is written with textContent.
-import * as helpers from './engine.js?v=972fd9518c';
-import { PROVIDERS, PROVIDER_IDS, createTransport } from './ai.js?v=972fd9518c';
-import { UserError, redact, validateImageBytes } from './security.js?v=972fd9518c';
-import { SCENE_LIMITS, paintScene } from './drawing.js?v=972fd9518c';
-import { KeyStore, MIN_PASSPHRASE, clearVault, decryptKeys, encryptKeys, readVault, writeVault } from './vault.js?v=972fd9518c';
-import { createViewer, decodeFinish, decodeModel } from './viewer3d.js?v=972fd9518c';
-import { createViewFiller, missingSides } from './ai3d.js?v=972fd9518c';
-import { SAMPLES } from './samples.js?v=972fd9518c';
-import { drawLayerPlan } from './layerplan.js?v=972fd9518c';
-import { createEditor } from './editor3d.js?v=972fd9518c';
-import { TrackerAuthError, createPriceChecker, renderGoogleButton } from './pricecheck.js?v=972fd9518c';
-import { DRIVE_WEB_CLIENT_ID } from './drive-config.js?v=972fd9518c';
-import { accountScope, cleanAi, createDeviceKeys } from './device-keys.js?v=972fd9518c';
-import { createLibrary, friendly } from './library.js?v=972fd9518c';
-import { createAccount, authMessage } from './account.js?v=972fd9518c';
-import { createBestKv } from './secure-store.js?v=972fd9518c';
-import { fromB64, randomId } from './secure-format.js?v=972fd9518c';
-import { entryOf } from './shared-sync.js?v=972fd9518c';
-import { FILE_NAME, VaultError, describePayload, openVault, passphraseProblem, sealVault, vaultTheme, webTheme } from './settings-vault.js?v=972fd9518c';
-import { StaleBackupError, backupVault, fetchVault, listVaults, markVaultRestored, trashVaults } from './settings-drive.js?v=972fd9518c';
+import * as helpers from './engine.js?v=7243cb0d49';
+import { PROVIDERS, PROVIDER_IDS, createTransport } from './ai.js?v=7243cb0d49';
+import { UserError, redact, validateImageBytes } from './security.js?v=7243cb0d49';
+import { SCENE_LIMITS, paintScene } from './drawing.js?v=7243cb0d49';
+import { KeyStore, MIN_PASSPHRASE, clearVault, decryptKeys, encryptKeys, readVault, writeVault } from './vault.js?v=7243cb0d49';
+import { createViewer, decodeFinish, decodeModel } from './viewer3d.js?v=7243cb0d49';
+import { createViewFiller, missingSides } from './ai3d.js?v=7243cb0d49';
+import { SAMPLES } from './samples.js?v=7243cb0d49';
+import { drawLayerPlan } from './layerplan.js?v=7243cb0d49';
+import { createEditor } from './editor3d.js?v=7243cb0d49';
+import { TrackerAuthError, createPriceChecker, renderGoogleButton } from './pricecheck.js?v=7243cb0d49';
+import { DRIVE_WEB_CLIENT_ID } from './drive-config.js?v=7243cb0d49';
+import { accountScope, cleanAi, createDeviceKeys } from './device-keys.js?v=7243cb0d49';
+import { createLibrary, friendly } from './library.js?v=7243cb0d49';
+import { createAccount, authMessage } from './account.js?v=7243cb0d49';
+import { createBestKv } from './secure-store.js?v=7243cb0d49';
+import { fromB64, randomId } from './secure-format.js?v=7243cb0d49';
+import { entryOf } from './shared-sync.js?v=7243cb0d49';
+import { FILE_NAME, VaultError, describePayload, openVault, passphraseProblem, sealVault, vaultTheme, webTheme } from './settings-vault.js?v=7243cb0d49';
+import { StaleBackupError, backupVault, fetchVault, listVaults, markVaultRestored, trashVaults } from './settings-drive.js?v=7243cb0d49';
 
 const $ = (id) => document.getElementById(id);
 function el(tag, props = {}, ...children) {
@@ -53,7 +53,7 @@ function notify(message, isError = false, ms = 9000) {
 }
 
 /* ---------- worker ---------- */
-const worker = new Worker(new URL('./worker.js?v=972fd9518c', import.meta.url), { type: 'module' });
+const worker = new Worker(new URL('./worker.js?v=7243cb0d49', import.meta.url), { type: 'module' });
 const waiting = new Map();
 let nextCall = 1;
 worker.onmessage = ({ data }) => {
@@ -258,7 +258,7 @@ function showModel() {
   const stat = (label, value) => el('div', { class: 'stat' }, el('small', { text: label }), el('strong', { text: value }));
   $('stats').replaceChildren(
     stat('Studs (wide × deep)', `${m.width} × ${m.depth}`),
-    stat('Height', `${m.layers} ${m.unit === 'PLATE' ? 'plates' : 'bricks'}`),
+    stat('Height', `${m.layers} ${m.unit === 'BRICK' ? 'bricks' : 'plates'}`),
     stat('Real size (W × D × H)', `${mm(m.width * 8)} × ${mm(m.depth * 8)} × ${mm(m.layers * m.layerMm)}`),
     stat('Parts', m.pieces.toLocaleString()),
     stat('Pick a Brick', money(m.pab)),
@@ -323,7 +323,7 @@ function renderStep() {
   const styles = getComputedStyle(document.documentElement);
   const finish = decodeFinish(m);
   const list = drawLayerPlan($('planCanvas'), m, state.bricks, layer, colorOf, { finish, background: styles.getPropertyValue('--surface').trim() || '#ffffff', ink: styles.getPropertyValue('--ink').trim() || '#1e293b' });
-  const below = new Set(state.bricks.filter((b) => b.y === layer - 1).flatMap((b) => { const c = []; for (let dx = 0; dx < b.sx; dx++) for (let dz = 0; dz < b.sz; dz++) c.push(`${b.x + dx},${b.z + dz}`); return c; }));
+  const below = new Set(state.bricks.filter((b) => b.y <= layer - 1 && b.y + b.h - 1 >= layer - 1).flatMap((b) => { const c = []; for (let dx = 0; dx < b.sx; dx++) for (let dz = 0; dz < b.sz; dz++) c.push(`${b.x + dx},${b.z + dz}`); return c; }));
   const loose = layer === 0 ? 0 : list.filter((b) => { for (let dx = 0; dx < b.sx; dx++) for (let dz = 0; dz < b.sz; dz++) if (!below.has(`${b.x + dx},${b.z + dz}`)) return true; return false; }).length;
   const groups = new Map();
   list.forEach((b, i) => {
@@ -747,7 +747,7 @@ function readDefaults() {
     if (!d || typeof d !== 'object') return { ...FACTORY };
     return {
       longest: Number.isInteger(d.longest) && d.longest >= 6 && d.longest <= 64 ? d.longest : FACTORY.longest,
-      unit: ['BRICK', 'PLATE'].includes(d.unit) ? d.unit : FACTORY.unit,
+      unit: ['BRICK', 'PLATE', 'MIXED'].includes(d.unit) ? d.unit : FACTORY.unit,
       palette: typeof d.palette === 'string' && /^[A-Z_]{1,40}$/.test(d.palette) ? d.palette : FACTORY.palette,
       hollow: typeof d.hollow === 'boolean' ? d.hollow : FACTORY.hollow,
       tolerance: Number.isInteger(d.tolerance) && d.tolerance >= 8 && d.tolerance <= 140 ? d.tolerance : FACTORY.tolerance,
@@ -770,7 +770,7 @@ function applySettings(c) {
 function describeDefaults() {
   const d = readDefaults();
   const palette = $('palette').querySelector(`option[value="${d.palette}"]`)?.textContent ?? d.palette;
-  $('defaultsText').textContent = `${d.longest} studs, ${d.unit === 'PLATE' ? 'plates' : 'bricks'}, ${palette}, ${d.guess.toLowerCase()} shape guess${d.hollow ? ', hollow' : ''}.`;
+  $('defaultsText').textContent = `${d.longest} studs, ${{ BRICK: 'bricks', PLATE: 'plates', MIXED: 'bricks and plates' }[d.unit]}, ${palette}, ${d.guess.toLowerCase()} shape guess${d.hollow ? ', hollow' : ''}.`;
 }
 
 /* ---------- encrypted settings backup ---------- */

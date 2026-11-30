@@ -33,7 +33,7 @@ export function drawLayerPlan(canvas, model, bricks, layer, colorOf, { backgroun
   const ox = (cssW - W * s) / 2; const oy = pad;
   const X = (x) => ox + x * s;
   const Y = (z) => oy + (D - 1 - z) * s; // top edge of row z
-  const occupied = new Set(bricks.filter((b) => b.y === layer - 1).flatMap((b) => {
+  const occupied = new Set(bricks.filter((b) => b.y <= layer - 1 && b.y + (b.h ?? 1) - 1 >= layer - 1).flatMap((b) => {
     const cells = [];
     for (let dx = 0; dx < b.sx; dx++) for (let dz = 0; dz < b.sz; dz++) cells.push((b.z + dz) * W + b.x + dx);
     return cells;
@@ -52,7 +52,8 @@ export function drawLayerPlan(canvas, model, bricks, layer, colorOf, { backgroun
   };
 
   // The layer underneath, faded, with its studs.
-  const below = bricks.filter((b) => b.y === layer - 1);
+  // The layer you build on, plus tall bricks that already reach through this one.
+  const below = bricks.filter((b) => b.y < layer && b.y + (b.h ?? 1) - 1 >= layer - 1);
   for (const b of below) {
     const c = mix(rgb(colorOf(b.color)), bg, 0.62);
     ctx.fillStyle = css(c);
