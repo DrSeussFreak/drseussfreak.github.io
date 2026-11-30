@@ -85,7 +85,8 @@ export function createViewFiller({ call, helpers, renderScene }) {
       errors.push(`${model}: ${res.code === 429 ? 'limit reached' : `HTTP ${res.code}`}`);
       if (!helpers.canTryNextModel(res.code, res.text)) break;
     }
-    throw new Error(`Gemini couldn't draw the ${side.toLowerCase()} side. ${errors.slice(0, 4).join('; ')}.`);
+    if (errors.length && errors.every((e) => e.includes('limit reached'))) throw new Error("Gemini: your key has no image allowance left. Google's image models usually need billing turned on for the key in Google AI Studio.");
+    throw new Error(`Gemini couldn't draw the ${side.toLowerCase()} side (${errors.slice(0, 4).join('; ')}).`);
   }
 
   async function claude(side, photos, settings, description) {
@@ -93,6 +94,7 @@ export function createViewFiller({ call, helpers, renderScene }) {
     const content = [...photos.map((p) => ({ type: 'image', source: { type: 'base64', media_type: p.type, data: p.b64 } })), { type: 'text', text: promptFor(side, photos, description) }];
     const body = { model, max_tokens: 12_000, system: DRAW_SYSTEM, messages: [{ role: 'user', content }] };
     const res = await call('claude', '/v1/messages', { method: 'POST', body, timeout: 150_000 });
+    if (res.code === 401) throw new Error("Claude didn't accept your API key. Check it in Settings › AI keys.");
     if (!res.ok) throw new Error(detail(res.text) ? `Claude HTTP ${res.code}: ${detail(res.text)}` : `Claude rejected the request (HTTP ${res.code}).`);
     const text = (parse(res.text).content ?? []).filter((b) => b?.type === 'text').map((b) => b.text).join('');
     return renderScene(parseDrawing(text));
@@ -108,6 +110,7 @@ export function createViewFiller({ call, helpers, renderScene }) {
       ] }],
     };
     const res = await call('openai', '/v1/chat/completions', { method: 'POST', body, timeout: 150_000 });
+    if (res.code === 401) throw new Error("OpenAI didn't accept your API key. Check it in Settings › AI keys.");
     if (!res.ok) throw new Error(detail(res.text) ? `OpenAI HTTP ${res.code}: ${detail(res.text)}` : `OpenAI rejected the request (HTTP ${res.code}).`);
     const text = parse(res.text)?.choices?.[0]?.message?.content;
     return renderScene(parseDrawing(typeof text === 'string' ? text : ''));
@@ -115,7 +118,17 @@ export function createViewFiller({ call, helpers, renderScene }) {
 
   const RUN = { gemini, claude, openai };
 
+  /** A free request that only proves the key works. */
+  async function check(provider) {
+    const path = provider === 'gemini' ? '/v1beta/models?pageSize=1' : '/v1/models';
+    const res = await call(provider, path, { timeout: 12_000 });
+    if (res.ok) return 'ok';
+    if (res.code === 401 || res.code === 403 || res.code === 400) return 'rejected';
+    return `HTTP ${res.code}`;
+  }
+
   return {
+    check,
     /**
      * Tries each AI in `order` that has a key. `confirmClaude()` must resolve true before Claude is used.
      * Returns { bytes, provider } or throws with every AI's reason.
@@ -133,8 +146,8 @@ export function createViewFiller({ call, helpers, renderScene }) {
           reasons.push(e.message);
         }
       }
-      if (reasons.length === 0) throw new Error('Add a Gemini, Claude, or OpenAI key on the AI tab first.');
-      throw new Error(reasons.join(' '));
+      if (reasons.length === 0) throw new Error('Add a Gemini, Claude, or OpenAI key in Settings first.');
+      throw new Error(`No AI could draw the ${side.toLowerCase()} side. ${reasons.join(' ')} The model is still built from your photos, with the missing sides guessed.`);
     },
   };
 }

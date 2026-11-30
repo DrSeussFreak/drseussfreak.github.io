@@ -147,7 +147,8 @@ export function createViewer(canvas, { colorOf, background = () => '#e3dec9' }) 
       ctx.moveTo(pts[0][0], pts[0][1]);
       for (let i = 1; i < 4; i++) ctx.lineTo(pts[i][0], pts[i][1]);
       ctx.closePath();
-      ctx.fillStyle = shade(hex, 0.55 + 0.6 * lit, fade, bgRgb);
+      // Gentle shading, so colors on screen stay close to the real brick colors.
+      ctx.fillStyle = shade(hex, 0.78 + 0.3 * lit, fade, bgRgb);
       ctx.fill();
       // Outline: edges 0..3 are (-a), (+a), (-b), (+b) -> corner pairs.
       const pairs = [[3, 0], [1, 2], [0, 1], [2, 3]];

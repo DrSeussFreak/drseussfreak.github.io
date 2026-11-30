@@ -41,7 +41,9 @@ const vaultStorage = { getItem: (k) => store.get(k), setItem: (k, v) => store.se
 
 /* ---------- status ---------- */
 let statusTimer;
-function notify(message, isError = false, ms = isError ? 9000 : 3500) {
+/** Only problems are shown. Things that worked stay quiet. */
+function notify(message, isError = false, ms = 9000) {
+  if (!isError) return;
   const box = $('status');
   box.textContent = message;
   box.classList.toggle('error', isError);
@@ -111,7 +113,7 @@ function showTab(name) {
   }
   if (name === 'guide') renderStep();
   if (name === 'studio') viewer.draw();
-  if (name === 'library') library?.render();
+  if (name === 'library') { library?.render(); library?.quietConnect(); }
   if (name === 'edit') { editor?.render(); editViewer?.setModel(state.model); }
   window.scrollTo({ top: 0 });
 }
@@ -528,9 +530,19 @@ function buildProviders() {
     };
     input.addEventListener('change', commit);
     input.addEventListener('blur', commit);
+    const checkBtn = el('button', { type: 'button', class: 'btn ghost', text: 'Check', onclick: async () => {
+      if (!keys.has(id)) { $(`keystate-${id}`).textContent = 'No key'; return; }
+      checkBtn.disabled = true; $(`keystate-${id}`).textContent = 'Checking…';
+      try {
+        const r = await filler.check(id);
+        $(`keystate-${id}`).textContent = r === 'ok' ? 'Key works' : r === 'rejected' ? 'Key rejected' : `Couldn't check (${r})`;
+        $(`keystate-${id}`).className = r === 'ok' ? 'pill pass' : 'pill fail';
+      } catch (e) { $(`keystate-${id}`).textContent = 'Couldn\'t reach it'; $(`keystate-${id}`).className = 'pill fail'; }
+      checkBtn.disabled = false;
+    } });
     const box = el('div', { class: 'provider' },
       el('div', { class: 'row-between' }, el('label', { class: 'switch' }, toggle, el('span', { text: PROVIDERS[id].title })), el('span', { id: `keystate-${id}`, class: 'pill', text: 'No key' })),
-      input);
+      el('div', { class: 'key-row' }, input, checkBtn));
     if (id !== 'gemini') {
       const model = el('input', { type: 'text', id: `model-${id}`, value: helpers.defaultModel(id), spellcheck: 'false', autocapitalize: 'off', maxlength: '80', 'aria-label': `${PROVIDERS[id].title} model` });
       modelInputs[id] = model;
@@ -914,6 +926,8 @@ function persistAi() {
 
 async function onUserChanged(user) {
   session.user = user;
+  // Signed in, keys load by themselves: the passphrase option is only for guests.
+  document.querySelector('.vault').hidden = Boolean(user);
   session.scope = user ? await accountScope(user.uid) : null;
   if (!user || !deviceKeys) return;
   const saved = await deviceKeys.load(session.scope);
