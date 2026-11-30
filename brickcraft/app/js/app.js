@@ -1,24 +1,24 @@
 // BrickCraft web UI. All text from files, AI, or the engine is written with textContent.
-import * as helpers from './engine.js?v=83123d7ad9';
-import { PROVIDERS, PROVIDER_IDS, createTransport } from './ai.js?v=83123d7ad9';
-import { UserError, redact, validateImageBytes } from './security.js?v=83123d7ad9';
-import { SCENE_LIMITS, paintScene } from './drawing.js?v=83123d7ad9';
-import { KeyStore, MIN_PASSPHRASE, clearVault, decryptKeys, encryptKeys, readVault, writeVault } from './vault.js?v=83123d7ad9';
-import { createViewer, decodeFinish, decodeModel } from './viewer3d.js?v=83123d7ad9';
-import { createViewFiller, missingSides } from './ai3d.js?v=83123d7ad9';
-import { SAMPLES } from './samples.js?v=83123d7ad9';
-import { drawLayerPlan } from './layerplan.js?v=83123d7ad9';
-import { createEditor } from './editor3d.js?v=83123d7ad9';
-import { TrackerAuthError, createPriceChecker, renderGoogleButton } from './pricecheck.js?v=83123d7ad9';
-import { DRIVE_WEB_CLIENT_ID } from './drive-config.js?v=83123d7ad9';
-import { accountScope, cleanAi, createDeviceKeys } from './device-keys.js?v=83123d7ad9';
-import { createLibrary, friendly } from './library.js?v=83123d7ad9';
-import { createAccount, authMessage } from './account.js?v=83123d7ad9';
-import { createBestKv } from './secure-store.js?v=83123d7ad9';
-import { fromB64, randomId } from './secure-format.js?v=83123d7ad9';
-import { entryOf } from './shared-sync.js?v=83123d7ad9';
-import { FILE_NAME, VaultError, describePayload, openVault, passphraseProblem, sealVault, vaultTheme, webTheme } from './settings-vault.js?v=83123d7ad9';
-import { StaleBackupError, backupVault, fetchVault, listVaults, markVaultRestored, trashVaults } from './settings-drive.js?v=83123d7ad9';
+import * as helpers from './engine.js?v=5704c2dfdd';
+import { PROVIDERS, PROVIDER_IDS, createTransport } from './ai.js?v=5704c2dfdd';
+import { UserError, redact, validateImageBytes } from './security.js?v=5704c2dfdd';
+import { SCENE_LIMITS, paintScene } from './drawing.js?v=5704c2dfdd';
+import { KeyStore, MIN_PASSPHRASE, clearVault, decryptKeys, encryptKeys, readVault, writeVault } from './vault.js?v=5704c2dfdd';
+import { createViewer, decodeFinish, decodeModel } from './viewer3d.js?v=5704c2dfdd';
+import { createViewFiller, missingSides } from './ai3d.js?v=5704c2dfdd';
+import { SAMPLES } from './samples.js?v=5704c2dfdd';
+import { drawLayerPlan } from './layerplan.js?v=5704c2dfdd';
+import { createEditor } from './editor3d.js?v=5704c2dfdd';
+import { TrackerAuthError, createPriceChecker, renderGoogleButton } from './pricecheck.js?v=5704c2dfdd';
+import { DRIVE_WEB_CLIENT_ID } from './drive-config.js?v=5704c2dfdd';
+import { accountScope, cleanAi, createDeviceKeys } from './device-keys.js?v=5704c2dfdd';
+import { createLibrary, friendly } from './library.js?v=5704c2dfdd';
+import { createAccount, authMessage } from './account.js?v=5704c2dfdd';
+import { createBestKv } from './secure-store.js?v=5704c2dfdd';
+import { fromB64, randomId } from './secure-format.js?v=5704c2dfdd';
+import { entryOf } from './shared-sync.js?v=5704c2dfdd';
+import { FILE_NAME, VaultError, describePayload, openVault, passphraseProblem, sealVault, vaultTheme, webTheme } from './settings-vault.js?v=5704c2dfdd';
+import { StaleBackupError, backupVault, fetchVault, listVaults, markVaultRestored, trashVaults } from './settings-drive.js?v=5704c2dfdd';
 
 const $ = (id) => document.getElementById(id);
 function el(tag, props = {}, ...children) {
@@ -53,7 +53,7 @@ function notify(message, isError = false, ms = 9000) {
 }
 
 /* ---------- worker ---------- */
-const worker = new Worker(new URL('./worker.js?v=83123d7ad9', import.meta.url), { type: 'module' });
+const worker = new Worker(new URL('./worker.js?v=5704c2dfdd', import.meta.url), { type: 'module' });
 const waiting = new Map();
 let nextCall = 1;
 worker.onmessage = ({ data }) => {
@@ -183,7 +183,7 @@ function renderViews() {
   const missing = missingSides([...state.views.keys()]);
   $('fillViews').disabled = state.views.size === 0 || missing.length === 0;
   $('fillHint').textContent = state.views.size === 0 ? 'Add a photo first.'
-    : missing.length === 0 ? 'Front, side, and top are covered.'
+    : missing.length === 0 ? 'Front, side, top and back are covered.'
       : `AI would draw: ${missing.map((s) => s.toLowerCase()).join(', ')}. The AI's guess is only as good as your photos.`;
 }
 
@@ -487,7 +487,7 @@ async function createFromDescription() {
   $('describeBtn').disabled = true;
   try {
     // The front comes from the words alone; the side and top are drawn from that front so the three agree.
-    for (const side of ['FRONT', 'LEFT', 'TOP']) {
+    for (const side of ['FRONT', 'LEFT', 'TOP', 'BACK']) {
       $('describeHint').textContent = `Drawing the ${side.toLowerCase()}…`;
       const photos = side === 'FRONT' ? [] : [{ side: 'FRONT', type: 'image/png', b64: state.views.get('FRONT').b64 }];
       const { bytes, provider } = await filler.fill(side, photos, settings, aiOrder(), confirmClaude, text);
@@ -498,7 +498,7 @@ async function createFromDescription() {
     }
     $('modelTitle').textContent = text.slice(0, 60);
     $('exportTitle').value = text.slice(0, 60);
-    $('describeHint').textContent = 'Done. Check each drawing; replace any that look wrong with a photo, or try again.';
+    $('describeHint').textContent = '';
   } catch (e) {
     $('describeHint').textContent = '';
     notify(redact(e.message || 'The AI request failed.', keys.values()).slice(0, 400), true, 14000);

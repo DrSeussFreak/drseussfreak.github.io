@@ -1,11 +1,11 @@
 // Asks an AI to picture the object from a side the user has no photo of.
 // Gemini returns a picture; Claude and OpenAI describe one as drawing commands that BrickCraft paints.
-import { decodeBase64Image, LIMITS } from './security.js?v=83123d7ad9';
-import { parseDrawing } from './drawing.js?v=83123d7ad9';
+import { decodeBase64Image, LIMITS } from './security.js?v=5704c2dfdd';
+import { parseDrawing } from './drawing.js?v=5704c2dfdd';
 
 export const SIDE_WORDS = Object.freeze({
   FRONT: 'straight-on from the front',
-  BACK: 'straight-on from the back',
+  BACK: 'straight-on from directly behind, showing its real back (for a character: the back of the head and hair and the back of the clothes, with no face). Do not mirror the front or copy its front details',
   LEFT: 'straight-on from its left side (as you face the front), so the front of the object is on the right of the picture',
   RIGHT: 'straight-on from its right side (as you face the front), so the front of the object is on the left of the picture',
   TOP: 'straight down from directly above, with the front edge of the object at the bottom of the picture',
@@ -19,6 +19,8 @@ export function missingSides(have) {
   if (!s.has('FRONT') && !s.has('BACK')) out.push('FRONT');
   if (!s.has('LEFT') && !s.has('RIGHT')) out.push('LEFT');
   if (!s.has('TOP') && !s.has('BOTTOM')) out.push('TOP');
+  // A real back, so the build isn't the front twice.
+  if (s.has('FRONT') && !s.has('BACK')) out.push('BACK');
   return out;
 }
 
