@@ -1,24 +1,24 @@
 // BrickCraft web UI. All text from files, AI, or the engine is written with textContent.
-import * as helpers from './engine.js?v=eb65139dd5';
-import { PROVIDERS, PROVIDER_IDS, createTransport } from './ai.js?v=eb65139dd5';
-import { UserError, redact, validateImageBytes } from './security.js?v=eb65139dd5';
-import { SCENE_LIMITS, paintScene } from './drawing.js?v=eb65139dd5';
-import { KeyStore, MIN_PASSPHRASE, clearVault, decryptKeys, encryptKeys, readVault, writeVault } from './vault.js?v=eb65139dd5';
-import { createViewer, decodeFinish, decodeModel } from './viewer3d.js?v=eb65139dd5';
-import { createViewFiller, missingSides } from './ai3d.js?v=eb65139dd5';
-import { SAMPLES } from './samples.js?v=eb65139dd5';
-import { drawLayerPlan } from './layerplan.js?v=eb65139dd5';
-import { createEditor } from './editor3d.js?v=eb65139dd5';
-import { TrackerAuthError, createPriceChecker, renderGoogleButton } from './pricecheck.js?v=eb65139dd5';
-import { DRIVE_WEB_CLIENT_ID } from './drive-config.js?v=eb65139dd5';
-import { accountScope, cleanAi, createDeviceKeys } from './device-keys.js?v=eb65139dd5';
-import { createLibrary, friendly } from './library.js?v=eb65139dd5';
-import { createAccount, authMessage } from './account.js?v=eb65139dd5';
-import { createBestKv } from './secure-store.js?v=eb65139dd5';
-import { fromB64, randomId } from './secure-format.js?v=eb65139dd5';
-import { entryOf } from './shared-sync.js?v=eb65139dd5';
-import { FILE_NAME, VaultError, describePayload, openVault, passphraseProblem, sealVault, vaultTheme, webTheme } from './settings-vault.js?v=eb65139dd5';
-import { StaleBackupError, backupVault, fetchVault, listVaults, markVaultRestored, trashVaults } from './settings-drive.js?v=eb65139dd5';
+import * as helpers from './engine.js?v=d130f9aa8b';
+import { PROVIDERS, PROVIDER_IDS, createTransport } from './ai.js?v=d130f9aa8b';
+import { UserError, redact, validateImageBytes } from './security.js?v=d130f9aa8b';
+import { SCENE_LIMITS, paintScene } from './drawing.js?v=d130f9aa8b';
+import { KeyStore, MIN_PASSPHRASE, clearVault, decryptKeys, encryptKeys, readVault, writeVault } from './vault.js?v=d130f9aa8b';
+import { createViewer, decodeFinish, decodeModel } from './viewer3d.js?v=d130f9aa8b';
+import { createViewFiller, missingSides } from './ai3d.js?v=d130f9aa8b';
+import { SAMPLES } from './samples.js?v=d130f9aa8b';
+import { drawLayerPlan } from './layerplan.js?v=d130f9aa8b';
+import { createEditor } from './editor3d.js?v=d130f9aa8b';
+import { TrackerAuthError, createPriceChecker, renderGoogleButton } from './pricecheck.js?v=d130f9aa8b';
+import { DRIVE_WEB_CLIENT_ID } from './drive-config.js?v=d130f9aa8b';
+import { accountScope, cleanAi, createDeviceKeys } from './device-keys.js?v=d130f9aa8b';
+import { createLibrary, friendly } from './library.js?v=d130f9aa8b';
+import { createAccount, authMessage } from './account.js?v=d130f9aa8b';
+import { createBestKv } from './secure-store.js?v=d130f9aa8b';
+import { fromB64, randomId } from './secure-format.js?v=d130f9aa8b';
+import { entryOf } from './shared-sync.js?v=d130f9aa8b';
+import { FILE_NAME, VaultError, describePayload, openVault, passphraseProblem, sealVault, vaultTheme, webTheme } from './settings-vault.js?v=d130f9aa8b';
+import { StaleBackupError, backupVault, fetchVault, listVaults, markVaultRestored, trashVaults } from './settings-drive.js?v=d130f9aa8b';
 
 const $ = (id) => document.getElementById(id);
 function el(tag, props = {}, ...children) {
@@ -53,7 +53,7 @@ function notify(message, isError = false, ms = 9000) {
 }
 
 /* ---------- worker ---------- */
-const worker = new Worker(new URL('./worker.js?v=eb65139dd5', import.meta.url), { type: 'module' });
+const worker = new Worker(new URL('./worker.js?v=d130f9aa8b', import.meta.url), { type: 'module' });
 const waiting = new Map();
 let nextCall = 1;
 worker.onmessage = ({ data }) => {
@@ -516,15 +516,24 @@ function refreshKeyField(id) {
   $(`keystate-${id}`).className = has ? 'pill pass' : 'pill';
 }
 
-/** Catches a key pasted in the wrong box, or a saved password the browser filled in. */
+/** Catches a key pasted in the wrong box, or a saved password the browser filled in. Same rules as the Mac app. */
 function keyProblem(id, key) {
-  const shape = { gemini: /^AIza[0-9A-Za-z_-]{30,}$/, claude: /^sk-ant-[0-9A-Za-z_-]{20,}$/, openai: /^sk-[0-9A-Za-z_-]{20,}$/ }[id];
+  const shape = { gemini: /^(AIza[0-9A-Za-z_-]{30,}|AQ\.[0-9A-Za-z_-]{30,})$/, claude: /^sk-ant-[0-9A-Za-z_-]{20,}$/, openai: /^sk-[0-9A-Za-z_-]{20,}$/ }[id];
   if (shape.test(key)) return '';
-  if (/^sk-ant-/.test(key)) return 'That is a Claude key';
-  if (/^AIza/.test(key)) return 'That is a Gemini key';
-  if (/^sk-/.test(key)) return 'That is an OpenAI key';
-  return `Not a ${PROVIDERS[id].title} key`;
+  if (id !== 'claude' && /^sk-ant-/.test(key)) return 'That is a Claude key';
+  if (id !== 'gemini' && /^(AIza|AQ\.)/.test(key)) return 'That is a Gemini key';
+  if (id === 'gemini' && /^sk-/.test(key)) return 'That is an OpenAI key';
+  const own = id === 'gemini' ? (key.startsWith('AQ.') ? 'AQ.' : 'AIza') : id === 'claude' ? 'sk-ant-' : 'sk-';
+  // Only the first few characters and the length are shown, never the key.
+  const bad = Array.from(key).find((c) => !/[A-Za-z0-9_.-]/.test(c));
+  if (!key) return 'Paste a key first';
+  if (key.startsWith(own) && bad) return `Key has a stray character (U+${bad.codePointAt(0).toString(16).toUpperCase().padStart(4, '0')})`;
+  if (key.startsWith(own)) return `Key looks cut short (${key.length} characters)`;
+  return `Not a ${PROVIDERS[id].title} key: it starts with "${key.slice(0, 4)}", ${PROVIDERS[id].title} keys start with ${id === 'gemini' ? 'AIza or AQ.' : own}`;
 }
+
+/** Removes what copying from a page or password manager can add: spaces, line breaks, invisible characters, quotes. */
+const cleanKey = (raw) => String(raw ?? '').replace(/[\s\u200B-\u200F\u2060\uFEFF\u00AD]/g, '').replace(/^["'`“”‘’<>]+|["'`“”‘’<>]+$/g, '');
 
 function buildProviders() {
   $('providers').replaceChildren(...PROVIDER_IDS.map((id) => {
@@ -533,9 +542,10 @@ function buildProviders() {
     const input = el('input', { type: 'password', id: `key-${id}`, name: `brickcraft-${id}-api-key`, autocomplete: 'new-password', 'data-1p-ignore': '', 'data-lpignore': 'true', 'data-bwignore': '', spellcheck: 'false', autocapitalize: 'off', 'aria-label': `${PROVIDERS[id].title} API key` });
     const commit = () => {
       if (!input.value) return;
-      const problem = keyProblem(id, input.value.trim());
+      const key = cleanKey(input.value);
+      const problem = keyProblem(id, key);
       if (problem) { input.value = ''; $(`keystate-${id}`).textContent = problem; $(`keystate-${id}`).className = 'pill fail'; return; }
-      keys.set(id, input.value);
+      keys.set(id, key);
       enabled.add(id);
       toggle.checked = true;
       refreshKeyField(id);

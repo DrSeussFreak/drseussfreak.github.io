@@ -1,10 +1,10 @@
 // The Library: one encrypted file in the person's Google Drive, shared by every BrickCraft device.
 // Passphrases live only in their input fields and are cleared after use. Nothing is saved until it has a name.
-import { DRIVE_WEB_CLIENT_ID } from './drive-config.js?v=eb65139dd5';
-import { DriveError, createDriveRest, createGisAuth } from './drive-rest.js?v=eb65139dd5';
-import { LOST_PASSPHRASE_WARNING, SecureError, passphraseProblem, randomId, toHex } from './secure-format.js?v=eb65139dd5';
-import { SharedSync } from './shared-sync.js?v=eb65139dd5';
-import { allSelected, createSelection, plural } from './bulk-select.js?v=eb65139dd5';
+import { DRIVE_WEB_CLIENT_ID } from './drive-config.js?v=d130f9aa8b';
+import { DriveError, createDriveRest, createGisAuth } from './drive-rest.js?v=d130f9aa8b';
+import { LOST_PASSPHRASE_WARNING, SecureError, passphraseProblem, randomId, toHex } from './secure-format.js?v=d130f9aa8b';
+import { SharedSync } from './shared-sync.js?v=d130f9aa8b';
+import { allSelected, createSelection, plural } from './bulk-select.js?v=d130f9aa8b';
 
 const STEP = { 'needs-setup': 'setup', 'needs-join': 'unlock', synced: 'ready' };
 const AUTOSAVE_MS = 4000;
@@ -45,7 +45,7 @@ export function errorDetail(e) {
   if (!e) return '';
   if (e instanceof DriveError) return `Drive ${e.kind}${e.status ? ` HTTP ${e.status}` : ''}${e.reason ? ` (${e.reason})` : ''}`;
   if (e instanceof SecureError) return `Secure ${e.reason}`;
-  return `${e.name ?? 'Error'}: ${String(e.message ?? '').replace(/ya29\.[\w.-]+|AIza[\w-]+/g, '[hidden]').slice(0, 200)}`;
+  return `${e.name ?? 'Error'}: ${String(e.message ?? '').replace(/ya29\.[\w.-]+|AIza[\w-]+|AQ\.[\w-]+/g, '[hidden]').slice(0, 200)}`;
 }
 
 const when = (t) => new Date(t).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
