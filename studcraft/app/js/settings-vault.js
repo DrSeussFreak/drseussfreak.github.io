@@ -1,4 +1,5 @@
 // The studcraft-settings.vault format shared with Android and Mac (settings/SettingsVault.kt). Change both together.
+import { LEGACY_DEFAULTS } from './model-lists.js';
 
 export const FILE_NAME = 'studcraft-settings.vault';
 export const FORMAT = 'studcraft-settings-vault';
@@ -141,6 +142,20 @@ function readPreferences(source) {
   return out;
 }
 
+/** A missing name leaves that pick alone; with `picked`, a missing name means Recommended (''). */
+function readModels(models) {
+  const picked = models?.picked === true;
+  const out = {};
+  for (const id of PROVIDERS) {
+    const value = textField(models, id, MAX_MODEL);
+    if (picked) out[id] = value ?? '';
+    // Older backups always carried the built-in default, which was never a choice.
+    else if (value && value !== LEGACY_DEFAULTS[id]) out[id] = value;
+  }
+  if (picked) out.picked = true;
+  return out;
+}
+
 function readPayload(root) {
   const ai = section(root, 'ai');
   const keys = section(ai, 'keys');
@@ -158,7 +173,7 @@ function readPayload(root) {
     createdBy: textField(root, 'createdBy', MAX_MODEL),
     enabledProviders,
     keys: { gemini: textField(keys, 'gemini', MAX_SECRET), claude: textField(keys, 'claude', MAX_SECRET), openai: textField(keys, 'openai', MAX_SECRET) },
-    models: { claude: textField(models, 'claude', MAX_MODEL), openai: textField(models, 'openai', MAX_MODEL) },
+    models: readModels(models),
     marketplace: {
       rebrickableApiKey: textField(market, 'rebrickableApiKey', MAX_SECRET),
       brickOwlApiKey: textField(market, 'brickOwlApiKey', MAX_SECRET),
@@ -225,8 +240,12 @@ export function describePayload(p) {
   if (p.keys.gemini) replaced.push('Gemini API key');
   if (p.keys.claude) replaced.push('Claude API key');
   if (p.keys.openai) replaced.push('OpenAI API key');
-  if (p.models.claude) replaced.push('Claude model');
-  if (p.models.openai) replaced.push('OpenAI model');
+  if (p.models.picked) replaced.push('AI model choices');
+  else {
+    if (p.models.gemini) replaced.push('Gemini model');
+    if (p.models.claude) replaced.push('Claude model');
+    if (p.models.openai) replaced.push('OpenAI model');
+  }
   if (p.enabledProviders) replaced.push('Enabled AI providers');
   if (webTheme(p.preferences.themeMode)) replaced.push('Theme');
   const ignored = [];
