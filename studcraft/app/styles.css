@@ -221,3 +221,5 @@ dialog .btn-row { margin-top: 12px; }
 .bulk-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 6px 0; }
 .bulk-check { flex: none; width: 18px; height: 18px; margin: 2px 10px 0 0; align-self: flex-start; }
 .bulk-body { flex: 1 1 160px; min-width: 0; }
+.iterations { display: grid; gap: 6px; margin-top: 8px; }
+.iteration { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; font-size: 12px; color: var(--muted); }

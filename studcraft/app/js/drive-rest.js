@@ -3,6 +3,7 @@ const API = 'https://www.googleapis.com/drive/v3/files';
 const UPLOAD = 'https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,name,size,createdTime,appProperties';
 const FOLDER = 'application/vnd.google-apps.folder';
 const SAFE_ID = /^[A-Za-z0-9_-]{1,200}$/;
+const REVISION_ID = /^[A-Za-z0-9_+/=-]{1,300}$/;
 const SAFE_PROP = /^[a-z0-9]{1,64}$/;
 
 export class DriveError extends Error {
@@ -41,6 +42,14 @@ export function createDriveRest({ getToken, fetchFn = (...a) => globalThis.fetch
     return res;
   }
   const json = async (url, init) => (await call(url, init)).json();
+  async function download(url, headers, maxBytes) {
+    const res = await call(url, { headers });
+    const declared = Number(res.headers.get('content-length') ?? 0);
+    if (declared > maxBytes) throw new DriveError('fatal');
+    const bytes = new Uint8Array(await res.arrayBuffer());
+    if (bytes.length > maxBytes) throw new DriveError('fatal');
+    return bytes;
+  }
 
   async function findFolder(name, parent) {
     const q = `name='${name}' and mimeType='${FOLDER}' and '${parent}' in parents and trashed=false`;
@@ -118,15 +127,25 @@ export function createDriveRest({ getToken, fetchFn = (...a) => globalThis.fetch
       }
       return files;
     },
+    /** Earlier copies of a file that Google Drive keeps, oldest first. */
+    async revisions(id) {
+      if (!SAFE_ID.test(id)) throw new DriveError('fatal');
+      const out = []; let page = null;
+      do {
+        const r = await json(`${API}/${id}/revisions?pageSize=200&fields=${encodeURIComponent('nextPageToken,revisions(id,modifiedTime,size)')}${page ? `&pageToken=${encodeURIComponent(page)}` : ''}`);
+        for (const v of r.revisions ?? []) if (REVISION_ID.test(v.id ?? '')) out.push({ id: v.id, modifiedTime: String(v.modifiedTime ?? ''), size: Number(v.size ?? 0) });
+        page = r.nextPageToken || null;
+      } while (page && out.length < 1000);
+      return out;
+    },
+    async readRevision(id, revision, { maxBytes }) {
+      if (!SAFE_ID.test(id) || !REVISION_ID.test(revision)) throw new DriveError('fatal');
+      return download(`${API}/${id}/revisions/${encodeURIComponent(revision)}?alt=media`, {}, maxBytes);
+    },
     async read(id, { rangeEnd, maxBytes }) {
       if (!SAFE_ID.test(id)) throw new DriveError('fatal');
       const headers = rangeEnd === undefined ? {} : { Range: `bytes=0-${rangeEnd}` };
-      const res = await call(`${API}/${id}?alt=media`, { headers });
-      const declared = Number(res.headers.get('content-length') ?? 0);
-      if (declared > maxBytes) throw new DriveError('fatal');
-      const bytes = new Uint8Array(await res.arrayBuffer());
-      if (bytes.length > maxBytes) throw new DriveError('fatal');
-      return bytes;
+      return download(`${API}/${id}?alt=media`, headers, maxBytes);
     },
     async create(name, appProperties, bytes) {
       const parent = await ensureFolder();

@@ -454,9 +454,29 @@ function renderStep() {
     el('span', {}))));
 }
 
+/** "Chikorita_16x16.ldr" becomes "Chikorita_16x16 v3.ldr": each download is kept as its own iteration. */
+function iteratedName(name, counts) {
+  const dot = name.lastIndexOf('.');
+  const ext = dot > 0 && /^[A-Za-z0-9]{1,8}$/.test(name.slice(dot + 1)) ? name.slice(dot + 1) : null;
+  const base = ext ? name.slice(0, dot) : name;
+  const key = name.toLowerCase();
+  const n = (Number.isInteger(counts[key]) ? counts[key] : 0) + 1;
+  counts[key] = n;
+  return ext ? `${base} v${n}.${ext}` : `${base} v${n}`;
+}
+const ITERATIONS = 'studcraft.exportIterations';
+function nextName(name) {
+  let counts = {};
+  try { counts = JSON.parse(store.get(ITERATIONS) ?? '{}') ?? {}; } catch { counts = {}; }
+  if (typeof counts !== 'object' || Array.isArray(counts)) counts = {};
+  const out = iteratedName(name, counts);
+  try { store.set(ITERATIONS, JSON.stringify(counts)); } catch { /* the name still works without a saved count */ }
+  return out;
+}
+
 function download(text, name, type) {
   const url = URL.createObjectURL(new Blob([text], { type }));
-  const link = el('a', { href: url, download: name });
+  const link = el('a', { href: url, download: nextName(name) });
   document.body.append(link);
   link.click();
   link.remove();
@@ -494,7 +514,7 @@ async function downloadPro(item, button) {
     await editor.flush();
     const out = await callWorker('pro', { kind: item.id, title: state.name });
     const url = URL.createObjectURL(new Blob([out.bytes], { type: item.type }));
-    const link = el('a', { href: url, download: out.name });
+    const link = el('a', { href: url, download: nextName(out.name) });
     document.body.append(link);
     link.click();
     link.remove();
@@ -1401,7 +1421,7 @@ function wire() {
     $('mosaic').toBlob((blob) => {
       if (!blob) return;
       const url = URL.createObjectURL(blob);
-      const link = el('a', { href: url, download: `studcraft_${state.result.width}x${state.result.height}.png` });
+      const link = el('a', { href: url, download: nextName(`studcraft_${state.result.width}x${state.result.height}.png`) });
       document.body.append(link);
       link.click();
       link.remove();
