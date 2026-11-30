@@ -1,9 +1,9 @@
 // CBS Instructions — web app. Everything runs in this browser; files never leave the device.
-import { loadColors, Library, key } from './ldraw.js?v=20261130124104';
-import { ModelBuild, STYLES } from './model.js?v=20261130124104';
-import { Pictures, docFromModel, renderPDF, fileName, piecesLabel, pieceCount } from './guide.js?v=20261130124104';
-import { docFromPDF, pagePNG, loadPDF } from './pdfin.js?v=20261130124104';
-import { saveModel } from './writer.js?v=20261130124104';
+import { loadColors, Library, key } from './ldraw.js?v=20261130124301';
+import { ModelBuild, STYLES } from './model.js?v=20261130124301';
+import { Pictures, docFromModel, renderPDF, fileName, piecesLabel, pieceCount } from './guide.js?v=20261130124301';
+import { docFromPDF, pagePNG, loadPDF } from './pdfin.js?v=20261130124301';
+import { saveModel } from './writer.js?v=20261130124301';
 
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));

@@ -1,7 +1,7 @@
 // Draws LDraw parts with three.js in the Button guide's look:
 // new parts full colour with a gold outline, earlier parts faded, thin dark edges.
-import * as THREE from '../vendor/three.module.js?v=20261130124104';
-import { M, color } from './ldraw.js?v=20261130124104';
+import * as THREE from '../vendor/three.module.js?v=20261130124301';
+import { M, color } from './ldraw.js?v=20261130124301';
 
 const VIEW = new THREE.Vector3(0.62, 0.55, 0.95).normalize();   // scene space: +Y up, model front faces +Z
 const GOLD = [212, 173, 89];
