@@ -293,3 +293,6 @@ dialog .btn-row { margin-top: 12px; }
 .edit-swatch { width: 28px; height: 28px; border-radius: 50%; border: 2px solid var(--line); cursor: pointer; padding: 0; }
 .edit-swatch.on { outline: 3px solid var(--primary); outline-offset: 2px; }
 .edit-canvas { cursor: crosshair; touch-action: none; }
+.key-row { display: flex; gap: 8px; align-items: center; }
+.key-row input { flex: 1; }
+.pill.fail { background: var(--primary-soft); color: var(--ink); }

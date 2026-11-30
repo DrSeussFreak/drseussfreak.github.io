@@ -73,7 +73,13 @@ export function createLibrary({ host, el, kv, notify, snapshot, applyProject, is
   const AUTO_KEY = 'brickcraft.autosave';
   const autoSave = () => { try { return localStorage.getItem(AUTO_KEY) !== '0'; } catch { return true; } };
   const setAuto = (on) => { try { localStorage.setItem(AUTO_KEY, on ? '1' : '0'); } catch { /* fine */ } render(); };
-  const ready = () => ui.step === 'ready' && sync?.unlocked && auth?.connected();
+  // Saving works from this device's encrypted copy; Google Drive catches up whenever it's connected.
+  const ready = () => ui.step === 'ready' && Boolean(sync?.unlocked);
+  const OWNER_KEY = 'brickcraft.libOwner';
+  const rememberOwner = (o) => { try { localStorage.setItem(OWNER_KEY, o); } catch { /* fine */ } };
+  const lastOwner = () => { try { const o = localStorage.getItem(OWNER_KEY); return /^[0-9a-f]{32}$/.test(o ?? '') ? o : null; } catch { return null; } };
+  let owner = null;
+  let pendingSync = false;
 
   function setStatus(text, error = false) {
     status.text = text; status.error = error;
@@ -102,12 +108,38 @@ export function createLibrary({ host, el, kv, notify, snapshot, applyProject, is
     if (!auth) { say("Google Drive isn't set up for this copy of BrickCraft.", true); return; }
     await work('Waiting for Google… finish in the window that opened.', async () => {
       await auth.connect({ chooseAccount });
-      const drive = makeDrive((refreshToken, stale) => auth.getToken(refreshToken, stale));
-      sync = new SharedSync({ drive, kv: scopedKv(kv, await ownerHash(await drive.ownerId())), device: 'web' });
-      await sync.restoreCachedKey();
-      ui.step = STEP[await sync.autoSync()];
-      if (ui.step === 'ready') await refresh();
+      await attach();
     });
+  }
+
+  /** After Google answers: use this account's encrypted copy and key, then sync. */
+  async function attach() {
+    const drive = makeDrive((refreshToken, stale) => auth.getToken(refreshToken, stale));
+    const who = await ownerHash(await drive.ownerId());
+    if (!sync || who !== owner) {
+      owner = who;
+      sync = new SharedSync({ drive, kv: scopedKv(kv, owner), device: 'web' });
+      await sync.restoreCachedKey();
+    }
+    rememberOwner(owner);
+    ui.step = STEP[await sync.autoSync()];
+    pendingSync = false;
+    if (ui.step === 'ready') await refresh();
+  }
+
+  /** Opens this device's encrypted copy straight away. No Google window, no passphrase. */
+  async function openLocal() {
+    const o = lastOwner();
+    if (!o) return;
+    owner = o;
+    sync = new SharedSync({ drive: makeDrive((refreshToken, stale) => auth?.getToken(refreshToken, stale) ?? null), kv: scopedKv(kv, owner), device: 'web' });
+    if (await sync.restoreCachedKey()) { ui.step = 'ready'; await refresh(); idleStatus(); render(); }
+  }
+
+  /** Reconnects Drive without asking, when Google allows it. Must run from a click. Problems show in the Library. */
+  async function quietConnect() {
+    if (!auth || auth.connected() || ui.busy || !sync) return;
+    try { await auth.connect(); await attach(); render(); } catch (e) { if (pendingSync) setStatus(`Saved on this device. Google Drive: ${friendly(e)}`, true); }
   }
 
   async function tick() {
@@ -218,8 +250,15 @@ export function createLibrary({ host, el, kv, notify, snapshot, applyProject, is
       await refresh();
       if (ui.step === 'ready' && !host.contains(document.activeElement)) render();
     } catch (e) {
-      dirty = true;
-      setStatus(`Not saved: ${friendly(e)}`, true);
+      if (e instanceof DriveError && (e.kind === 'auth' || e.kind === 'offline')) {
+        // Already kept in this device's encrypted copy; Drive gets it on the next connect.
+        pendingSync = true;
+        idleStatus();
+        await refresh().catch(() => {});
+      } else {
+        dirty = true;
+        setStatus(`Not saved: ${friendly(e)}`, true);
+      }
     } finally {
       saving = null;
       if (dirty) schedule();
@@ -235,7 +274,7 @@ export function createLibrary({ host, el, kv, notify, snapshot, applyProject, is
     const parts = [];
     const msg = ui.message ? el('div', {}, el('p', { class: ui.error ? 'secure-error' : 'hint', role: ui.error ? 'alert' : 'status', text: ui.message }),
       ui.error && ui.detail ? el('details', { class: 'err-detail' }, el('summary', { text: 'Details' }), el('code', { text: ui.detail })) : null) : null;
-    if (ui.step === 'intro' || !auth?.connected()) {
+    if (ui.step === 'intro') {
       parts.push(el('p', { class: 'hint', text: 'Your saved models live in one encrypted file in your own Google Drive (App Backups › BrickCraft), locked with a passphrase only you know. BrickCraft can see only the files it creates there.' }));
       parts.push(el('div', { class: 'btn-row' },
         button(sync ? 'Reconnect Google Drive' : 'Connect Google Drive', () => connect(false), 'btn', { 'data-lib-connect': '' }),
@@ -328,6 +367,7 @@ export function createLibrary({ host, el, kv, notify, snapshot, applyProject, is
   setInterval(tick, SYNC_EVERY_MS);
   idleStatus();
   render();
+  openLocal().catch(() => {});
 
   return {
     render,
@@ -337,7 +377,8 @@ export function createLibrary({ host, el, kv, notify, snapshot, applyProject, is
       const clean = String(title ?? '').replace(/[\u0000-\u001f\u007f-\u009f]/g, ' ').trim().slice(0, 100);
       if (!clean) throw new SecureError('INVALID', 'Type a name to save.');
       if (isSample()) throw new SecureError('INVALID', "Samples aren't saved. Add your own photos to make something you can save.");
-      if (!ready()) throw new SecureError('LOCKED', 'Open the Library tab and connect Google Drive first.');
+      if (!ready()) throw new SecureError('LOCKED', 'Open the Library tab and connect Google Drive once on this device first.');
+      await quietConnect();
       if (name !== clean) { name = clean; if (!project || ui.projects?.some((p) => p.project === project && p.title !== clean)) project = randomId(); }
       clearTimeout(saveTimer);
       await saveNow();
@@ -352,6 +393,7 @@ export function createLibrary({ host, el, kv, notify, snapshot, applyProject, is
     /** New photos or a sample: the next Save starts a new project. */
     detach() { clearTimeout(saveTimer); project = null; name = null; dirty = false; idleStatus(); },
     get name() { return name; },
+    quietConnect,
     /** Stores AI settings in the encrypted file when the Library is unlocked; otherwise does nothing. */
     async savePrefs(ai) { if (ready()) await sync.savePrefs(ai); },
     /** Drive access for the settings backup. Must start from a click: it can open Google's window. */

@@ -211,7 +211,7 @@ export function createGisAuth({ clientId, documentRef = document }) {
     /** Must run from a click, because it can open Google's consent window. */
     async connect({ chooseAccount = false } = {}) {
       const c = await ensureClient();
-      return new Promise((resolve, reject) => { pending = { resolve, reject }; c.requestAccessToken({ prompt: chooseAccount ? 'select_account consent' : token ? '' : 'consent' }); });
+      return new Promise((resolve, reject) => { pending = { resolve, reject }; c.requestAccessToken({ prompt: chooseAccount ? 'select_account consent' : '' }); });
     },
     /** Background saves never open a window. An expired token shows Reconnect instead. */
     async getToken(refresh, stale) {
