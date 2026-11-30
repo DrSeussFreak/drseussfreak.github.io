@@ -1,9 +1,9 @@
 // CBS Instructions — web app. Everything runs in this browser; files never leave the device.
-import { loadColors, Library, key } from './ldraw.js?v=20261130123323';
-import { ModelBuild, STYLES } from './model.js?v=20261130123323';
-import { Pictures, docFromModel, renderPDF, fileName, piecesLabel, pieceCount } from './guide.js?v=20261130123323';
-import { docFromPDF, pagePNG, loadPDF } from './pdfin.js?v=20261130123323';
-import { saveModel } from './writer.js?v=20261130123323';
+import { loadColors, Library, key } from './ldraw.js?v=20261130124104';
+import { ModelBuild, STYLES } from './model.js?v=20261130124104';
+import { Pictures, docFromModel, renderPDF, fileName, piecesLabel, pieceCount } from './guide.js?v=20261130124104';
+import { docFromPDF, pagePNG, loadPDF } from './pdfin.js?v=20261130124104';
+import { saveModel } from './writer.js?v=20261130124104';
 
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -63,6 +63,18 @@ async function pickFile() {
     } catch (e) { if (e.name === 'AbortError') return; }
   }
   $('#fileInput').click();
+}
+
+// ---------- new project ----------
+const DROP = '<div class="drop"><div>📄🧱</div><h2>Drop an instructions PDF or a Stud.io / LDraw model here</h2><p>It\u2019s rebuilt in the Central Brick Society style. Files stay on this device. AI is optional and can be added after a run.</p></div>';
+function newProject() {
+  if (S.busy) return;
+  if (S.dirty && !confirm('Your step changes aren\u2019t saved into the model file yet. Start a new project anyway?')) return;
+  Object.assign(S, { file: null, handle: null, kind: null, pdfBytes: null, build: null, doc: null, pics: new Pictures(), dirty: false, notes: [], lastExport: null, lastPDF: null });
+  $('#pages').innerHTML = DROP;
+  renderAll();
+  status('New project: open an instructions PDF or a Stud.io / LDraw model.');
+  pickFile();
 }
 
 // ---------- editing a model ----------
@@ -227,7 +239,7 @@ async function saveToModel(asNew = false) {
 // ---------- UI ----------
 function renderAll() {
   const d = S.doc; const side = $('#side');
-  if (!d) { side.innerHTML = '<p class="empty">Open an instructions PDF, or a Stud.io (.io) / LDraw (.ldr) model.</p>'; $('#saveModel').hidden = true; return; }
+  if (!d) { side.innerHTML = '<p class="empty">Open an instructions PDF, or a Stud.io (.io) / LDraw (.ldr) model.</p><button class="gold big" onclick="document.getElementById(\'open\').click()">📂 Choose a file…</button>'; $('#saveModel').hidden = true; $('#done').innerHTML = ''; return; }
   $('#saveModel').hidden = !S.build;
   $('#saveModel').textContent = S.dirty ? 'Save Steps to Model •' : 'Save Steps to Model';
   const issues = d.issues || [], errors = issues.filter((i) => i.severity === 'error');
@@ -321,6 +333,7 @@ function openSettings() {
 
 // ---------- start ----------
 $('#open').onclick = pickFile;
+$('#newProject').onclick = newProject;
 $('#fileInput').onchange = (e) => { const f = e.target.files[0]; if (f) openFile(f); e.target.value = ''; };
 $('#export').onclick = () => exportPDF();
 $('#exportBig').onclick = () => exportPDF();
