@@ -159,5 +159,6 @@ export function redact(text, secrets = []) {
     .replace(/\S*\*{3,}\S*/g, '[key]')
     .replace(/\bsk-[A-Za-z0-9_-]{8,}/g, '[key]')
     .replace(/\bAIza[0-9A-Za-z_-]{10,}/g, '[key]')
+    .replace(/\bAQ\.[0-9A-Za-z_-]{10,}/g, '[key]')
     .replace(/([?&](?:key|api_key|apikey)=)[^&\s]+/gi, '$1[key]');
 }

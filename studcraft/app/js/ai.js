@@ -99,12 +99,12 @@ function imageError(title, code, body) {
 }
 
 /** Provider calls. `helpers` are the compiled Kotlin model-ordering and prompt functions. */
-export function createClients({ call, helpers }) {
+export function createClients({ call, helpers, catalog }) {
   const modelCache = new Map();
 
   async function geminiModels(key) {
-    if (modelCache.get('key') === key) return modelCache.get('ids');
-    const res = await call('gemini', '/v1beta/models?pageSize=200', { timeout: 8000 });
+    if (modelCache.get('key') === key && Date.now() - modelCache.get('at') < 24 * 60 * 60 * 1000) return modelCache.get('ids');
+    const res = await call('gemini', '/v1beta/models?pageSize=1000', { timeout: 8000 });
     if (!res.ok) throw new ApiError(imageError('Gemini', res.code, res.text), res.code);
     const list = parseJson(res.text).models;
     const ids = (Array.isArray(list) ? list : [])
@@ -113,6 +113,7 @@ export function createClients({ call, helpers }) {
       .filter((id) => /^[a-zA-Z0-9._-]{1,80}$/.test(id));
     modelCache.set('key', key);
     modelCache.set('ids', ids);
+    modelCache.set('at', Date.now());
     return ids;
   }
 
@@ -139,7 +140,10 @@ export function createClients({ call, helpers }) {
   async function askGemini(settings, system, prompt) {
     let ids = [];
     try { ids = await geminiModels(settings.keys.get('gemini')); } catch (e) { if (e.code === 400 || e.code === 401 || e.code === 403) throw e; }
-    const models = Array.from(helpers.orderTextModels(ids, helpers.defaultModel('gemini')));
+    // The pick first, then Recommended, then the usual stand-ins for a busy or limited model.
+    const preferred = catalog?.recommended('gemini') ?? helpers.defaultModel('gemini');
+    const usable = ids.filter((id) => !catalog?.gone('gemini').has(id));
+    const models = [...new Set([settings.geminiModel || preferred, ...helpers.orderTextModels(usable, preferred)])].slice(0, 4);
     const body = {
       system_instruction: { parts: [{ text: system }] },
       contents: [{ role: 'user', parts: [{ text: prompt }] }],
@@ -156,6 +160,7 @@ export function createClients({ call, helpers }) {
         const text = (Array.isArray(parts) ? parts : []).filter((p) => p?.thought !== true && typeof p?.text === 'string').map((p) => p.text).join('').trim();
         return text ? { value: text } : { error: 'Gemini returned an empty response.', tryNext: true, code: res.code };
       }
+      if (res.code === 404) catalog?.drop('gemini', model);
       const detail = errorDetail(res.text);
       return {
         error: res.code === 503 ? 'Gemini is busy right now. Try again in a minute.' : detail ? `Gemini HTTP ${res.code}: ${detail}` : `Gemini rejected request (HTTP ${res.code}).`,
@@ -164,8 +169,25 @@ export function createClients({ call, helpers }) {
     });
   }
 
-  async function askClaude(settings, system, prompt, maxTokens = 4096, timeout = TEXT_TIMEOUT) {
-    const model = settings.claudeModel.trim() || helpers.defaultModel('claude');
+  /** A 404 drops the model from the dropdown and answers this request with Recommended instead. */
+  async function withRecommendedFallback(providerId, model, send) {
+    try {
+      return await send(model);
+    } catch (e) {
+      if (e?.code !== 404 || !catalog) throw e;
+      catalog.drop(providerId, model);
+      const next = catalog.recommended(providerId);
+      if (next === model) throw e;
+      return send(next);
+    }
+  }
+
+  const askClaude = (settings, system, prompt, maxTokens = 4096, timeout = TEXT_TIMEOUT) => withRecommendedFallback(
+    'claude', settings.claudeModel.trim() || helpers.defaultModel('claude'),
+    (model) => sendClaude(model, system, prompt, maxTokens, timeout),
+  );
+
+  async function sendClaude(model, system, prompt, maxTokens, timeout) {
     const useFallback = !model.includes('haiku');
     const body = { model, max_tokens: maxTokens, output_config: { effort: 'low' }, system, messages: [{ role: 'user', content: prompt }] };
     if (useFallback) body.fallbacks = 'default';
@@ -180,9 +202,14 @@ export function createClients({ call, helpers }) {
     throw new ApiError(json.stop_reason === 'refusal' ? 'Claude declined this request.' : json.stop_reason === 'max_tokens' ? 'Claude ran out of response room. Please try again.' : 'Claude returned an empty response.');
   }
 
-  async function askOpenAi(settings, system, prompt) {
+  const askOpenAi = (settings, system, prompt) => withRecommendedFallback(
+    'openai', settings.openAiModel.trim() || helpers.defaultModel('openai'),
+    (model) => sendOpenAi(model, system, prompt),
+  );
+
+  async function sendOpenAi(model, system, prompt) {
     const body = {
-      model: settings.openAiModel.trim() || helpers.defaultModel('openai'),
+      model,
       max_completion_tokens: 1200,
       messages: [{ role: 'system', content: system }, { role: 'user', content: prompt }],
     };
