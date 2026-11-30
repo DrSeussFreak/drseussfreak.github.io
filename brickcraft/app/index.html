@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://apis.google.com/js/api.js https://apis.google.com/_/scs/ https://accounts.google.com/gsi/client; style-src 'self' https://accounts.google.com/gsi/style; img-src 'self' blob: data:; worker-src 'self'; connect-src https://api.anthropic.com https://api.openai.com https://generativelanguage.googleapis.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://www.googleapis.com https://accounts.google.com/gsi/; frame-src https://brickcraft-a0770.firebaseapp.com https://accounts.google.com/gsi/; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="description" content="Turn photos of an object into a buildable 3D brick model, right in your browser.">
+<title>BrickCraft</title>
+<link rel="icon" type="image/png" sizes="32x32" href="assets/favicon-32.png">
+<link rel="apple-touch-icon" href="assets/favicon-180.png">
+<link rel="stylesheet" href="styles.css">
+<script src="js/guard.js"></script>
+<script type="module" src="js/boot.js"></script>
+</head>
+<body>
+<header class="topbar">
+  <img class="logo" src="assets/icon.png" alt="" width="40" height="40">
+  <div class="brand"><h1>BrickCraft</h1><p>Turn photos into a buildable 3D brick model</p></div>
+  <div class="account">
+    <button id="signInBtn" class="btn" type="button">Sign in with Google</button>
+    <div id="accountInfo" class="account-info" hidden>
+      <span id="accountAvatar" class="avatar" aria-hidden="true"></span>
+      <span class="account-text"><strong id="accountName"></strong><small id="accountEmail"></small></span>
+      <button id="signOutBtn" class="btn ghost" type="button">Sign out</button>
+    </div>
+  </div>
+  <button id="themeBtn" class="btn ghost" type="button">Theme: Auto</button>
+</header>
+
+<nav class="tabs" role="tablist" aria-label="BrickCraft sections">
+  <button role="tab" id="tabbtn-studio" aria-controls="tab-studio" aria-selected="true" type="button">Studio</button>
+  <button role="tab" id="tabbtn-parts" aria-controls="tab-parts" aria-selected="false" type="button">Parts</button>
+  <button role="tab" id="tabbtn-guide" aria-controls="tab-guide" aria-selected="false" type="button">Guide</button>
+  <button role="tab" id="tabbtn-export" aria-controls="tab-export" aria-selected="false" type="button">Export</button>
+  <button role="tab" id="tabbtn-ai" aria-controls="tab-ai" aria-selected="false" type="button">AI</button>
+  <button role="tab" id="tabbtn-library" aria-controls="tab-library" aria-selected="false" type="button">Library</button>
+</nav>
+
+<div id="status" class="status" role="status" aria-live="polite" hidden></div>
+
+<main>
+<section id="tab-studio" role="tabpanel" aria-labelledby="tabbtn-studio" class="studio">
+  <div class="stack">
+    <div class="card">
+      <h2>Photos</h2>
+      <p class="hint">Add a photo for each side you have. Front alone makes a flat model; front, side, and top make a full 3D shape. Use a plain background. Photos stay on this device.</p>
+      <div id="views" class="views"></div>
+      <input id="viewFile" class="visually-hidden" type="file" accept="image/png,image/jpeg,image/webp">
+      <p class="label">Samples</p>
+      <div id="samples" class="sample-row"></div>
+      <button id="fillViews" class="btn ghost full" type="button">Fill in missing sides with AI…</button>
+      <p id="fillHint" class="hint"></p>
+    </div>
+    <div class="card">
+      <h2>Build settings</h2>
+      <label class="field">Longest side (studs) <output id="longestOut"></output><input id="longest" type="range" min="6" max="64" step="1" value="24"></label>
+      <label class="field">Layers<select id="unit"><option value="BRICK">Bricks (faster, chunkier)</option><option value="PLATE">Plates (finer height, more parts)</option></select></label>
+      <label class="field">Palette<select id="palette"></select></label>
+      <label class="field">Background tolerance <output id="toleranceOut"></output><input id="tolerance" type="range" min="8" max="140" step="2" value="48"></label>
+      <label class="field">Guessed depth when no side/top photo <output id="depthOut"></output><input id="depth" type="range" min="0.1" max="1.5" step="0.05" value="0.35"></label>
+      <label class="switch"><input id="hollow" type="checkbox"><span>Hollow inside (fewer parts)</span></label>
+      <label class="switch"><input id="clean" type="checkbox" checked><span>Clean up stray colors</span></label>
+    </div>
+  </div>
+  <div class="stack preview-col">
+    <div class="card">
+      <div class="row-between"><div class="title-row"><h2 id="modelTitle">3D model</h2><button id="saveBtn" class="btn rename-btn" type="button" disabled>Save…</button><button id="newBtn" class="btn ghost rename-btn" type="button">New</button></div><span id="busy" class="pill" hidden>Building…</span></div>
+      <p id="saveState" class="hint save-state">Not saved</p>
+      <div class="viewer-wrap">
+        <canvas id="viewer" class="viewer" width="800" height="600" aria-label="3D brick model. Drag to turn it." role="img"></canvas>
+        <p id="emptyViewer" class="viewer-empty">Add a photo or pick a sample to build a model.</p>
+      </div>
+      <div class="btn-row viewer-tools">
+        <button id="viewFront" class="btn ghost" type="button">Front</button>
+        <button id="viewSide" class="btn ghost" type="button">Side</button>
+        <button id="viewTop" class="btn ghost" type="button">Top</button>
+        <button id="viewIso" class="btn ghost" type="button">3/4</button>
+        <label class="switch inline"><input id="spin" type="checkbox"><span>Spin</span></label>
+      </div>
+      <div id="stats" class="stats"></div>
+      <ul id="notes" class="notes"></ul>
+    </div>
+  </div>
+</section>
+
+<section id="tab-parts" role="tabpanel" aria-labelledby="tabbtn-parts" hidden>
+  <div class="card">
+    <h2>Parts list</h2>
+    <p id="partsSummary" class="hint">Build a model first.</p>
+    <div id="parts" class="bom"></div>
+  </div>
+</section>
+
+<section id="tab-guide" role="tabpanel" aria-labelledby="tabbtn-guide" hidden>
+  <div class="card">
+    <div class="row-between"><h2 id="stepTitle">Build guide</h2><span id="stepCount" class="pill"></span></div>
+    <p class="hint">One layer per step, bottom up. New parts are bright; parts placed earlier are faded. Red outlines mark parts that need support from below.</p>
+    <canvas id="stepCanvas" class="viewer" width="800" height="600" role="img" aria-label="Build step"></canvas>
+    <div class="stepper">
+      <button id="prevStep" class="btn ghost" type="button">Previous</button>
+      <input id="stepRange" type="range" min="1" max="1" value="1" aria-label="Layer">
+      <button id="nextStep" class="btn" type="button">Next</button>
+    </div>
+    <div id="stepParts" class="bom"></div>
+  </div>
+</section>
+
+<section id="tab-export" role="tabpanel" aria-labelledby="tabbtn-export" hidden>
+  <div class="card">
+    <h2>Export</h2>
+    <label class="field">Model name<input id="exportTitle" type="text" maxlength="80" value="BrickCraft Model"></label>
+    <div id="exports" class="export-list"></div>
+    <p class="hint">Studio and LDraw files open in BrickLink Studio with one build step per layer. The wanted list imports into BrickLink or Brick Owl. Prices are estimates.</p>
+  </div>
+</section>
+
+<section id="tab-ai" role="tabpanel" aria-labelledby="tabbtn-ai" hidden>
+  <div class="card notice">
+    <h2>Your AI, your account</h2>
+    <p>AI is optional. It's used only to draw missing sides when you ask. BrickCraft tries Gemini first and asks before using Claude. Your photos go directly from this browser to the AI you use, and usage bills to that account. BrickCraft has no server and never sees your keys.</p>
+  </div>
+  <div class="card">
+    <h2>AI keys</h2>
+    <div id="providers" class="providers"></div>
+    <label class="field">Try AIs in this order<select id="aiOrder"><option value="gemini,claude,openai">Gemini, then Claude, then OpenAI</option><option value="gemini,openai,claude">Gemini, then OpenAI, then Claude</option><option value="claude,gemini,openai">Claude first</option><option value="openai,gemini,claude">OpenAI first</option></select></label>
+    <div class="vault">
+      <h3>Remember on this device (optional)</h3>
+      <p class="hint">Keys are held in memory and disappear when you close this tab. To keep them, encrypt them with a passphrase of at least 10 characters. The passphrase is never stored and cannot be recovered.</p>
+      <input id="passphrase" type="password" autocomplete="off" spellcheck="false" aria-label="Passphrase" placeholder="Passphrase">
+      <div class="btn-row">
+        <button id="saveVault" class="btn ghost" type="button">Encrypt and remember</button>
+        <button id="unlockVault" class="btn ghost" type="button">Unlock saved keys</button>
+        <button id="forgetKeys" class="btn danger" type="button">Forget keys</button>
+      </div>
+      <p id="vaultStatus" class="hint" role="status"></p>
+    </div>
+  </div>
+</section>
+<section id="tab-library" role="tabpanel" aria-labelledby="tabbtn-library" hidden>
+  <div class="card">
+    <h2>Library</h2>
+    <div id="libraryPanel" class="library"></div>
+  </div>
+</section>
+</main>
+
+<dialog id="saveAsk" class="ask-dialog">
+  <h2>Save model</h2>
+  <p class="hint">Saved to your encrypted Library in Google Drive, with its photos. After this, changes save on their own.</p>
+  <label class="field">Name<input id="saveName" type="text" maxlength="100" autocomplete="off"></label>
+  <p id="saveError" class="secure-error" hidden></p>
+  <div class="btn-row">
+    <button id="saveYes" class="btn" type="button">Save</button>
+    <button id="saveNo" class="btn ghost" type="button">Cancel</button>
+  </div>
+</dialog>
+
+<dialog id="claudeAsk" class="ask-dialog">
+  <h2>Use Claude?</h2>
+  <p id="claudeAskText"></p>
+  <div class="btn-row">
+    <button id="claudeYes" class="btn" type="button">Yes, use Claude</button>
+    <button id="claudeNo" class="btn ghost" type="button">No</button>
+  </div>
+</dialog>
+
+<footer class="footer">
+  <p>BrickCraft by DrSeussFreak Inc. LEGO® is a trademark of the LEGO Group, which does not sponsor or endorse this app. Prices are estimates.</p>
+</footer>
+</body>
+</html>

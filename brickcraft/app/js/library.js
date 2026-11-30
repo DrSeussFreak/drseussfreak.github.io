@@ -1,0 +1,274 @@
+// The Library: one encrypted file in the person's Google Drive, shared by every BrickCraft device.
+// Passphrases live only in their input fields and are cleared after use. Nothing is saved until it has a name.
+import { DRIVE_WEB_CLIENT_ID } from './drive-config.js';
+import { DriveError, createDriveRest, createGisAuth } from './drive-rest.js';
+import { LOST_PASSPHRASE_WARNING, SecureError, passphraseProblem, randomId, toHex } from './secure-format.js';
+import { SharedSync } from './shared-sync.js';
+
+const STEP = { 'needs-setup': 'setup', 'needs-join': 'unlock', synced: 'ready' };
+const AUTOSAVE_MS = 4000;
+const SYNC_EVERY_MS = 5 * 60 * 1000;
+
+function scopedKv(kv, owner) {
+  const p = `o:${owner}:`;
+  return {
+    get: (k) => kv.get(p + k), set: (k, v) => kv.set(p + k, v), del: (k) => kv.del(p + k),
+    keys: async (prefix) => (await kv.keys(p + prefix)).map((k) => k.slice(p.length)),
+    setIfAbsent: (k, v) => kv.setIfAbsent(p + k, v),
+  };
+}
+async function ownerHash(id) {
+  return toHex(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`brickcraft-owner:${id}`))).slice(0, 16));
+}
+
+export const friendly = (e) => {
+  if (e instanceof SecureError) return e.message;
+  if (e instanceof DriveError) {
+    if (e.kind === 'auth') return 'Reconnect Google Drive and try again.';
+    if (e.kind === 'offline') return 'You appear to be offline.';
+    if (e.kind === 'retry') return 'Google Drive is busy. Try again shortly.';
+    const detail = [e.status ? `HTTP ${e.status}` : '', e.reason].filter(Boolean).join(', ');
+    return `Google Drive could not finish that.${detail ? ` (${detail})` : ''}`;
+  }
+  if (e?.kind === 'retry') return 'Google Drive kept changing. Try again shortly.';
+  return 'That did not finish. Nothing was changed.';
+};
+
+const when = (t) => new Date(t).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+const sidesText = (sides) => (sides.length ? sides.map((s) => s[0] + s.slice(1).toLowerCase()).join(', ') : 'no photos');
+
+/**
+ * `snapshot()` returns the current project's content or null. `applyProject(data)` loads a saved one.
+ * `makeDrive` and `makeAuth` exist for tests.
+ */
+export function createLibrary({ host, el, kv, notify, snapshot, applyProject, isSample, onSaveState = () => {}, clientId = DRIVE_WEB_CLIENT_ID,
+  makeAuth = (id) => createGisAuth({ clientId: id }), makeDrive = (getToken) => createDriveRest({ getToken }) }) {
+  const ui = { step: 'intro', message: '', error: false, projects: null, unreadable: 0, busy: false, recovery: null, confirm: null, historyOf: null, changing: false, copies: null, copy: null, copyProjects: [] };
+  let sync = null;
+  const auth = clientId ? makeAuth(clientId) : null;
+  // The open project. `name` is set only by Save or by opening a saved project.
+  let project = null; let name = null; let saveTimer = null; let saving = null; let dirty = false;
+  const status = { text: 'Not saved', error: false };
+
+  const say = (message, error = false) => { ui.message = message; ui.error = error; render(); };
+  const take = (id) => { const n = document.getElementById(id); const v = n?.value ?? ''; if (n) n.value = ''; return v; };
+  const button = (text, onclick, cls = 'btn', extra = {}) => el('button', { class: cls, type: 'button', text, onclick, ...(ui.busy ? { disabled: '' } : {}), ...extra });
+  const secret = (id, label, auto) => el('label', { class: 'field' }, label, el('input', { id, type: 'password', autocomplete: auto, maxlength: '1024', spellcheck: 'false', autocapitalize: 'off' }));
+  const ready = () => ui.step === 'ready' && sync?.unlocked && auth?.connected();
+
+  function setStatus(text, error = false) {
+    status.text = text; status.error = error;
+    onSaveState({ named: Boolean(name), name, text, error });
+  }
+  const idleStatus = () => setStatus(isSample() ? 'Sample · not saved' : name ? `Saved as “${name}”` : 'Not saved');
+
+  async function work(text, task) {
+    if (ui.busy) return;
+    ui.busy = true; say(text);
+    try { await task(); ui.busy = false; if (ui.message === text) ui.message = ''; render(); } catch (e) { ui.busy = false; say(friendly(e), true); }
+  }
+
+  async function refresh() {
+    const out = await sync.listProjects();
+    ui.projects = out.projects; ui.unreadable = out.unreadable;
+  }
+
+  async function connect() {
+    if (!auth) { say("Google Drive isn't set up for this copy of BrickCraft.", true); return; }
+    await work('Waiting for Google…', async () => {
+      await auth.connect();
+      const drive = makeDrive((refreshToken, stale) => auth.getToken(refreshToken, stale));
+      sync = new SharedSync({ drive, kv: scopedKv(kv, await ownerHash(await drive.ownerId())), device: 'web' });
+      await sync.restoreCachedKey();
+      ui.step = STEP[await sync.autoSync()];
+      if (ui.step === 'ready') await refresh();
+    });
+  }
+
+  async function tick() {
+    if (ui.busy || !sync || !auth?.connected()) return;
+    try {
+      const next = STEP[await sync.autoSync()];
+      if (ui.busy) return;
+      ui.step = next;
+      if (next === 'ready') await refresh();
+      if (!host.contains(document.activeElement)) render();
+    } catch { /* the next tick or click reports it */ }
+  }
+
+  function setup() {
+    const a = take('libPass'); const b = take('libPass2');
+    const problem = passphraseProblem(a, b);
+    if (problem) { say(problem, true); return; }
+    if (!document.getElementById('libAck')?.checked) { say('Confirm that you understand a lost passphrase cannot be recovered.', true); return; }
+    work('Creating your encrypted Library file…', async () => { ui.recovery = await sync.setup(a); ui.step = 'ready'; await refresh(); });
+  }
+  function unlock() {
+    const a = take('libPass');
+    if (!a) return;
+    work('Unlocking your Library…', async () => { await sync.join(a); ui.step = 'ready'; await refresh(); });
+  }
+  function changePass() {
+    const old = take('libOld'); const a = take('libPass'); const b = take('libPass2');
+    const problem = passphraseProblem(a, b);
+    if (problem) { say(problem, true); return; }
+    work('Changing passphrase…', async () => { await sync.changePassphrase(old, a); ui.changing = false; ui.message = 'Passphrase changed on every device.'; });
+  }
+  function lock() {
+    work('Locking…', async () => { await sync.lock(); ui.projects = null; ui.recovery = null; ui.step = 'unlock'; ui.message = 'Locked. This browser forgot the Library key.'; });
+  }
+
+  async function open(p, version) {
+    await work(`Opening “${p.title}”…`, async () => {
+      const data = await sync.openVersion(p.project, version);
+      const ok = await applyProject(data);
+      if (!ok) throw new SecureError('INVALID', "That project's photos couldn't be opened.");
+      const current = version === p.heads[0];
+      // An earlier iteration opens as the same project; saving it makes it the newest iteration.
+      project = p.project; name = p.title; dirty = !current;
+      ui.message = current ? '' : 'Opened an earlier iteration. It becomes the newest one when it saves.';
+      idleStatus();
+      if (dirty) schedule();
+    });
+  }
+
+  function remove(p) {
+    work(`Deleting “${p.title}”…`, async () => {
+      await sync.deleteProjects([p.project]);
+      if (project === p.project) { project = null; name = null; idleStatus(); }
+      ui.confirm = null;
+      await refresh();
+      ui.message = `Deleted “${p.title}” from your Library on every device.`;
+    });
+  }
+
+  async function showCopies() {
+    await work('Reading earlier copies…', async () => { ui.copies = await sync.earlierCopies(); ui.copy = null; ui.copyProjects = []; });
+  }
+  async function openCopy(rev) {
+    await work('Reading that copy…', async () => { ui.copy = rev; ui.copyProjects = await sync.projectsInCopy(rev.id); });
+  }
+  function restore(p) {
+    work(`Restoring “${p.title}”…`, async () => { const title = await sync.restoreFromCopy(ui.copy.id, p.project); await refresh(); ui.message = `Restored as “${title}”. Your current projects weren't changed.`; });
+  }
+
+  /* ---------- saving ---------- */
+  async function saveNow() {
+    if (!name || isSample() || !ready()) return;
+    if (saving) { dirty = true; return; }
+    const snap = await snapshot();
+    if (!snap) return;
+    project ??= randomId();
+    dirty = false;
+    setStatus('Saving…');
+    saving = sync.saveSnapshot({ ...snap, project, title: name });
+    try {
+      const out = await saving;
+      if (out.conflict) {
+        setStatus('Saved, but another device changed this project too. Both copies are in the Library.', true);
+      } else idleStatus();
+      await refresh();
+      if (ui.step === 'ready' && !host.contains(document.activeElement)) render();
+    } catch (e) {
+      dirty = true;
+      setStatus(`Not saved: ${friendly(e)}`, true);
+    } finally {
+      saving = null;
+      if (dirty) schedule();
+    }
+  }
+  function schedule() {
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(saveNow, AUTOSAVE_MS);
+  }
+
+  /* ---------- render ---------- */
+  function render() {
+    const parts = [];
+    const msg = ui.message ? el('p', { class: ui.error ? 'secure-error' : 'hint', role: ui.error ? 'alert' : 'status', text: ui.message }) : null;
+    if (ui.step === 'intro' || !auth?.connected()) {
+      parts.push(el('p', { class: 'hint', text: 'Your saved models live in one encrypted file in your own Google Drive (App Backups › BrickCraft), locked with a passphrase only you know. BrickCraft can see only the files it creates there.' }));
+      parts.push(button(sync ? 'Reconnect Google Drive' : 'Connect Google Drive', connect, 'btn', { 'data-lib-connect': '' }));
+    } else if (ui.step === 'setup') {
+      parts.push(el('h3', { text: 'Create your Library passphrase' }),
+        el('p', { class: 'hint', text: 'You will use it once on each device. Use at least 12 characters.' }),
+        secret('libPass', 'Passphrase', 'new-password'), secret('libPass2', 'Repeat passphrase', 'new-password'),
+        el('label', { class: 'switch' }, el('input', { id: 'libAck', type: 'checkbox' }), el('span', { text: LOST_PASSPHRASE_WARNING })),
+        button('Create encrypted Library', setup, 'btn', { 'data-lib-setup': '' }));
+    } else if (ui.step === 'unlock') {
+      parts.push(el('h3', { text: 'Unlock your Library' }),
+        el('p', { class: 'hint', text: 'Enter the Library passphrase you made on another device, or your recovery code. This browser remembers the key until you lock it.' }),
+        secret('libPass', 'Passphrase or recovery code', 'current-password'), button('Unlock', unlock, 'btn', { 'data-lib-unlock': '' }));
+    } else {
+      if (ui.recovery) {
+        parts.push(el('div', { class: 'recovery' },
+          el('strong', { text: 'Your recovery code' }),
+          el('code', { text: ui.recovery, 'data-lib-recovery': '' }),
+          el('p', { class: 'hint', text: 'Write this down and keep it somewhere safe. It opens your Library if you forget the passphrase. It is shown only now.' }),
+          button('I saved it', () => { ui.recovery = null; render(); }, 'btn ghost')));
+      }
+      const list = ui.projects ?? [];
+      parts.push(el('div', { class: 'row-between' }, el('h3', { text: `Saved models (${list.length})` }), button('Sync now', () => work('Syncing…', async () => { await sync.syncNow(); await refresh(); }), 'btn ghost')));
+      if (ui.unreadable) parts.push(el('p', { class: 'secure-error', text: `${ui.unreadable} copy of the Library file in Drive can't be read and was left alone.` }));
+      if (!list.length) parts.push(el('p', { class: 'hint', text: 'Nothing saved yet. Build a model from your own photos and press Save in the Studio.' }));
+      parts.push(el('div', { class: 'list' }, ...list.map((p) => {
+        const s = p.stats;
+        const facts = [s ? `${s.width}×${s.depth} studs, ${s.layers} high` : null, `${p.pieces.toLocaleString()} parts`, sidesText(p.sides), when(p.updatedAt)].filter(Boolean).join(' · ');
+        const actions = ui.confirm === p.project
+          ? [el('span', { class: 'secure-warning', text: 'Delete from every device?' }), button('Delete', () => remove(p), 'btn danger', { 'data-lib-confirm': p.project }), button('Keep', () => { ui.confirm = null; render(); }, 'btn ghost')]
+          : [button('Open', () => open(p, p.heads[0]), 'btn ghost', { 'data-lib-open': p.project }),
+            p.versions.length > 1 ? button(ui.historyOf === p.project ? 'Hide iterations' : `Iterations (${p.versions.length - 1})`, () => { ui.historyOf = ui.historyOf === p.project ? null : p.project; render(); }, 'btn ghost') : null,
+            button('Delete', () => { ui.confirm = p.project; render(); }, 'btn ghost')];
+        const history = ui.historyOf === p.project ? el('div', { class: 'iterations' }, ...p.versions.slice(1).map((v, i) => el('div', { class: 'iteration' },
+          el('span', { text: `Iteration ${p.versions.length - 1 - i}: ${v.pieces.toLocaleString()} parts · ${when(v.updatedAt)}` }),
+          button('Open', () => open(p, v.version), 'btn ghost')))) : null;
+        return el('div', { class: `list-item${project === p.project ? ' current' : ''}` },
+          el('div', { class: 'bulk-body' }, el('strong', { class: 'saved-title', text: p.title || 'Untitled' }), el('p', { class: 'hint', text: facts }), history),
+          el('div', { class: 'list-actions' }, ...actions));
+      })));
+      parts.push(el('h3', { text: 'Earlier copies in Google Drive' }),
+        el('p', { class: 'hint', text: 'Google Drive keeps earlier versions of the Library file for a while. You can bring back a project from one as a new save.' }),
+        button(ui.copies ? 'Refresh earlier copies' : 'Show earlier copies', showCopies, 'btn ghost'));
+      if (ui.copies) {
+        if (!ui.copies.length) parts.push(el('p', { class: 'hint', text: 'No earlier copies yet.' }));
+        parts.push(el('div', { class: 'list' }, ...ui.copies.slice(0, 20).map((r) => el('div', { class: 'list-item' },
+          el('span', { text: when(Date.parse(r.modifiedTime)) }), button(ui.copy?.id === r.id ? 'Showing' : 'Look inside', () => openCopy(r), 'btn ghost')))));
+        if (ui.copy) parts.push(el('div', { class: 'list' }, ...ui.copyProjects.map((p) => el('div', { class: 'list-item' },
+          el('span', { text: `${p.title} · ${p.pieces.toLocaleString()} parts · ${when(p.updatedAt)}` }), button('Restore as new', () => restore(p), 'btn ghost')))));
+      }
+      parts.push(el('h3', { text: 'Passphrase and this device' }));
+      if (ui.changing) {
+        parts.push(secret('libOld', 'Current passphrase or recovery code', 'current-password'), secret('libPass', 'New passphrase', 'new-password'), secret('libPass2', 'Repeat new passphrase', 'new-password'),
+          el('div', { class: 'btn-row' }, button('Change passphrase', changePass), button('Cancel', () => { ui.changing = false; render(); }, 'btn ghost')));
+      } else {
+        parts.push(el('div', { class: 'btn-row' }, button('Change passphrase', () => { ui.changing = true; render(); }, 'btn ghost'), button('Lock on this device', lock, 'btn ghost')));
+      }
+    }
+    host.replaceChildren(...[msg, ...parts].filter(Boolean));
+  }
+
+  window.addEventListener('focus', tick);
+  setInterval(tick, SYNC_EVERY_MS);
+  idleStatus();
+  render();
+
+  return {
+    render,
+    get ready() { return ready(); },
+    /** Studio's Save button. Asks for nothing itself: the caller supplies the typed name. */
+    async saveAs(title) {
+      const clean = String(title ?? '').replace(/[\u0000-\u001f\u007f-\u009f]/g, ' ').trim().slice(0, 100);
+      if (!clean) throw new SecureError('INVALID', 'Type a name to save.');
+      if (isSample()) throw new SecureError('INVALID', "Samples aren't saved. Add your own photos to make something you can save.");
+      if (!ready()) throw new SecureError('LOCKED', 'Open the Library tab and connect Google Drive first.');
+      if (name !== clean) { name = clean; if (!project || ui.projects?.some((p) => p.project === project && p.title !== clean)) project = randomId(); }
+      clearTimeout(saveTimer);
+      await saveNow();
+    },
+    /** The model changed. A named project saves itself shortly after. */
+    changed() { if (name && !isSample()) { dirty = true; setStatus('Changes not saved yet…'); schedule(); } else idleStatus(); },
+    /** New photos or a sample: the next Save starts a new project. */
+    detach() { clearTimeout(saveTimer); project = null; name = null; dirty = false; idleStatus(); },
+    get name() { return name; },
+  };
+}
