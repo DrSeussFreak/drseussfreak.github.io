@@ -1,7 +1,8 @@
 // AI keys and model choices, remembered per signed-in account on this browser without a passphrase.
 // They are encrypted with an AES-GCM key that IndexedDB holds as a non-extractable CryptoKey: page code can use it
 // but nothing can read it out, so the stored copy is useless if copied off the device.
-import { toHex } from './secure-format.js?v=d130f9aa8b';
+import { toHex } from './secure-format.js?v=76cc81f377';
+import { LEGACY_DEFAULTS } from './model-lists.js?v=76cc81f377';
 
 const KEY_NAME = 'deviceAiKey';
 const MAX_BYTES = 64 * 1024;
@@ -18,10 +19,13 @@ export function cleanAi(v) {
   const keys = {};
   for (const p of ['gemini', 'claude', 'openai']) { const k = text(v.keys?.[p], 400).trim(); if (k) keys[p] = k; }
   const enabled = Array.isArray(v.enabled) ? ['gemini', 'claude', 'openai'].filter((p) => v.enabled.includes(p)) : [];
+  // `picked` marks settings saved by dropdowns, where an empty model really means Recommended.
+  const picked = v.models?.picked === true;
+  const model = (p) => { const m = text(v.models?.[p], 80); return !picked && m === LEGACY_DEFAULTS[p] ? '' : m; };
   return {
     keys,
     enabled,
-    models: { claude: text(v.models?.claude, 80), openai: text(v.models?.openai, 80) },
+    models: { gemini: model('gemini'), claude: model('claude'), openai: model('openai'), ...(picked ? { picked: true } : {}) },
     order: /^[a-z,]{1,40}$/.test(v.order ?? '') ? v.order : '',
     // Your Brick Checker web app address (not its sign-in, which stays on each device).
     trackerUrl: /^https:\/\/script\.google\.com\/macros\/[A-Za-z0-9_/-]{1,300}\/exec$/.test(v.trackerUrl ?? '') ? v.trackerUrl : '',

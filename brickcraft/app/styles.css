@@ -294,6 +294,7 @@ dialog .btn-row { margin-top: 12px; }
 .edit-swatch.on { outline: 3px solid var(--primary); outline-offset: 2px; }
 .edit-canvas { cursor: crosshair; touch-action: none; }
 .key-row { display: flex; gap: 8px; align-items: center; }
-.key-row input { flex: 1; }
+.key-row input, .key-row select { flex: 1; min-width: 0; }
+.key-row .btn { flex: none; }
 .pill.fail { background: var(--primary-soft); color: var(--ink); }
 .update-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; background: var(--blue-soft); }

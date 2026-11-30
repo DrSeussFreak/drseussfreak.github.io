@@ -1,6 +1,6 @@
 // Direct browser clients for Gemini, Claude, and OpenAI, with the same routing as the Android and Mac apps.
-import { LIMITS, UserError, decodeBase64Image, redact } from './security.js?v=d130f9aa8b';
-import { parseDrawing } from './drawing.js?v=d130f9aa8b';
+import { LIMITS, UserError, decodeBase64Image, redact } from './security.js?v=76cc81f377';
+import { parseDrawing } from './drawing.js?v=76cc81f377';
 
 export const PROVIDERS = Object.freeze({
   gemini: { id: 'gemini', title: 'Gemini', origin: 'https://generativelanguage.googleapis.com' },
@@ -139,7 +139,7 @@ export function createClients({ call, helpers }) {
   async function askGemini(settings, system, prompt) {
     let ids = [];
     try { ids = await geminiModels(settings.keys.get('gemini')); } catch (e) { if (e.code === 400 || e.code === 401 || e.code === 403) throw e; }
-    const models = Array.from(helpers.orderTextModels(ids, helpers.defaultModel('gemini')));
+    const models = Array.from(helpers.orderTextModels(ids, settings.models?.model('gemini') || helpers.defaultModel('gemini')));
     const body = {
       system_instruction: { parts: [{ text: system }] },
       contents: [{ role: 'user', parts: [{ text: prompt }] }],
@@ -165,7 +165,7 @@ export function createClients({ call, helpers }) {
   }
 
   async function askClaude(settings, system, prompt, maxTokens = 4096, timeout = TEXT_TIMEOUT) {
-    const model = settings.claudeModel.trim() || helpers.defaultModel('claude');
+    const model = settings.models?.model('claude') || helpers.defaultModel('claude');
     const useFallback = !model.includes('haiku');
     const body = { model, max_tokens: maxTokens, output_config: { effort: 'low' }, system, messages: [{ role: 'user', content: prompt }] };
     if (useFallback) body.fallbacks = 'default';
@@ -182,7 +182,7 @@ export function createClients({ call, helpers }) {
 
   async function askOpenAi(settings, system, prompt) {
     const body = {
-      model: settings.openAiModel.trim() || helpers.defaultModel('openai'),
+      model: settings.models?.model('openai') || helpers.defaultModel('openai'),
       max_completion_tokens: 1200,
       messages: [{ role: 'system', content: system }, { role: 'user', content: prompt }],
     };

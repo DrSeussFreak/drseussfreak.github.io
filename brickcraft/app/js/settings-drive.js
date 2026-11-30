@@ -1,5 +1,5 @@
 // Backs up the one brickcraft-settings.vault in Drive. The vault format itself is in settings-vault.js.
-import { FILE_NAME, MAX_FILE_BYTES } from './settings-vault.js?v=d130f9aa8b';
+import { FILE_NAME, MAX_FILE_BYTES } from './settings-vault.js?v=76cc81f377';
 
 const SEEN = 'vaultRevision';
 
