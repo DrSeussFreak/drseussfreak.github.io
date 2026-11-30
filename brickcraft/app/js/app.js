@@ -10,6 +10,7 @@ import { SAMPLES } from './samples.js';
 import { drawLayerPlan } from './layerplan.js';
 import { TrackerAuthError, createPriceChecker, renderGoogleButton } from './pricecheck.js';
 import { DRIVE_WEB_CLIENT_ID } from './drive-config.js';
+import { accountScope, cleanAi, createDeviceKeys } from './device-keys.js';
 import { createLibrary, friendly } from './library.js';
 import { createAccount, authMessage } from './account.js';
 import { createBestKv } from './secure-store.js';
@@ -491,7 +492,7 @@ function refreshKeyField(id) {
 
 function buildProviders() {
   $('providers').replaceChildren(...PROVIDER_IDS.map((id) => {
-    const toggle = el('input', { type: 'checkbox', id: `enable-${id}`, onchange: (e) => { if (e.target.checked) enabled.add(id); else enabled.delete(id); } });
+    const toggle = el('input', { type: 'checkbox', id: `enable-${id}`, onchange: (e) => { if (e.target.checked) enabled.add(id); else enabled.delete(id); persistAi(); } });
     const input = el('input', { type: 'password', id: `key-${id}`, autocomplete: 'off', spellcheck: 'false', autocapitalize: 'off', 'aria-label': `${PROVIDERS[id].title} API key` });
     const commit = () => {
       if (!input.value) return;
@@ -499,6 +500,7 @@ function buildProviders() {
       enabled.add(id);
       toggle.checked = true;
       refreshKeyField(id);
+      persistAi();
     };
     input.addEventListener('change', commit);
     input.addEventListener('blur', commit);
@@ -508,6 +510,7 @@ function buildProviders() {
     if (id !== 'gemini') {
       const model = el('input', { type: 'text', id: `model-${id}`, value: helpers.defaultModel(id), spellcheck: 'false', autocapitalize: 'off', maxlength: '80', 'aria-label': `${PROVIDERS[id].title} model` });
       modelInputs[id] = model;
+      model.addEventListener('change', persistAi);
       box.append(el('label', { class: 'field' }, 'Model', model));
     }
     return box;
@@ -544,19 +547,21 @@ async function unlockVault() {
     PROVIDER_IDS.forEach(refreshKeyField);
     $('passphrase').value = '';
     vaultMessage('Keys unlocked for this tab.');
+    persistAi();
   } catch {
     vaultMessage('Wrong passphrase, or the saved keys were changed.');
   }
 }
 
 function forgetKeys() {
+  if (session.scope) deviceKeys?.clear(session.scope).catch(() => {});
   keys.clear();
   enabled.clear();
   clearVault(vaultStorage);
   $('passphrase').value = '';
   for (const id of PROVIDER_IDS) { $(`enable-${id}`).checked = false; refreshKeyField(id); }
   refreshVaultButtons();
-  vaultMessage('Keys forgotten on this device.');
+  vaultMessage('Keys forgotten on this device. A copy in your encrypted Library (if any) is kept.');
 }
 
 /* ---------- samples ---------- */
@@ -663,12 +668,19 @@ function setupAccount() {
     $('signInBtn').hidden = Boolean(user);
     $('accountInfo').hidden = !user;
     if (user) { $('accountName').textContent = user.name; $('accountEmail').textContent = user.email; $('accountAvatar').textContent = user.initial; }
+    onUserChanged(user).catch(() => {});
   };
   const account = createAccount({ storage: window.localStorage ? { getItem: (k) => store.get(k), setItem: (k, v) => store.set(k, v), removeItem: (k) => vaultStorage.removeItem(k) } : null, onUser: show });
   $('signInBtn').addEventListener('click', async () => {
     try { await account.signIn(); } catch (e) { notify(authMessage(e), true); }
   });
-  $('signOutBtn').addEventListener('click', async () => { await account.signOut().catch(() => {}); show(null); });
+  $('signOutBtn').addEventListener('click', async () => {
+    await account.signOut().catch(() => {});
+    // Signing out takes this account's keys out of the page; they stay encrypted on the device for next time.
+    keys.clear(); enabled.clear();
+    for (const id of PROVIDER_IDS) { $(`enable-${id}`).checked = false; refreshKeyField(id); }
+    show(null);
+  });
   if (account.hasSessionHint()) account.prepare().catch(() => {});
 }
 
@@ -808,6 +820,7 @@ async function confirmRestore() {
     await markVaultRestored(session.kv, file).catch(() => {});
     pendingRestore = null; $('restoreReview').hidden = true;
     backupMessage('Settings restored to this tab.');
+    persistAi();
   } catch {
     backupMessage('This browser could not save the keys. Nothing was restored.');
   }
@@ -835,6 +848,63 @@ async function confirmDelete() {
   backupMessage(out.failed.length ? `Moved ${out.moved}; ${out.failed.length} couldn't be moved.` : "Settings backup moved to Google Drive's trash.");
 }
 
+/* ---------- AI settings that follow your account ---------- */
+const session = { user: null, scope: null, loadedAt: 0 };
+let deviceKeys = null;
+let persistTimer;
+
+function aiSnapshot() {
+  return { keys: keys.snapshot(), enabled: [...enabled], models: { claude: settings.claudeModel.trim(), openai: settings.openAiModel.trim() }, order: $('aiOrder').value, trackerUrl: checker.state().url };
+}
+
+function applyAi(ai) {
+  const a = cleanAi(ai);
+  if (!a) return;
+  keys.load(a.keys);
+  enabled.clear();
+  for (const p of a.enabled) if (keys.has(p)) enabled.add(p);
+  for (const id of PROVIDER_IDS) { $(`enable-${id}`).checked = enabled.has(id); refreshKeyField(id); }
+  if (a.models.claude) modelInputs.claude.value = a.models.claude;
+  if (a.models.openai) modelInputs.openai.value = a.models.openai;
+  if (a.order && [...$('aiOrder').options].some((o) => o.value === a.order)) { $('aiOrder').value = a.order; store.set('brickcraft.aiOrder', a.order); }
+  if (a.trackerUrl && a.trackerUrl !== checker.state().url) { try { checker.setUrl(a.trackerUrl); } catch { /* invalid stays unset */ } renderTracker(); }
+  session.loadedAt = Math.max(session.loadedAt, a.updatedAt);
+}
+
+/** Saves after any change: on this device for the signed-in account, and in the Library file when it is unlocked. */
+function persistAi() {
+  clearTimeout(persistTimer);
+  persistTimer = setTimeout(async () => {
+    const now = Date.now();
+    session.loadedAt = now;
+    if (session.scope) await deviceKeys.save(session.scope, { ...aiSnapshot(), updatedAt: now }).catch(() => {});
+    await library?.savePrefs(aiSnapshot()).catch(() => {});
+  }, 600);
+}
+
+async function onUserChanged(user) {
+  session.user = user;
+  session.scope = user ? await accountScope(user.uid) : null;
+  if (!user || !deviceKeys) return;
+  const saved = await deviceKeys.load(session.scope);
+  if (saved && (Object.keys(saved.keys).length || saved.trackerUrl)) {
+    applyAi(saved);
+    const n = Object.keys(saved.keys).length;
+    notify(n ? `Loaded your ${n === 1 ? 'AI key' : `${n} AI keys`}${saved.trackerUrl ? ' and price checker' : ''}.` : 'Loaded your price checker.');
+  } else if (keys.providers().length || checker.state().url) {
+    // First sign-in on this device with keys already typed: keep them for next time.
+    persistAi();
+  }
+}
+
+/** The Library file has newer AI settings (saved on another device). */
+async function onLibraryPrefs(remote) {
+  if (!remote || remote.updatedAt <= session.loadedAt) return;
+  applyAi(remote);
+  if (session.scope) await deviceKeys.save(session.scope, remote).catch(() => {});
+  notify('Loaded your AI keys from your Library.');
+}
+
 /* ---------- live prices (Brick Checker) ---------- */
 const checker = createPriceChecker({ storage: { getItem: (k) => store.get(k), setItem: (k, v) => store.set(k, v) } });
 const priceMessage = (t) => { $('priceStatus').textContent = t; };
@@ -857,6 +927,7 @@ async function connectTracker() {
     $('trackerButton').replaceChildren();
     await checker.signIn(idToken);
     renderTracker();
+    persistAi();
     notify('Brick Checker connected.');
   } catch (e) {
     $('trackerButton').replaceChildren();
@@ -1009,16 +1080,17 @@ async function start() {
   $('forgetKeys').addEventListener('click', forgetKeys);
   $('aiOrder').value = store.get('brickcraft.aiOrder') ?? 'gemini,claude,openai';
   if (!$('aiOrder').value) $('aiOrder').value = 'gemini,claude,openai';
-  $('aiOrder').addEventListener('change', () => store.set('brickcraft.aiOrder', $('aiOrder').value));
+  $('aiOrder').addEventListener('change', () => { store.set('brickcraft.aiOrder', $('aiOrder').value); persistAi(); });
   matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { viewer.draw(); stepViewer.draw(); });
   window.addEventListener('pagehide', () => { keys.clear(); enabled.clear(); });
 
   $('samples').replaceChildren(...SAMPLES.map((s) => el('button', { class: 'btn ghost', type: 'button', text: s.title, onclick: () => loadSample(s).catch(() => notify("Couldn't load that sample.", true)) })));
   buildProviders();
   refreshVaultButtons();
-  setupAccount();
   const best = await createBestKv();
-  library = createLibrary({ host: $('libraryPanel'), el, kv: best.kv, notify, snapshot: async () => snapshotNow(), applyProject, isSample: () => Boolean(state.sample), onSaveState });
+  deviceKeys = createDeviceKeys(best.kv);
+  setupAccount();
+  library = createLibrary({ host: $('libraryPanel'), el, kv: best.kv, notify, onPrefs: (p) => { onLibraryPrefs(p).catch(() => {}); }, snapshot: async () => snapshotNow(), applyProject, isSample: () => Boolean(state.sample), onSaveState });
   $('saveBtn').addEventListener('click', askSave);
   setupSettings();
   setupPrices();

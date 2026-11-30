@@ -55,7 +55,7 @@ const sidesText = (sides) => (sides.length ? sides.map((s) => s[0] + s.slice(1).
  * `snapshot()` returns the current project's content or null. `applyProject(data)` loads a saved one.
  * `makeDrive` and `makeAuth` exist for tests.
  */
-export function createLibrary({ host, el, kv, notify, snapshot, applyProject, isSample, onSaveState = () => {}, clientId = DRIVE_WEB_CLIENT_ID,
+export function createLibrary({ host, el, kv, notify, snapshot, applyProject, isSample, onSaveState = () => {}, onPrefs = () => {}, clientId = DRIVE_WEB_CLIENT_ID,
   makeAuth = (id) => createGisAuth({ clientId: id }), makeDrive = (getToken) => createDriveRest({ getToken }) }) {
   // A wrong store here once made every Connect fail with a vague error, so check it at start-up.
   for (const f of ['get', 'set', 'del', 'keys']) if (typeof kv?.[f] !== 'function') throw new TypeError(`Library storage is missing ${f}()`);
@@ -94,6 +94,8 @@ export function createLibrary({ host, el, kv, notify, snapshot, applyProject, is
   async function refresh() {
     const out = await sync.listProjects();
     ui.projects = out.projects; ui.unreadable = out.unreadable;
+    // AI keys and the price checker address ride along in the encrypted file.
+    try { const p = await sync.prefs(); if (p) onPrefs(p); } catch { /* the next sync tries again */ }
   }
 
   async function connect(chooseAccount = false) {
@@ -350,6 +352,8 @@ export function createLibrary({ host, el, kv, notify, snapshot, applyProject, is
     /** New photos or a sample: the next Save starts a new project. */
     detach() { clearTimeout(saveTimer); project = null; name = null; dirty = false; idleStatus(); },
     get name() { return name; },
+    /** Stores AI settings in the encrypted file when the Library is unlocked; otherwise does nothing. */
+    async savePrefs(ai) { if (ready()) await sync.savePrefs(ai); },
     /** Drive access for the settings backup. Must start from a click: it can open Google's window. */
     async driveSession() {
       if (!auth) throw new DriveError('fatal');

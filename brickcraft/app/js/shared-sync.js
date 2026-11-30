@@ -5,6 +5,7 @@ import {
   IV_BYTES, MAX_SHARED_BYTES, TAG_BYTES, SecureError, buildProjectParts, conflictProjectId, deriveKeys, fromB64, isId, parseBody,
   parseKeyring, randomId, readJson, toB64, unwrapRoot, validateMeta, wrapRoot,
 } from './secure-format.js';
+import { cleanAi } from './device-keys.js';
 
 export const SHARED_FILE = 'brickcraft-data.enc';
 export const SHARED_FORMAT = 'brickcraft-shared';
@@ -25,7 +26,7 @@ const isObject = (v) => typeof v === 'object' && v !== null && !Array.isArray(v)
 const tagOf = (f) => f.version ?? f.headRevisionId ?? f.modifiedTime;
 const byId = (a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 
-export const emptyState = () => ({ entries: new Map(), tombstones: new Map(), imported: new Set(), history: new Map() });
+export const emptyState = () => ({ entries: new Map(), tombstones: new Map(), imported: new Set(), history: new Map(), prefs: null });
 
 /** Iterations keep their photos: a 3D model can't be rebuilt without them. Identical photos are stored once (see encodeState). */
 export const stripped = (e) => e;
@@ -61,8 +62,11 @@ export function sameState(a, b) {
   for (const [id, e] of a.entries) if (b.entries.get(id)?.meta.version !== e.meta.version) return false;
   for (const [id, t] of a.tombstones) { const o = b.tombstones.get(id); if (!o || o.version !== t.version || o.at !== t.at) return false; }
   for (const v of a.imported) if (!b.imported.has(v)) return false;
-  return historyKey(a.history) === historyKey(b.history);
+  return historyKey(a.history) === historyKey(b.history) && (a.prefs?.updatedAt ?? 0) === (b.prefs?.updatedAt ?? 0);
 }
+
+/** AI settings travel as one record; the newer save wins. */
+const newerPrefs = (a, b) => ((b?.updatedAt ?? 0) > (a?.updatedAt ?? 0) ? b : a) ?? null;
 
 /** Three-way merge by project. It never drops an edit: edits beat deletes, and two different edits both survive. */
 export async function mergeStates(base, local, remote, copyId) {
@@ -104,7 +108,7 @@ export async function mergeStates(base, local, remote, copyId) {
     const list = iterations(all, entry.meta.version);
     if (list.length) history.set(id, list);
   }
-  return { state: { entries: out, tombstones: new Map(kept.map((t) => [t.project, t])), imported: new Set([...local.imported, ...remote.imported]), history }, conflicted };
+  return { state: { entries: out, tombstones: new Map(kept.map((t) => [t.project, t])), imported: new Set([...local.imported, ...remote.imported]), history, prefs: newerPrefs(local.prefs, remote.prefs) }, conflicted };
 }
 
 function projectsOf(state) {
@@ -159,7 +163,7 @@ export function encodeState(state) {
   const tombstones = [...state.tombstones.values()].sort((a, b) => (a.project < b.project ? -1 : 1)).map(({ project, version, at }) => ({ project, version, at }));
   const history = [...(state.history ?? new Map()).entries()].filter(([, l]) => l.length).sort(([a], [b]) => (a < b ? -1 : 1))
     .map(([project, list]) => ({ project, iterations: packImages(list.map(rowOf), table, index) }));
-  return utf8(JSON.stringify({ v: 1, projects, tombstones, imported: [...state.imported].sort(), history, images: table }));
+  return utf8(JSON.stringify({ v: 1, projects, tombstones, imported: [...state.imported].sort(), history, images: table, ...(state.prefs ? { prefs: state.prefs } : {}) }));
 }
 
 export function decodeState(bytes) {
@@ -193,7 +197,7 @@ export function decodeState(bytes) {
       history.set(h.project, iterations(list, entries.get(h.project).meta.version));
     }
   }
-  return { entries, tombstones, imported: new Set(root.imported), history };
+  return { entries, tombstones, imported: new Set(root.imported), history, prefs: root.prefs === undefined || root.prefs === null ? null : cleanAi(root.prefs) };
 }
 
 export function parseEnvelope(bytes, maxBytes = MAX_SHARED_BYTES) {
@@ -449,7 +453,7 @@ export class SharedSync {
         const history = new Map(local.history);
         const list = iterations([...(local.entries.has(project) ? [local.entries.get(project)] : []), ...(local.history.get(project) ?? [])], versionId);
         if (list.length) history.set(project, list); else history.delete(project);
-        const next = this.#fit({ entries, tombstones, imported: local.imported, history });
+        const next = this.#fit({ entries, tombstones, imported: local.imported, history, prefs: local.prefs });
         this.#checkSize(next);
         await this.#store('shared-local', next);
       }
@@ -459,6 +463,21 @@ export class SharedSync {
       if (after.entries.has(copy)) this.#redirects.set(snapshot.project, copy);
       return { project, version: versionId, conflict: true };
     });
+  }
+
+  /** Saves AI keys and choices into the encrypted file, so other devices load them after their one-time unlock. */
+  savePrefs(ai) {
+    return this.#locked(async () => {
+      if (!this.#keys) throw locked();
+      const local = (await this.#load('shared-local')) ?? emptyState();
+      await this.#store('shared-local', { ...local, prefs: cleanAi({ ...ai, updatedAt: this.now() }) });
+      await this.#sync();
+    });
+  }
+
+  /** The AI settings in the file, or null. */
+  prefs() {
+    return this.#locked(async () => (this.#keys ? ((await this.#load('shared-local'))?.prefs ?? null) : null));
   }
 
   listProjects() {
@@ -521,7 +540,7 @@ export class SharedSync {
       const id = randomId();
       const entries = new Map(local.entries);
       entries.set(id, entryOf({ ...old.snapshot, project: id, title }, randomId(), this.now(), this.device));
-      const next = this.#fit({ entries, tombstones: local.tombstones, imported: local.imported, history: local.history });
+      const next = this.#fit({ entries, tombstones: local.tombstones, imported: local.imported, history: local.history, prefs: local.prefs });
       this.#checkSize(next);
       await this.#store('shared-local', next);
       await this.#sync();
@@ -553,7 +572,7 @@ export class SharedSync {
       }
       if (!removed) return 0;
       const history = new Map([...local.history].filter(([id]) => entries.has(id)));
-      await this.#store('shared-local', { entries, tombstones, imported: local.imported, history });
+      await this.#store('shared-local', { entries, tombstones, imported: local.imported, history, prefs: local.prefs });
       await this.#sync();
       return removed;
     });
