@@ -9,6 +9,7 @@ import { SharedSync } from './shared-sync.js';
 const STATUS = { off: 'Off', saved: 'Saved', saving: 'Saving…', offline: 'Offline', locked: 'Locked', error: 'Error', conflict: 'Conflict' };
 const STEP = { 'needs-setup': 'setup', 'needs-join': 'unlock', synced: 'ready' };
 const SYNC_EVERY_MS = 5 * 60 * 1000;
+export const SAMPLE_NOT_SAVED = "Samples aren't saved. Open your own image to make something you can save.";
 const PREF = 'studcraft.secureAutosave';
 const IMAGE_PREF = 'studcraft.secureImage';
 
@@ -42,7 +43,7 @@ const friendly = (e) => {
   return 'That did not finish. Nothing was changed.';
 };
 
-export function createSecurePanel({ host, el, kv, durable, prefs, notify, snapshot, applyProject, library, deleteOriginal, onOpened = () => {}, onSaveState = () => {}, clientId = DRIVE_WEB_CLIENT_ID }) {
+export function createSecurePanel({ host, el, kv, durable, prefs, notify, snapshot, applyProject, library, deleteOriginal, onOpened = () => {}, onSaveState = () => {}, isSample = () => false, clientId = DRIVE_WEB_CLIENT_ID }) {
   const ui = { step: 'intro', message: '', error: false, projects: null, unreadable: 0, confirm: null, verified: [], move: null, status: 'off', detail: '', busy: false, changing: false, recovery: null, hasLegacy: false, historyOf: null, copies: null, copy: null, copyProjects: [] };
   let project = null;
   // Nothing is saved until the person names it with Save. A named project's later changes sync on their own.
@@ -68,7 +69,7 @@ export function createSecurePanel({ host, el, kv, durable, prefs, notify, snapsh
     saver?.disable();
     saver = new AutoSaver({
       sync, queue: createQueue(sync.kv),
-      snapshot: async () => { if (!named) return null; const s = await snapshot({ includeImage: prefs.get(IMAGE_PREF) === '1' }); if (!s) return null; project ??= randomId(); return { ...s, project, title: name ?? s.title }; },
+      snapshot: async () => { if (!named || isSample()) return null; const s = await snapshot({ includeImage: prefs.get(IMAGE_PREF) === '1' }); if (!s) return null; project ??= randomId(); return { ...s, project, title: name ?? s.title }; },
       online: () => navigator.onLine !== false,
       onStatus: (status, detail) => { ui.status = status; ui.detail = detail; renderStatus(); },
     });
@@ -404,6 +405,7 @@ export function createSecurePanel({ host, el, kv, durable, prefs, notify, snapsh
     /** Saves the current mosaic under a name the person typed. Resolves to a message and whether it failed. */
     async save(title) {
       if (!title) return { error: true, message: 'Type a name to save this mosaic.' };
+      if (isSample()) return { error: true, message: SAMPLE_NOT_SAVED };
       if (!sync || !saver || ui.step !== 'ready') return { error: true, message: 'Connect Google Drive in the Library tab to save. Nothing was saved.' };
       named = true; name = title; saveState();
       try {
