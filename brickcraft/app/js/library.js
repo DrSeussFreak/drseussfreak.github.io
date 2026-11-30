@@ -4,6 +4,7 @@ import { DRIVE_WEB_CLIENT_ID } from './drive-config.js';
 import { DriveError, createDriveRest, createGisAuth } from './drive-rest.js';
 import { LOST_PASSPHRASE_WARNING, SecureError, passphraseProblem, randomId, toHex } from './secure-format.js';
 import { SharedSync } from './shared-sync.js';
+import { allSelected, createSelection, plural } from './bulk-select.js';
 
 const STEP = { 'needs-setup': 'setup', 'needs-join': 'unlock', synced: 'ready' };
 const AUTOSAVE_MS = 4000;
@@ -58,7 +59,7 @@ export function createLibrary({ host, el, kv, notify, snapshot, applyProject, is
   makeAuth = (id) => createGisAuth({ clientId: id }), makeDrive = (getToken) => createDriveRest({ getToken }) }) {
   // A wrong store here once made every Connect fail with a vague error, so check it at start-up.
   for (const f of ['get', 'set', 'del', 'keys']) if (typeof kv?.[f] !== 'function') throw new TypeError(`Library storage is missing ${f}()`);
-  const ui = { step: 'intro', message: '', error: false, detail: '', projects: null, unreadable: 0, busy: false, recovery: null, confirm: null, historyOf: null, changing: false, copies: null, copy: null, copyProjects: [] };
+  const ui = { picked: createSelection(), bulk: null, renaming: null, step: 'intro', message: '', error: false, detail: '', projects: null, unreadable: 0, busy: false, recovery: null, confirm: null, historyOf: null, changing: false, copies: null, copy: null, copyProjects: [] };
   let sync = null;
   const auth = clientId ? makeAuth(clientId) : null;
   // The open project. `name` is set only by Save or by opening a saved project.
@@ -69,6 +70,9 @@ export function createLibrary({ host, el, kv, notify, snapshot, applyProject, is
   const take = (id) => { const n = document.getElementById(id); const v = n?.value ?? ''; if (n) n.value = ''; return v; };
   const button = (text, onclick, cls = 'btn', extra = {}) => el('button', { class: cls, type: 'button', text, onclick, ...(ui.busy ? { disabled: '' } : {}), ...extra });
   const secret = (id, label, auto) => el('label', { class: 'field' }, label, el('input', { id, type: 'password', autocomplete: auto, maxlength: '1024', spellcheck: 'false', autocapitalize: 'off' }));
+  const AUTO_KEY = 'brickcraft.autosave';
+  const autoSave = () => { try { return localStorage.getItem(AUTO_KEY) !== '0'; } catch { return true; } };
+  const setAuto = (on) => { try { localStorage.setItem(AUTO_KEY, on ? '1' : '0'); } catch { /* fine */ } render(); };
   const ready = () => ui.step === 'ready' && sync?.unlocked && auth?.connected();
 
   function setStatus(text, error = false) {
@@ -161,6 +165,29 @@ export function createLibrary({ host, el, kv, notify, snapshot, applyProject, is
     });
   }
 
+  function removeMany(ids, all) {
+    work(`Deleting ${plural(ids.length, 'model')}…`, async () => {
+      const n = await sync.deleteProjects(ids);
+      if (ids.includes(project)) { project = null; name = null; idleStatus(); }
+      ui.picked.setAll([], false); ui.bulk = null;
+      await refresh();
+      ui.message = `Deleted ${plural(n, 'model')} from your Library on every device${all ? '' : ''}.`;
+    });
+  }
+
+  function rename(p) {
+    const box = document.getElementById(`lib-rename-${p.project}`);
+    const title = String(box?.value ?? '').replace(/[\u0000-\u001f\u007f-\u009f]/g, ' ').trim().slice(0, 100);
+    if (!title) { say('Type a name.', true); return; }
+    work('Renaming…', async () => {
+      const data = await sync.openVersion(p.project, p.heads[0]);
+      await sync.saveSnapshot({ project: p.project, title, notes: data.notes, settings: data.settings, views: data.views, stats: data.stats });
+      if (project === p.project) { name = title; idleStatus(); }
+      ui.renaming = null;
+      await refresh();
+    });
+  }
+
   async function showCopies() {
     await work('Reading earlier copies…', async () => { ui.copies = await sync.earlierCopies(); ui.copy = null; ui.copyProjects = []; });
   }
@@ -240,18 +267,36 @@ export function createLibrary({ host, el, kv, notify, snapshot, applyProject, is
       parts.push(el('div', { class: 'row-between' }, el('h3', { text: `Saved models (${list.length})` }), button('Sync now', () => work('Syncing…', async () => { await sync.syncNow(); await refresh(); }), 'btn ghost')));
       if (ui.unreadable) parts.push(el('p', { class: 'secure-error', text: `${ui.unreadable} copy of the Library file in Drive can't be read and was left alone.` }));
       if (!list.length) parts.push(el('p', { class: 'hint', text: 'Nothing saved yet. Build a model from your own photos and press Save in the Studio.' }));
+      ui.picked.keepOnly(list.map((p) => p.project));
+      if (list.length) {
+        const ids = list.map((p) => p.project);
+        const every = allSelected(ui.picked, ids);
+        parts.push(el('div', { class: 'bulk-bar' },
+          el('label', { class: 'switch bulk-all' }, el('input', { type: 'checkbox', ...(every ? { checked: '' } : {}), onchange: (e) => { ui.picked.setAll(ids, e.target.checked); render(); } }), el('span', { text: 'Select all' })),
+          button(`Delete selected (${ui.picked.size})`, () => { ui.bulk = 'selected'; render(); }, 'btn ghost', ui.picked.size ? {} : { disabled: '' }),
+          button('Delete all', () => { ui.bulk = 'all'; render(); }, 'btn ghost')));
+        if (ui.bulk) {
+          const target = ui.bulk === 'all' ? ids : ui.picked.ids();
+          parts.push(el('div', { class: 'draft' }, el('p', { class: 'secure-warning', text: `Delete ${plural(target.length, 'model')} from your Library on every device? Earlier copies Google Drive keeps can still bring them back for a while.` }),
+            el('div', { class: 'btn-row' }, button(`Delete ${plural(target.length, 'model')}`, () => removeMany(target, ui.bulk === 'all'), 'btn danger', { 'data-lib-bulk-confirm': '' }), button('Keep', () => { ui.bulk = null; render(); }, 'btn ghost'))));
+        }
+      }
       parts.push(el('div', { class: 'list' }, ...list.map((p) => {
         const s = p.stats;
         const facts = [s ? `${s.width}×${s.depth} studs, ${s.layers} high` : null, `${p.pieces.toLocaleString()} parts`, sidesText(p.sides), when(p.updatedAt)].filter(Boolean).join(' · ');
         const actions = ui.confirm === p.project
           ? [el('span', { class: 'secure-warning', text: 'Delete from every device?' }), button('Delete', () => remove(p), 'btn danger', { 'data-lib-confirm': p.project }), button('Keep', () => { ui.confirm = null; render(); }, 'btn ghost')]
-          : [button('Open', () => open(p, p.heads[0]), 'btn ghost', { 'data-lib-open': p.project }),
+          : ui.renaming === p.project
+            ? [el('input', { id: `lib-rename-${p.project}`, type: 'text', maxlength: '100', value: p.title, 'aria-label': 'New name' }), button('Rename', () => rename(p)), button('Cancel', () => { ui.renaming = null; render(); }, 'btn ghost')]
+            : [button('Open', () => open(p, p.heads[0]), 'btn ghost', { 'data-lib-open': p.project }),
+            button('Rename', () => { ui.renaming = p.project; render(); }, 'btn ghost'),
             p.versions.length > 1 ? button(ui.historyOf === p.project ? 'Hide iterations' : `Iterations (${p.versions.length - 1})`, () => { ui.historyOf = ui.historyOf === p.project ? null : p.project; render(); }, 'btn ghost') : null,
             button('Delete', () => { ui.confirm = p.project; render(); }, 'btn ghost')];
         const history = ui.historyOf === p.project ? el('div', { class: 'iterations' }, ...p.versions.slice(1).map((v, i) => el('div', { class: 'iteration' },
           el('span', { text: `Iteration ${p.versions.length - 1 - i}: ${v.pieces.toLocaleString()} parts · ${when(v.updatedAt)}` }),
           button('Open', () => open(p, v.version), 'btn ghost')))) : null;
-        return el('div', { class: `list-item${project === p.project ? ' current' : ''}` },
+        const check = el('input', { type: 'checkbox', class: 'bulk-check', 'aria-label': `Select ${p.title}`, ...(ui.picked.has(p.project) ? { checked: '' } : {}), onchange: () => { ui.picked.toggle(p.project); render(); } });
+        return el('div', { class: `list-item${project === p.project ? ' current' : ''}` }, check,
           el('div', { class: 'bulk-body' }, el('strong', { class: 'saved-title', text: p.title || 'Untitled' }), el('p', { class: 'hint', text: facts }), history),
           el('div', { class: 'list-actions' }, ...actions));
       })));
@@ -265,6 +310,7 @@ export function createLibrary({ host, el, kv, notify, snapshot, applyProject, is
         if (ui.copy) parts.push(el('div', { class: 'list' }, ...ui.copyProjects.map((p) => el('div', { class: 'list-item' },
           el('span', { text: `${p.title} · ${p.pieces.toLocaleString()} parts · ${when(p.updatedAt)}` }), button('Restore as new', () => restore(p), 'btn ghost')))));
       }
+      parts.push(el('label', { class: 'switch' }, el('input', { type: 'checkbox', ...(autoSave() ? { checked: '' } : {}), onchange: (e) => setAuto(e.target.checked) }), el('span', { text: 'Auto-save changes to saved models' })));
       parts.push(el('h3', { text: 'Passphrase and this device' }));
       if (ui.changing) {
         parts.push(secret('libOld', 'Current passphrase or recovery code', 'current-password'), secret('libPass', 'New passphrase', 'new-password'), secret('libPass2', 'Repeat new passphrase', 'new-password'),
@@ -295,7 +341,12 @@ export function createLibrary({ host, el, kv, notify, snapshot, applyProject, is
       await saveNow();
     },
     /** The model changed. A named project saves itself shortly after. */
-    changed() { if (name && !isSample()) { dirty = true; setStatus('Changes not saved yet…'); schedule(); } else idleStatus(); },
+    changed() {
+      if (!name || isSample()) { idleStatus(); return; }
+      dirty = true;
+      if (autoSave()) { setStatus('Changes not saved yet…'); schedule(); } else setStatus('Changes not saved. Press Save, or turn on auto-save in the Library.');
+    },
+    saveNow: () => { clearTimeout(saveTimer); return saveNow(); },
     /** New photos or a sample: the next Save starts a new project. */
     detach() { clearTimeout(saveTimer); project = null; name = null; dirty = false; idleStatus(); },
     get name() { return name; },

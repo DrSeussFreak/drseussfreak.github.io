@@ -7,6 +7,7 @@ const KINDS = ['INSTRUCTIONS_PDF', 'STUDIO_IO', 'LDRAW', 'LDRAW_MPD', 'BRICKLINK
 
 const ALLOWED = {
   catalog: () => engine.catalogJson(),
+  partNumbers: ({ unit }) => Array.from(engine.sculptPartNumbers(unit === 'PLATE' ? 'PLATE' : 'BRICK')),
   sculpt: ({ views, config: c }) => {
     if (!Array.isArray(views) || views.length < 1 || views.length > 6) throw new Error('views');
     const total = views.reduce((n, v) => n + v.width * v.height, 0);
@@ -22,7 +23,7 @@ const ALLOWED = {
     return engine.sculptModel(
       pixels, views.map((v) => v.side), new Int32Array(views.map((v) => v.width)), new Int32Array(views.map((v) => v.height)),
       new Int32Array(views.map((v) => (v.mirror ? 1 : 0))), new Int32Array(views.map((v) => v.rotate | 0)),
-      c.longest | 0, c.unit === 'PLATE' ? 'PLATE' : 'BRICK', String(c.palette), Boolean(c.hollow), 2, c.tolerance | 0, Number(c.depth), Boolean(c.clean), ['BOXY', 'SOFT', 'ROUND'].includes(c.guess) ? c.guess : 'SOFT',
+      c.longest | 0, c.unit === 'PLATE' ? 'PLATE' : 'BRICK', String(c.palette), Boolean(c.hollow), 2, c.tolerance | 0, Number(c.depth), Boolean(c.clean), ['BOXY', 'SOFT', 'ROUND'].includes(c.guess) ? c.guess : 'SOFT', typeof c.costs === 'string' ? c.costs.slice(0, 40000) : '',
     );
   },
   export: ({ kind, title }) => {

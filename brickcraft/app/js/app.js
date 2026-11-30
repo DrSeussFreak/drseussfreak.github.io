@@ -8,6 +8,8 @@ import { createViewer, decodeModel } from './viewer3d.js';
 import { createViewFiller, missingSides } from './ai3d.js';
 import { SAMPLES } from './samples.js';
 import { drawLayerPlan } from './layerplan.js';
+import { TrackerAuthError, createPriceChecker, renderGoogleButton } from './pricecheck.js';
+import { DRIVE_WEB_CLIENT_ID } from './drive-config.js';
 import { createLibrary, friendly } from './library.js';
 import { createAccount, authMessage } from './account.js';
 import { createBestKv } from './secure-store.js';
@@ -189,6 +191,7 @@ function readConfig() {
   return {
     longest: Number($('longest').value), unit: $('unit').value, palette: $('palette').value, hollow: $('hollow').checked,
     tolerance: Number($('tolerance').value), depth: Number($('depth').value), clean: $('clean').checked, guess: $('guess').value,
+    costs: state.livePrices ? (state.cheaper ? 'opt|' : '') + Object.entries(state.livePrices).map(([k, v]) => `${k}=${v}`).join(',') : '',
   };
 }
 
@@ -270,12 +273,13 @@ function partRows(lines) {
     el('span', { text: `${p.qty}×` }),
     el('span', { text: `${p.title} (${p.part})` }),
     el('span', { text: state.colors.get(p.color)?.name ?? `Color ${p.color}` }),
-    p.pab !== undefined ? el('span', { class: 'hint', text: `${money(p.pab)} · ${money(p.bl)}` }) : el('span')));
+    p.pab !== undefined ? el('span', { class: 'hint', text: `${money(p.pab)} · ${money(p.bl)}${p.live ? ' live' : ''}` }) : el('span')));
 }
 
 function renderParts() {
   const m = state.model;
-  $('partsSummary').textContent = `${m.pieces.toLocaleString()} parts in ${m.parts.length} lots. Estimated ${money(m.pab)} from Pick a Brick or ${money(m.bl)} on BrickLink.`;
+  const live = m.parts.filter((p) => p.live).length;
+  $('partsSummary').textContent = `${m.pieces.toLocaleString()} parts in ${m.parts.length} lots. ${money(m.pab)} from Pick a Brick (estimate) or ${money(m.bl)} on BrickLink${live ? ` (live prices for ${live} of ${m.parts.length} lots)` : ' (estimate)'}.`;
   $('parts').replaceChildren(...partRows(m.parts));
 }
 
@@ -407,7 +411,7 @@ function aiOrder() {
 /** Asks before every Claude call, as the user's settings require. */
 function confirmClaude(side) {
   const dialog = $('claudeAsk');
-  $('claudeAskText').textContent = `Gemini couldn't draw the ${side.toLowerCase()} side${keys.has('gemini') && enabled.has('gemini') ? '' : ' (no Gemini key is on)'}. Send your photos to Claude to draw it? This uses your Claude account.`;
+  $('claudeAskText').textContent = `Gemini couldn't draw the ${side.toLowerCase()} side${keys.has('gemini') && enabled.has('gemini') ? '' : ' (no Gemini key is on)'}. Send your photos or description to Claude to draw it? This uses your Claude account.`;
   return new Promise((resolve) => {
     const done = (answer) => { $('claudeYes').onclick = null; $('claudeNo').onclick = null; dialog.close(); resolve(answer); };
     $('claudeYes').onclick = () => done(true);
@@ -440,6 +444,39 @@ async function fillViews() {
     }
   } finally {
     renderViews();
+  }
+}
+
+async function createFromDescription() {
+  const text = $('describeText').value.trim();
+  if (text.length < 3) { notify('Describe what to build first.', true); return; }
+  if (aiOrder().length === 0) { notify('Turn on an AI and add its key in Settings first.', true); showTab('ai'); return; }
+  if (state.views.size && !state.sample && !window.confirm('Replace the current photos with AI drawings?')) return;
+  for (const v of state.views.values()) URL.revokeObjectURL(v.url);
+  state.views.clear();
+  state.sample = null;
+  library.detach();
+  renderViews();
+  $('describeBtn').disabled = true;
+  try {
+    // The front comes from the words alone; the side and top are drawn from that front so the three agree.
+    for (const side of ['FRONT', 'LEFT', 'TOP']) {
+      $('describeHint').textContent = `Drawing the ${side.toLowerCase()}…`;
+      const photos = side === 'FRONT' ? [] : [{ side: 'FRONT', type: 'image/png', b64: state.views.get('FRONT').b64 }];
+      const { bytes, provider } = await filler.fill(side, photos, settings, aiOrder(), confirmClaude, text);
+      await decodeToView(bytes, side, { fromAi: true });
+      renderViews();
+      rebuild();
+      $('describeHint').textContent = `${PROVIDERS[provider].title} drew the ${side.toLowerCase()}.`;
+    }
+    $('modelTitle').textContent = text.slice(0, 60);
+    $('exportTitle').value = text.slice(0, 60);
+    $('describeHint').textContent = 'Done. Check each drawing; replace any that look wrong with a photo, or try again.';
+  } catch (e) {
+    $('describeHint').textContent = '';
+    notify(redact(e.message || 'The AI request failed.', keys.values()).slice(0, 400), true, 14000);
+  } finally {
+    $('describeBtn').disabled = false;
   }
 }
 
@@ -552,7 +589,7 @@ function snapshotNow() {
   const m = state.model;
   return {
     notes: '',
-    settings: readConfig(),
+    settings: (({ costs, ...rest }) => rest)(readConfig()),
     views: SIDES.filter((s) => state.views.has(s)).map((s) => { const v = state.views.get(s); return { side: s, mirror: v.mirror, rotate: v.rotate, fromAi: v.fromAi, image: { mime: 'image/png', data: v.b64 } }; }),
     stats: m ? { width: m.width, depth: m.depth, layers: m.layers, pieces: m.pieces, pab: m.pab, bl: m.bl } : null,
   };
@@ -798,6 +835,85 @@ async function confirmDelete() {
   backupMessage(out.failed.length ? `Moved ${out.moved}; ${out.failed.length} couldn't be moved.` : "Settings backup moved to Google Drive's trash.");
 }
 
+/* ---------- live prices (Brick Checker) ---------- */
+const checker = createPriceChecker({ storage: { getItem: (k) => store.get(k), setItem: (k, v) => store.set(k, v) } });
+const priceMessage = (t) => { $('priceStatus').textContent = t; };
+
+function renderTracker() {
+  const st = checker.state();
+  $('trackerUrl').value = st.url;
+  $('trackerStatus').textContent = st.connected ? `Connected${st.email ? ` as ${st.email}` : ''}.` : st.url ? 'Not connected.' : 'Paste your Brick Checker URL, then Connect.';
+  $('trackerForget').disabled = !st.url;
+}
+
+async function connectTracker() {
+  try {
+    checker.setUrl($('trackerUrl').value);
+    $('trackerStatus').textContent = 'Checking Brick Checker…';
+    const conf = await checker.config();
+    if (!conf.signIn) throw new Error("This Brick Checker isn't set up for Google sign-in.");
+    $('trackerStatus').textContent = 'Sign in with Google below to finish connecting.';
+    const idToken = await renderGoogleButton($('trackerButton'), DRIVE_WEB_CLIENT_ID);
+    $('trackerButton').replaceChildren();
+    await checker.signIn(idToken);
+    renderTracker();
+    notify('Brick Checker connected.');
+  } catch (e) {
+    $('trackerButton').replaceChildren();
+    $('trackerStatus').textContent = e instanceof TrackerAuthError
+      ? `Brick Checker refused this sign-in (${e.message}). Its EXTRA_CLIENT_IDS must include BrickCraft's Google client, and ALLOWED_EMAILS your address.`
+      : e.message;
+  }
+}
+
+/** Live prices for the given part numbers in every color the model uses. */
+async function fetchPrices(partNumbers) {
+  const colors = [...new Set(state.bricks.map((b) => b.color))];
+  const keys = partNumbers.flatMap((p) => colors.map((c) => `${p}:${c}`));
+  const out = await checker.prices(keys, (done, total) => priceMessage(`Getting live prices… ${done} of ${total}`));
+  return out;
+}
+
+async function checkPrices(cheaper) {
+  if (!state.model) return;
+  if (!checker.state().connected) { notify('Connect Brick Checker in Settings first.', true); showTab('ai'); return; }
+  $('checkPrices').disabled = true; $('makeCheaper').disabled = true;
+  try {
+    const before = state.model.bl;
+    const parts = cheaper ? await callWorker('partNumbers', { unit: state.model.unit }) : [...new Set(state.model.parts.map((p) => p.part))];
+    const { prices, failed } = await fetchPrices(parts);
+    state.livePrices = { ...(state.livePrices ?? {}), ...prices };
+    state.cheaper = cheaper || state.cheaper;
+    await runBuild();
+    const after = state.model.bl;
+    const miss = failed.length ? ` ${failed.length} part/color combinations have no recent sales, so estimates were used.` : '';
+    priceMessage(cheaper ? `Rebuilt with the cheapest parts per stud: ${money(after)} on BrickLink at live prices.${miss}` : `Live BrickLink total: ${money(after)} (the estimate was ${money(before)}).${miss}`);
+    $('useEstimates').hidden = false;
+    showTab('parts');
+  } catch (e) {
+    priceMessage(e instanceof TrackerAuthError ? 'Brick Checker needs you to sign in again (Settings).' : e.message);
+    renderTracker();
+  } finally {
+    $('checkPrices').disabled = false; $('makeCheaper').disabled = false;
+  }
+}
+
+function useEstimates() {
+  state.livePrices = null; state.cheaper = false;
+  $('useEstimates').hidden = true;
+  priceMessage('Back to estimated prices and the standard layout.');
+  rebuild();
+}
+
+function setupPrices() {
+  renderTracker();
+  $('trackerConnect').addEventListener('click', connectTracker);
+  $('trackerForget').addEventListener('click', () => { checker.forget(); renderTracker(); notify('Brick Checker disconnected on this device.'); });
+  $('checkPrices').addEventListener('click', () => checkPrices(false));
+  $('makeCheaper').addEventListener('click', () => checkPrices(true));
+  $('useEstimates').addEventListener('click', useEstimates);
+}
+
 /* ---------- model files ---------- */
 const MODEL_FORMAT = 'brickcraft-model';
 const MAX_MODEL_FILE = 30 * 1024 * 1024;
@@ -879,6 +995,7 @@ async function start() {
   });
   $('viewFile').addEventListener('change', (e) => addFile(e.target.files?.[0], state.pickSide ?? 'FRONT'));
   $('fillViews').addEventListener('click', fillViews);
+  $('describeBtn').addEventListener('click', createFromDescription);
   $('viewFront').addEventListener('click', () => viewer.preset('front'));
   $('viewSide').addEventListener('click', () => viewer.preset('side'));
   $('viewTop').addEventListener('click', () => viewer.preset('top'));
@@ -904,6 +1021,7 @@ async function start() {
   library = createLibrary({ host: $('libraryPanel'), el, kv: best.kv, notify, snapshot: async () => snapshotNow(), applyProject, isSample: () => Boolean(state.sample), onSaveState });
   $('saveBtn').addEventListener('click', askSave);
   setupSettings();
+  setupPrices();
   $('newBtn').addEventListener('click', newModel);
   renderViews();
   showModel();

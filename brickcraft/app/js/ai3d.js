@@ -22,9 +22,19 @@ export function missingSides(have) {
   return out;
 }
 
-export function viewPrompt(side, have) {
+/** Text-only: the first picture of an object that exists only as a description. */
+export function describePrompt(side, description) {
   return [
-    `The attached photo${have.length > 1 ? 's show' : ' shows'} one object (${have.map((h) => h.toLowerCase()).join(', ')} view${have.length > 1 ? 's' : ''}).`,
+    `Draw ${description.trim().slice(0, 400)}, seen ${SIDE_WORDS[side]}.`,
+    'Show the whole object, large and centered, as a clean product shot in an orthographic, flat, non-perspective view, like a technical drawing.',
+    'Use bold, solid colors. Put it on a plain pure white background with no shadow, floor, text, or other objects.',
+  ].join(' ');
+}
+
+export function viewPrompt(side, have, description = '') {
+  const about = description ? ` It is ${description.trim().slice(0, 400)}.` : '';
+  return [
+    `The attached photo${have.length > 1 ? 's show' : ' shows'} one object (${have.map((h) => h.toLowerCase()).join(', ')} view${have.length > 1 ? 's' : ''}).${about}`,
     `Show the same object ${SIDE_WORDS[side]}.`,
     'Use an orthographic, flat, non-perspective view, as in a technical drawing, with the object filling most of the frame.',
     'Keep the same proportions and colors. Put it on a plain pure white background with no shadow, floor, text, or other objects.',
@@ -45,7 +55,9 @@ const detail = (body) => { const m = parse(body)?.error?.message; return typeof 
  * `renderScene` paints a drawing to PNG bytes.
  */
 export function createViewFiller({ call, helpers, renderScene }) {
-  async function gemini(side, photos) {
+  const promptFor = (side, photos, description) => (photos.length ? viewPrompt(side, photos.map((p) => p.side), description) : describePrompt(side, description));
+
+  async function gemini(side, photos, _settings, description) {
     const list = await call('gemini', '/v1beta/models?pageSize=200', { timeout: 10_000 });
     if (!list.ok) throw new Error(detail(list.text) ? `Gemini HTTP ${list.code}: ${detail(list.text)}` : `Gemini couldn't list models (HTTP ${list.code}).`);
     const ids = (parse(list.text).models ?? [])
@@ -54,7 +66,7 @@ export function createViewFiller({ call, helpers, renderScene }) {
     const models = Array.from(helpers.orderImageModels(ids));
     if (models.length === 0) throw new Error("Your Gemini key doesn't have an image model available.");
     const body = {
-      contents: [{ role: 'user', parts: [{ text: viewPrompt(side, photos.map((p) => p.side)) }, ...photos.map((p) => ({ inlineData: { mimeType: p.type, data: p.b64 } }))] }],
+      contents: [{ role: 'user', parts: [{ text: promptFor(side, photos, description) }, ...photos.map((p) => ({ inlineData: { mimeType: p.type, data: p.b64 } }))] }],
       generationConfig: { responseModalities: ['TEXT', 'IMAGE'] },
     };
     const errors = [];
@@ -76,9 +88,9 @@ export function createViewFiller({ call, helpers, renderScene }) {
     throw new Error(`Gemini couldn't draw the ${side.toLowerCase()} side. ${errors.slice(0, 4).join('; ')}.`);
   }
 
-  async function claude(side, photos, settings) {
+  async function claude(side, photos, settings, description) {
     const model = settings.claudeModel.trim() || helpers.defaultModel('claude');
-    const content = [...photos.map((p) => ({ type: 'image', source: { type: 'base64', media_type: p.type, data: p.b64 } })), { type: 'text', text: viewPrompt(side, photos.map((p) => p.side)) }];
+    const content = [...photos.map((p) => ({ type: 'image', source: { type: 'base64', media_type: p.type, data: p.b64 } })), { type: 'text', text: promptFor(side, photos, description) }];
     const body = { model, max_tokens: 12_000, system: DRAW_SYSTEM, messages: [{ role: 'user', content }] };
     const res = await call('claude', '/v1/messages', { method: 'POST', body, timeout: 150_000 });
     if (!res.ok) throw new Error(detail(res.text) ? `Claude HTTP ${res.code}: ${detail(res.text)}` : `Claude rejected the request (HTTP ${res.code}).`);
@@ -86,12 +98,12 @@ export function createViewFiller({ call, helpers, renderScene }) {
     return renderScene(parseDrawing(text));
   }
 
-  async function openai(side, photos, settings) {
+  async function openai(side, photos, settings, description) {
     const body = {
       model: settings.openAiModel.trim() || helpers.defaultModel('openai'),
       max_completion_tokens: 12_000,
       messages: [{ role: 'system', content: DRAW_SYSTEM }, { role: 'user', content: [
-        { type: 'text', text: viewPrompt(side, photos.map((p) => p.side)) },
+        { type: 'text', text: promptFor(side, photos, description) },
         ...photos.map((p) => ({ type: 'image_url', image_url: { url: `data:${p.type};base64,${p.b64}` } })),
       ] }],
     };
@@ -108,15 +120,15 @@ export function createViewFiller({ call, helpers, renderScene }) {
      * Tries each AI in `order` that has a key. `confirmClaude()` must resolve true before Claude is used.
      * Returns { bytes, provider } or throws with every AI's reason.
      */
-    async fill(side, photos, settings, order, confirmClaude) {
-      if (photos.length === 0) throw new Error('Add at least one photo first.');
+    async fill(side, photos, settings, order, confirmClaude, description = '') {
+      if (photos.length === 0 && !description.trim()) throw new Error('Add at least one photo first.');
       if (photos.reduce((n, p) => n + p.b64.length, 0) > LIMITS.maxAiResponseBytes / 2) throw new Error('The photos are too large to send.');
       const reasons = [];
       for (const provider of order) {
         if (!settings.keys.has(provider)) continue;
         if (provider === 'claude' && !(await confirmClaude(side))) { reasons.push('Claude: skipped (you said no)'); continue; }
         try {
-          return { bytes: await RUN[provider](side, photos, settings), provider };
+          return { bytes: await RUN[provider](side, photos, settings, description), provider };
         } catch (e) {
           reasons.push(e.message);
         }

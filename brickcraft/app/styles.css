@@ -284,3 +284,6 @@ dialog .btn-row { margin-top: 12px; }
 .err-detail code { display: block; margin-top: 4px; white-space: pre-wrap; word-break: break-all; }
 .tips { margin-top: 10px; font-size: 13px; color: var(--muted); }
 .tips ul { margin: 6px 0 0; padding-left: 18px; }
+.price-tools { margin: 10px 0 12px; padding: 10px 12px; border-radius: 10px; background: var(--surface-2); }
+.tracker-button { margin-top: 10px; min-height: 0; }
+.bulk-all { margin: 0; } .list-item .bulk-check { width: 18px; height: 18px; accent-color: var(--primary); flex: none; }

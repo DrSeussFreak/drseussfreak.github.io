@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://apis.google.com/js/api.js https://apis.google.com/_/scs/ https://accounts.google.com/gsi/client; style-src 'self' https://accounts.google.com/gsi/style; img-src 'self' blob: data:; worker-src 'self'; connect-src https://api.anthropic.com https://api.openai.com https://generativelanguage.googleapis.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://www.googleapis.com https://accounts.google.com/gsi/; frame-src https://brickcraft-a0770.firebaseapp.com https://accounts.google.com/gsi/; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://apis.google.com/js/api.js https://apis.google.com/_/scs/ https://accounts.google.com/gsi/client; style-src 'self' https://accounts.google.com/gsi/style; img-src 'self' blob: data:; worker-src 'self'; connect-src https://api.anthropic.com https://api.openai.com https://generativelanguage.googleapis.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://www.googleapis.com https://accounts.google.com/gsi/ https://script.google.com https://script.googleusercontent.com; frame-src https://brickcraft-a0770.firebaseapp.com https://accounts.google.com/gsi/; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
@@ -54,6 +54,14 @@
       <p id="fillHint" class="hint"></p>
     </div>
     <div class="card">
+      <h2>Describe it instead</h2>
+      <p class="hint">No photos? Describe what to build and AI draws its front, side and top for you. Gemini is tried first; BrickCraft asks before using Claude.</p>
+      <label class="field">What should BrickCraft build?<textarea id="describeText" rows="3" maxlength="400" placeholder="A red vintage pickup truck with round headlights"></textarea></label>
+      <button id="describeBtn" class="btn full" type="button">Create with AI</button>
+      <p id="describeHint" class="hint"></p>
+      
+    </div>
+    <div class="card">
       <h2>Build settings</h2>
       <label class="field">Longest side (studs) <output id="longestOut"></output><input id="longest" type="range" min="6" max="64" step="1" value="24"></label>
       <label class="field">Layers<select id="unit"><option value="BRICK">Bricks (faster, chunkier)</option><option value="PLATE">Plates (finer height, more parts)</option></select></label>
@@ -90,6 +98,14 @@
   <div class="card">
     <h2>Parts list</h2>
     <p id="partsSummary" class="hint">Build a model first.</p>
+    <div class="price-tools">
+      <div class="btn-row">
+        <button id="checkPrices" class="btn ghost" type="button">Check live prices</button>
+        <button id="makeCheaper" class="btn" type="button">Make it cheaper</button>
+        <button id="useEstimates" class="btn ghost" type="button" hidden>Use estimates again</button>
+      </div>
+      <p id="priceStatus" class="hint" role="status">Uses your Brick Checker (Settings). Make it cheaper rebuilds with the part sizes that cost least per stud.</p>
+    </div>
     <div id="parts" class="bom"></div>
   </div>
 </section>
@@ -146,6 +162,17 @@
       </div>
       <p id="vaultStatus" class="hint" role="status"></p>
     </div>
+  </div>
+  <div class="card">
+    <h2>Price checker</h2>
+    <p class="hint">Connect your Brick Checker web app to use live BrickLink prices in the Parts tab and to make models cheaper. Your Google sign-in goes only to Brick Checker, which decides who may use it.</p>
+    <label class="field">Brick Checker web app URL<input id="trackerUrl" type="url" spellcheck="false" autocomplete="off" placeholder="https://script.google.com/macros/s/…/exec"></label>
+    <div class="btn-row">
+      <button id="trackerConnect" class="btn ghost" type="button">Connect</button>
+      <button id="trackerForget" class="btn ghost" type="button">Disconnect</button>
+    </div>
+    <div id="trackerButton" class="tracker-button"></div>
+    <p id="trackerStatus" class="hint" role="status"></p>
   </div>
   <div class="card">
     <h2>Build defaults</h2>
