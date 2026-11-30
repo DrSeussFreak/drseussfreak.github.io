@@ -11,7 +11,8 @@ import { drawLayerPlan } from './layerplan.js';
 import { createLibrary, friendly } from './library.js';
 import { createAccount, authMessage } from './account.js';
 import { createBestKv } from './secure-store.js';
-import { fromB64 } from './secure-format.js';
+import { fromB64, randomId } from './secure-format.js';
+import { entryOf } from './shared-sync.js';
 import { FILE_NAME, VaultError, describePayload, openVault, passphraseProblem, sealVault, vaultTheme, webTheme } from './settings-vault.js';
 import { StaleBackupError, backupVault, fetchVault, listVaults, markVaultRestored, trashVaults } from './settings-drive.js';
 
@@ -797,7 +798,46 @@ async function confirmDelete() {
   backupMessage(out.failed.length ? `Moved ${out.moved}; ${out.failed.length} couldn't be moved.` : "Settings backup moved to Google Drive's trash.");
 }
 
+/* ---------- model files ---------- */
+const MODEL_FORMAT = 'brickcraft-model';
+const MAX_MODEL_FILE = 30 * 1024 * 1024;
+
+function saveModelFile() {
+  const snap = snapshotNow();
+  if (!snap) { notify(state.sample ? "Samples aren't saved. Add your own photos first." : 'Add a photo first.', true); return; }
+  const title = library.name ?? ($('modelTitle').textContent === '3D model' ? 'BrickCraft Model' : $('modelTitle').textContent);
+  const text = JSON.stringify({ format: MODEL_FORMAT, version: 1, title, savedAt: new Date().toISOString(), ...snap });
+  const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+  const name = `${title.replace(/[^\w .-]+/g, '').trim().replace(/\s+/g, '_').slice(0, 60) || 'model'}.brickcraft`;
+  const a = el('a', { href: url, download: name });
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 30_000);
+  notify(`Saved ${name}.`);
+}
+
+async function openModelFile(file) {
+  if (!file) return;
+  try {
+    if (file.size > MAX_MODEL_FILE) throw new UserError('That file is too large to be a BrickCraft model.');
+    let data;
+    try { data = JSON.parse(await file.text()); } catch { throw new UserError("That isn't a BrickCraft model file."); }
+    if (data?.format !== MODEL_FORMAT || data.version !== 1) throw new UserError("That isn't a BrickCraft model file, or it's from a newer version.");
+    // The same checks as a Library save: known settings, known sides, PNG or JPEG photos within size limits.
+    let entry;
+    try { entry = entryOf({ project: randomId(), title: String(data.title ?? '').slice(0, 100), notes: '', settings: data.settings, views: data.views, stats: data.stats ?? null }, randomId(), Date.now(), 'file'); } catch { throw new UserError('That model file is damaged or was changed.'); }
+    library.detach();
+    const ok = await applyProject({ meta: entry.meta, settings: entry.snapshot.settings, views: entry.snapshot.views });
+    if (!ok) throw new UserError("The photos in that file couldn't be opened.");
+    notify(`Opened “${entry.meta.title || 'model'}”. Press Save to keep it in your Library.`);
+  } catch (e) {
+    notify(e instanceof UserError ? e.message : "BrickCraft couldn't open that file.", true);
+  }
+}
+
 function setupSettings() {
+  $('saveFile').addEventListener('click', saveModelFile);
+  $('openFile').addEventListener('click', () => { $('modelFile').value = ''; $('modelFile').click(); });
+  $('modelFile').addEventListener('change', (e) => openModelFile(e.target.files?.[0]));
   $('saveDefaults').addEventListener('click', () => { store.set(DEFAULTS_KEY, JSON.stringify(readConfig())); describeDefaults(); notify('Saved as the defaults for new models.'); });
   $('resetDefaults').addEventListener('click', () => { store.set(DEFAULTS_KEY, JSON.stringify(FACTORY)); describeDefaults(); notify('Defaults reset.'); });
   $('backupDrive').addEventListener('click', () => backupToDrive(false));
@@ -860,7 +900,8 @@ async function start() {
   buildProviders();
   refreshVaultButtons();
   setupAccount();
-  library = createLibrary({ host: $('libraryPanel'), el, kv: await createBestKv(), notify, snapshot: async () => snapshotNow(), applyProject, isSample: () => Boolean(state.sample), onSaveState });
+  const best = await createBestKv();
+  library = createLibrary({ host: $('libraryPanel'), el, kv: best.kv, notify, snapshot: async () => snapshotNow(), applyProject, isSample: () => Boolean(state.sample), onSaveState });
   $('saveBtn').addEventListener('click', askSave);
   setupSettings();
   $('newBtn').addEventListener('click', newModel);

@@ -280,3 +280,7 @@ dialog .btn-row { margin-top: 12px; }
 .step-row { display: grid; grid-template-columns: 22px 38px minmax(0, 1fr); align-items: center; gap: 8px; padding: 6px 4px; border-bottom: 1px solid var(--line); font-size: 13px; }
 .step-row small { display: block; color: var(--muted); }
 .key-seam { border-color: #2563eb; }
+.err-detail { margin: 4px 0 8px; font-size: 12px; color: var(--muted); }
+.err-detail code { display: block; margin-top: 4px; white-space: pre-wrap; word-break: break-all; }
+.tips { margin-top: 10px; font-size: 13px; color: var(--muted); }
+.tips ul { margin: 6px 0 0; padding-left: 18px; }

@@ -200,18 +200,18 @@ export function createGisAuth({ clientId, documentRef = document }) {
           token = r.access_token;
           expires = Date.now() + Math.max(0, (Number(r.expires_in) || 3600) - 60) * 1000;
           done?.resolve(token);
-        } else done?.reject(new DriveError('auth'));
+        } else done?.reject(new DriveError('auth', 0, r?.access_token ? 'scope_not_granted' : String(r?.error ?? 'no_token').slice(0, 60)));
       },
-      error_callback: () => { const done = pending; pending = null; done?.reject(new DriveError('auth')); },
+      error_callback: (e) => { const done = pending; pending = null; done?.reject(new DriveError('auth', 0, String(e?.type ?? 'unknown').slice(0, 60))); },
     });
     return client;
   };
   return {
     prepare: () => load().catch(() => {}),
     /** Must run from a click, because it can open Google's consent window. */
-    async connect() {
+    async connect({ chooseAccount = false } = {}) {
       const c = await ensureClient();
-      return new Promise((resolve, reject) => { pending = { resolve, reject }; c.requestAccessToken({ prompt: token ? '' : 'consent' }); });
+      return new Promise((resolve, reject) => { pending = { resolve, reject }; c.requestAccessToken({ prompt: chooseAccount ? 'select_account consent' : token ? '' : 'consent' }); });
     },
     /** Background saves never open a window. An expired token shows Reconnect instead. */
     async getToken(refresh, stale) {
