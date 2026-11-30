@@ -1,7 +1,7 @@
 // Asks an AI to picture the object from a side the user has no photo of.
 // Gemini returns a picture; Claude and OpenAI describe one as drawing commands that BrickCraft paints.
-import { decodeBase64Image, LIMITS } from './security.js?v=d130f9aa8b';
-import { parseDrawing } from './drawing.js?v=d130f9aa8b';
+import { decodeBase64Image, LIMITS } from './security.js?v=76cc81f377';
+import { parseDrawing } from './drawing.js?v=76cc81f377';
 
 export const SIDE_WORDS = Object.freeze({
   FRONT: 'straight-on from the front',
@@ -59,7 +59,7 @@ const detail = (body) => { const m = parse(body)?.error?.message; return typeof 
 export function createViewFiller({ call, helpers, renderScene }) {
   const promptFor = (side, photos, description) => (photos.length ? viewPrompt(side, photos.map((p) => p.side), description) : describePrompt(side, description));
 
-  async function gemini(side, photos, _settings, description) {
+  async function gemini(side, photos, settings, description) {
     const list = await call('gemini', '/v1beta/models?pageSize=200', { timeout: 10_000 });
     if (!list.ok) throw new Error(detail(list.text) ? `Gemini HTTP ${list.code}: ${detail(list.text)}` : `Gemini couldn't list models (HTTP ${list.code}).`);
     const ids = (parse(list.text).models ?? [])
@@ -84,16 +84,19 @@ export function createViewFiller({ call, helpers, renderScene }) {
         errors.push(`${model}: no picture returned`);
         continue;
       }
+      if (res.code === 404) settings.models.drop('gemini', model);
       errors.push(`${model}: ${res.code === 429 ? 'limit reached' : `HTTP ${res.code}`}`);
       if (!helpers.canTryNextModel(res.code, res.text)) break;
     }
     // No picture allowance (common on Google's free tier): a regular Gemini text model describes the drawing instead.
-    try { return await geminiDrawing(side, photos, description, ids); } catch (e) { errors.push(`text drawing: ${e.message}`); }
+    try { return await geminiDrawing(side, photos, settings, description, ids); } catch (e) { errors.push(`text drawing: ${e.message}`); }
     throw new Error(`Gemini couldn't draw the ${side.toLowerCase()} side (${errors.slice(0, 5).join('; ')}).`);
   }
 
-  async function geminiDrawing(side, photos, description, ids) {
-    const models = Array.from(helpers.orderTextModels(ids, helpers.defaultModel('gemini')));
+  async function geminiDrawing(side, photos, settings, description, ids) {
+    // The picked model, or Recommended, goes first; the usual newest-Flash-first order backs it up.
+    const gone = settings.models.gone('gemini');
+    const models = Array.from(helpers.orderTextModels(ids.filter((id) => !gone.has(id)), settings.models.model('gemini')));
     const body = {
       system_instruction: { parts: [{ text: DRAW_SYSTEM }] },
       contents: [{ role: 'user', parts: [{ text: promptFor(side, photos, description) }, ...photos.map((p) => ({ inlineData: { mimeType: p.type, data: p.b64 } }))] }],
@@ -103,6 +106,7 @@ export function createViewFiller({ call, helpers, renderScene }) {
     for (const model of models.slice(0, 4)) {
       let res;
       try { res = await call('gemini', `/v1beta/models/${encodeURIComponent(model)}:generateContent`, { method: 'POST', body, timeout: 90_000 }); } catch (e) { last = e.message; continue; }
+      if (res.code === 404) settings.models.drop('gemini', model);
       if (!res.ok) { last = res.code === 429 ? 'limit reached' : `HTTP ${res.code}`; if (!helpers.canTryNextModel(res.code, res.text)) break; continue; }
       const parts = parse(res.text)?.candidates?.[0]?.content?.parts ?? [];
       const text = parts.filter((p) => p?.thought !== true && typeof p?.text === 'string').map((p) => p.text).join('');
@@ -111,11 +115,19 @@ export function createViewFiller({ call, helpers, renderScene }) {
     throw new Error(last);
   }
 
+  /** Sends one request; if that model no longer exists, drops it and sends it once more with Recommended. */
+  async function withModel(settings, provider, send) {
+    const model = settings.models.model(provider);
+    const res = await send(model);
+    if (res.code !== 404) return res;
+    settings.models.drop(provider, model);
+    const next = settings.models.model(provider);
+    return next === model ? res : send(next);
+  }
+
   async function claude(side, photos, settings, description) {
-    const model = settings.claudeModel.trim() || helpers.defaultModel('claude');
     const content = [...photos.map((p) => ({ type: 'image', source: { type: 'base64', media_type: p.type, data: p.b64 } })), { type: 'text', text: promptFor(side, photos, description) }];
-    const body = { model, max_tokens: 12_000, system: DRAW_SYSTEM, messages: [{ role: 'user', content }] };
-    const res = await call('claude', '/v1/messages', { method: 'POST', body, timeout: 150_000 });
+    const res = await withModel(settings, 'claude', (model) => call('claude', '/v1/messages', { method: 'POST', body: { model, max_tokens: 12_000, system: DRAW_SYSTEM, messages: [{ role: 'user', content }] }, timeout: 150_000 }));
     if (res.code === 401) throw new Error("Claude didn't accept your API key. Check it in Settings › AI keys.");
     if (!res.ok) throw new Error(detail(res.text) ? `Claude HTTP ${res.code}: ${detail(res.text)}` : `Claude rejected the request (HTTP ${res.code}).`);
     const text = (parse(res.text).content ?? []).filter((b) => b?.type === 'text').map((b) => b.text).join('');
@@ -124,14 +136,13 @@ export function createViewFiller({ call, helpers, renderScene }) {
 
   async function openai(side, photos, settings, description) {
     const body = {
-      model: settings.openAiModel.trim() || helpers.defaultModel('openai'),
       max_completion_tokens: 12_000,
       messages: [{ role: 'system', content: DRAW_SYSTEM }, { role: 'user', content: [
         { type: 'text', text: promptFor(side, photos, description) },
         ...photos.map((p) => ({ type: 'image_url', image_url: { url: `data:${p.type};base64,${p.b64}` } })),
       ] }],
     };
-    const res = await call('openai', '/v1/chat/completions', { method: 'POST', body, timeout: 150_000 });
+    const res = await withModel(settings, 'openai', (model) => call('openai', '/v1/chat/completions', { method: 'POST', body: { model, ...body }, timeout: 150_000 }));
     if (res.code === 401) throw new Error("OpenAI didn't accept your API key. Check it in Settings › AI keys.");
     if (!res.ok) throw new Error(detail(res.text) ? `OpenAI HTTP ${res.code}: ${detail(res.text)}` : `OpenAI rejected the request (HTTP ${res.code}).`);
     const text = parse(res.text)?.choices?.[0]?.message?.content;

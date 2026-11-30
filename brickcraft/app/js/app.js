@@ -1,24 +1,25 @@
 // BrickCraft web UI. All text from files, AI, or the engine is written with textContent.
-import * as helpers from './engine.js?v=d130f9aa8b';
-import { PROVIDERS, PROVIDER_IDS, createTransport } from './ai.js?v=d130f9aa8b';
-import { UserError, redact, validateImageBytes } from './security.js?v=d130f9aa8b';
-import { SCENE_LIMITS, paintScene } from './drawing.js?v=d130f9aa8b';
-import { KeyStore, MIN_PASSPHRASE, clearVault, decryptKeys, encryptKeys, readVault, writeVault } from './vault.js?v=d130f9aa8b';
-import { createViewer, decodeFinish, decodeModel } from './viewer3d.js?v=d130f9aa8b';
-import { createViewFiller, missingSides } from './ai3d.js?v=d130f9aa8b';
-import { SAMPLES } from './samples.js?v=d130f9aa8b';
-import { drawLayerPlan } from './layerplan.js?v=d130f9aa8b';
-import { createEditor } from './editor3d.js?v=d130f9aa8b';
-import { TrackerAuthError, createPriceChecker, renderGoogleButton } from './pricecheck.js?v=d130f9aa8b';
-import { DRIVE_WEB_CLIENT_ID } from './drive-config.js?v=d130f9aa8b';
-import { accountScope, cleanAi, createDeviceKeys } from './device-keys.js?v=d130f9aa8b';
-import { createLibrary, friendly } from './library.js?v=d130f9aa8b';
-import { createAccount, authMessage } from './account.js?v=d130f9aa8b';
-import { createBestKv } from './secure-store.js?v=d130f9aa8b';
-import { fromB64, randomId } from './secure-format.js?v=d130f9aa8b';
-import { entryOf } from './shared-sync.js?v=d130f9aa8b';
-import { FILE_NAME, VaultError, describePayload, openVault, passphraseProblem, sealVault, vaultTheme, webTheme } from './settings-vault.js?v=d130f9aa8b';
-import { StaleBackupError, backupVault, fetchVault, listVaults, markVaultRestored, trashVaults } from './settings-drive.js?v=d130f9aa8b';
+import * as helpers from './engine.js?v=76cc81f377';
+import { PROVIDERS, PROVIDER_IDS, createTransport } from './ai.js?v=76cc81f377';
+import { UserError, redact, validateImageBytes } from './security.js?v=76cc81f377';
+import { SCENE_LIMITS, paintScene } from './drawing.js?v=76cc81f377';
+import { KeyStore, MIN_PASSPHRASE, clearVault, decryptKeys, encryptKeys, readVault, writeVault } from './vault.js?v=76cc81f377';
+import { createViewer, decodeFinish, decodeModel } from './viewer3d.js?v=76cc81f377';
+import { createViewFiller, missingSides } from './ai3d.js?v=76cc81f377';
+import { LEGACY_DEFAULTS, createModelCatalog, title as modelTitle } from './model-lists.js?v=76cc81f377';
+import { SAMPLES } from './samples.js?v=76cc81f377';
+import { drawLayerPlan } from './layerplan.js?v=76cc81f377';
+import { createEditor } from './editor3d.js?v=76cc81f377';
+import { TrackerAuthError, createPriceChecker, renderGoogleButton } from './pricecheck.js?v=76cc81f377';
+import { DRIVE_WEB_CLIENT_ID } from './drive-config.js?v=76cc81f377';
+import { accountScope, cleanAi, createDeviceKeys } from './device-keys.js?v=76cc81f377';
+import { createLibrary, friendly } from './library.js?v=76cc81f377';
+import { createAccount, authMessage } from './account.js?v=76cc81f377';
+import { createBestKv } from './secure-store.js?v=76cc81f377';
+import { fromB64, randomId } from './secure-format.js?v=76cc81f377';
+import { entryOf } from './shared-sync.js?v=76cc81f377';
+import { FILE_NAME, VaultError, describePayload, openVault, passphraseProblem, sealVault, vaultTheme, webTheme } from './settings-vault.js?v=76cc81f377';
+import { StaleBackupError, backupVault, fetchVault, listVaults, markVaultRestored, trashVaults } from './settings-drive.js?v=76cc81f377';
 
 const $ = (id) => document.getElementById(id);
 function el(tag, props = {}, ...children) {
@@ -53,7 +54,7 @@ function notify(message, isError = false, ms = 9000) {
 }
 
 /* ---------- worker ---------- */
-const worker = new Worker(new URL('./worker.js?v=d130f9aa8b', import.meta.url), { type: 'module' });
+const worker = new Worker(new URL('./worker.js?v=76cc81f377', import.meta.url), { type: 'module' });
 const waiting = new Map();
 let nextCall = 1;
 worker.onmessage = ({ data }) => {
@@ -411,13 +412,10 @@ async function download(kind) {
 /* ---------- AI ---------- */
 const keys = new KeyStore();
 const enabled = new Set();
-const modelInputs = {};
-const settings = {
-  keys,
-  get claudeModel() { return modelInputs.claude?.value ?? ''; },
-  get openAiModel() { return modelInputs.openai?.value ?? ''; },
-};
 const call = createTransport({ fetchImpl: (...args) => window.fetch(...args), keys });
+const catalog = createModelCatalog({ call, keys, storage: store, defaultModel: (p) => helpers.defaultModel(p) });
+const settings = { keys, models: catalog };
+const modelSnapshot = () => ({ gemini: catalog.choice('gemini'), claude: catalog.choice('claude'), openai: catalog.choice('openai') });
 
 async function renderScene(scene) {
   const canvas = document.createElement('canvas');
@@ -514,6 +512,26 @@ function refreshKeyField(id) {
   input.placeholder = has ? 'Key held in memory' : `Paste ${PROVIDERS[id].title} API key`;
   $(`keystate-${id}`).textContent = has ? 'Key ready' : 'No key';
   $(`keystate-${id}`).className = has ? 'pill pass' : 'pill';
+  $(`modelstate-${id}`).textContent = '';
+  renderModels(id);
+  if (has) catalog.refresh(id).catch(() => {});
+}
+
+/** The model dropdown: Recommended first, then the models this key can use, newest first. */
+function renderModels(id) {
+  const select = $(`model-${id}`);
+  const has = keys.has(id);
+  const choice = catalog.choice(id);
+  const listed = catalog.list(id);
+  const options = has
+    ? [el('option', { value: '', text: `Recommended — ${catalog.recommended(id)}` }), ...listed.map((m) => el('option', { value: m.id, text: modelTitle(m) }))]
+    : [el('option', { value: '', text: 'Add a key first' })];
+  // A saved pick stays selectable before the first list arrives.
+  if (has && choice && !listed.some((m) => m.id === choice)) options.push(el('option', { value: choice, text: choice }));
+  select.replaceChildren(...options);
+  select.value = has ? choice : '';
+  select.disabled = !has;
+  $(`modelrefresh-${id}`).disabled = !has;
 }
 
 /** Catches a key pasted in the wrong box, or a saved password the browser filled in. Same rules as the Mac app. */
@@ -566,15 +584,23 @@ function buildProviders() {
     const box = el('div', { class: 'provider' },
       el('div', { class: 'row-between' }, el('label', { class: 'switch' }, toggle, el('span', { text: PROVIDERS[id].title })), el('span', { id: `keystate-${id}`, class: 'pill', text: 'No key' })),
       el('div', { class: 'key-row' }, input, checkBtn));
-    if (id !== 'gemini') {
-      const model = el('input', { type: 'text', id: `model-${id}`, value: helpers.defaultModel(id), spellcheck: 'false', autocapitalize: 'off', maxlength: '80', 'aria-label': `${PROVIDERS[id].title} model` });
-      modelInputs[id] = model;
-      model.addEventListener('change', persistAi);
-      box.append(el('label', { class: 'field' }, 'Model', model));
-    }
+    const select = el('select', { id: `model-${id}`, 'aria-label': `${PROVIDERS[id].title} model`, onchange: (e) => { catalog.choose(id, e.target.value); persistAi(); } });
+    const refresh = el('button', { type: 'button', class: 'btn ghost', id: `modelrefresh-${id}`, text: 'Refresh list', onclick: async () => {
+      refresh.disabled = true;
+      $(`modelstate-${id}`).textContent = '';
+      $(`modelstate-${id}`).textContent = (await catalog.refresh(id, true).catch(() => "Couldn't refresh the list.")) ?? '';
+      refresh.disabled = !keys.has(id);
+    } });
+    box.append(el('label', { class: 'field' }, 'Model', el('div', { class: 'key-row' }, select, refresh)),
+      el('p', { class: 'hint', id: `modelstate-${id}`, role: 'status' }));
+    if (id === 'gemini') box.append(el('p', { class: 'hint', text: "Used when Gemini describes a drawing. For pictures, BrickCraft picks Gemini's newest image model itself." }));
     return box;
   }));
   PROVIDER_IDS.forEach(refreshKeyField);
+  catalog.onChange(renderModels);
+  // Lists refresh daily: checked hourly and when you come back to the page.
+  setInterval(() => catalog.refreshAll().catch(() => {}), 60 * 60 * 1000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) catalog.refreshAll().catch(() => {}); });
 }
 
 const vaultMessage = (text) => { $('vaultStatus').textContent = text; };
@@ -794,7 +820,7 @@ function sealSettings(passphrase) {
   return sealVault({
     createdAt: new Date().toISOString().replace(/\.\d+Z$/, 'Z'),
     createdBy: 'web',
-    ai: { enabledProviders: [...enabled], keys: keys.snapshot(), models: { claude: settings.claudeModel.trim(), openai: settings.openAiModel.trim() } },
+    ai: { enabledProviders: [...enabled], keys: keys.snapshot(), models: { claude: catalog.choice('claude'), openai: catalog.choice('openai') } },
     preferences: { ...(theme ? { themeMode: theme } : {}), aiOrder: $('aiOrder').value,
       buildLongest: d.longest, buildUnit: d.unit, buildPalette: d.palette, buildHollow: d.hollow, buildTolerance: d.tolerance, buildDepth: d.depth, buildClean: d.clean, buildGuess: d.guess },
   }, passphrase);
@@ -870,8 +896,11 @@ async function confirmRestore() {
     keys.load(incoming);
     if (payload.enabledProviders) { enabled.clear(); for (const id of payload.enabledProviders) enabled.add(id); }
     for (const id of PROVIDER_IDS) $(`enable-${id}`).checked = enabled.has(id);
-    if (payload.models.claude) modelInputs.claude.value = payload.models.claude.slice(0, 80);
-    if (payload.models.openai) modelInputs.openai.value = payload.models.openai.slice(0, 80);
+    // A backup leaves Recommended out, so only real picks are restored.
+    for (const id of ['claude', 'openai']) {
+      const m = payload.models[id];
+      if (m && m !== LEGACY_DEFAULTS[id]) catalog.choose(id, m);
+    }
     const p = payload.preferences ?? {};
     const theme = webTheme(p.themeMode);
     if (theme) { applyTheme(theme); store.set('brickcraft.theme', theme); }
@@ -919,7 +948,7 @@ let deviceKeys = null;
 let persistTimer;
 
 function aiSnapshot() {
-  return { keys: keys.snapshot(), enabled: [...enabled], models: { claude: settings.claudeModel.trim(), openai: settings.openAiModel.trim() }, order: $('aiOrder').value, trackerUrl: checker.state().url };
+  return { keys: keys.snapshot(), enabled: [...enabled], models: { ...modelSnapshot(), picked: true }, order: $('aiOrder').value, trackerUrl: checker.state().url };
 }
 
 function applyAi(ai) {
@@ -929,8 +958,7 @@ function applyAi(ai) {
   enabled.clear();
   for (const p of a.enabled) if (keys.has(p)) enabled.add(p);
   for (const id of PROVIDER_IDS) { $(`enable-${id}`).checked = enabled.has(id); refreshKeyField(id); }
-  if (a.models.claude) modelInputs.claude.value = a.models.claude;
-  if (a.models.openai) modelInputs.openai.value = a.models.openai;
+  for (const id of PROVIDER_IDS) if (a.models.picked || a.models[id]) catalog.choose(id, a.models[id]);
   if (a.order && [...$('aiOrder').options].some((o) => o.value === a.order)) { $('aiOrder').value = a.order; store.set('brickcraft.aiOrder', a.order); }
   if (a.trackerUrl && a.trackerUrl !== checker.state().url) { try { checker.setUrl(a.trackerUrl); } catch { /* invalid stays unset */ } renderTracker(); }
   session.loadedAt = Math.max(session.loadedAt, a.updatedAt);
