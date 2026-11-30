@@ -1,24 +1,24 @@
 // BrickCraft web UI. All text from files, AI, or the engine is written with textContent.
-import * as helpers from './engine.js?v=7243cb0d49';
-import { PROVIDERS, PROVIDER_IDS, createTransport } from './ai.js?v=7243cb0d49';
-import { UserError, redact, validateImageBytes } from './security.js?v=7243cb0d49';
-import { SCENE_LIMITS, paintScene } from './drawing.js?v=7243cb0d49';
-import { KeyStore, MIN_PASSPHRASE, clearVault, decryptKeys, encryptKeys, readVault, writeVault } from './vault.js?v=7243cb0d49';
-import { createViewer, decodeFinish, decodeModel } from './viewer3d.js?v=7243cb0d49';
-import { createViewFiller, missingSides } from './ai3d.js?v=7243cb0d49';
-import { SAMPLES } from './samples.js?v=7243cb0d49';
-import { drawLayerPlan } from './layerplan.js?v=7243cb0d49';
-import { createEditor } from './editor3d.js?v=7243cb0d49';
-import { TrackerAuthError, createPriceChecker, renderGoogleButton } from './pricecheck.js?v=7243cb0d49';
-import { DRIVE_WEB_CLIENT_ID } from './drive-config.js?v=7243cb0d49';
-import { accountScope, cleanAi, createDeviceKeys } from './device-keys.js?v=7243cb0d49';
-import { createLibrary, friendly } from './library.js?v=7243cb0d49';
-import { createAccount, authMessage } from './account.js?v=7243cb0d49';
-import { createBestKv } from './secure-store.js?v=7243cb0d49';
-import { fromB64, randomId } from './secure-format.js?v=7243cb0d49';
-import { entryOf } from './shared-sync.js?v=7243cb0d49';
-import { FILE_NAME, VaultError, describePayload, openVault, passphraseProblem, sealVault, vaultTheme, webTheme } from './settings-vault.js?v=7243cb0d49';
-import { StaleBackupError, backupVault, fetchVault, listVaults, markVaultRestored, trashVaults } from './settings-drive.js?v=7243cb0d49';
+import * as helpers from './engine.js?v=eb65139dd5';
+import { PROVIDERS, PROVIDER_IDS, createTransport } from './ai.js?v=eb65139dd5';
+import { UserError, redact, validateImageBytes } from './security.js?v=eb65139dd5';
+import { SCENE_LIMITS, paintScene } from './drawing.js?v=eb65139dd5';
+import { KeyStore, MIN_PASSPHRASE, clearVault, decryptKeys, encryptKeys, readVault, writeVault } from './vault.js?v=eb65139dd5';
+import { createViewer, decodeFinish, decodeModel } from './viewer3d.js?v=eb65139dd5';
+import { createViewFiller, missingSides } from './ai3d.js?v=eb65139dd5';
+import { SAMPLES } from './samples.js?v=eb65139dd5';
+import { drawLayerPlan } from './layerplan.js?v=eb65139dd5';
+import { createEditor } from './editor3d.js?v=eb65139dd5';
+import { TrackerAuthError, createPriceChecker, renderGoogleButton } from './pricecheck.js?v=eb65139dd5';
+import { DRIVE_WEB_CLIENT_ID } from './drive-config.js?v=eb65139dd5';
+import { accountScope, cleanAi, createDeviceKeys } from './device-keys.js?v=eb65139dd5';
+import { createLibrary, friendly } from './library.js?v=eb65139dd5';
+import { createAccount, authMessage } from './account.js?v=eb65139dd5';
+import { createBestKv } from './secure-store.js?v=eb65139dd5';
+import { fromB64, randomId } from './secure-format.js?v=eb65139dd5';
+import { entryOf } from './shared-sync.js?v=eb65139dd5';
+import { FILE_NAME, VaultError, describePayload, openVault, passphraseProblem, sealVault, vaultTheme, webTheme } from './settings-vault.js?v=eb65139dd5';
+import { StaleBackupError, backupVault, fetchVault, listVaults, markVaultRestored, trashVaults } from './settings-drive.js?v=eb65139dd5';
 
 const $ = (id) => document.getElementById(id);
 function el(tag, props = {}, ...children) {
@@ -53,7 +53,7 @@ function notify(message, isError = false, ms = 9000) {
 }
 
 /* ---------- worker ---------- */
-const worker = new Worker(new URL('./worker.js?v=7243cb0d49', import.meta.url), { type: 'module' });
+const worker = new Worker(new URL('./worker.js?v=eb65139dd5', import.meta.url), { type: 'module' });
 const waiting = new Map();
 let nextCall = 1;
 worker.onmessage = ({ data }) => {
@@ -1097,6 +1097,29 @@ function setupSettings() {
   describeDefaults();
 }
 
+/* ---------- updates ---------- */
+// Apps that keep this page open (the Android app, an installed web app) would otherwise run an old version for days.
+const RUNNING_VERSION = document.querySelector('meta[name="brickcraft-version"]')?.content ?? '';
+let updateTimer = null;
+async function checkForUpdate() {
+  if (!RUNNING_VERSION) return; // local preview
+  let latest = '';
+  try { latest = (await (await fetch(`version.txt?t=${Date.now()}`, { cache: 'no-store' })).text()).trim(); } catch { return; }
+  if (!/^[0-9a-f]{10}$/.test(latest) || latest === RUNNING_VERSION) return;
+  // Nothing open, or a saved model with no pending changes: reload quietly. Otherwise ask.
+  const busy = state.views.size > 0 && !state.sample && !$('saveState').textContent.startsWith('Saved');
+  if (!busy) { location.reload(); return; }
+  $('updateBar').hidden = false;
+}
+function setupUpdates() {
+  $('updateBtn').addEventListener('click', () => location.reload());
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkForUpdate(); });
+  window.addEventListener('focus', checkForUpdate);
+  clearInterval(updateTimer);
+  updateTimer = setInterval(checkForUpdate, 15 * 60 * 1000);
+  setTimeout(checkForUpdate, 5000);
+}
+
 /* ---------- start ---------- */
 async function start() {
   applyTheme(THEMES.includes(store.get('brickcraft.theme')) ? store.get('brickcraft.theme') : 'auto');
@@ -1155,6 +1178,7 @@ async function start() {
   $('saveBtn').addEventListener('click', askSave);
   setupSettings();
   setupPrices();
+  setupUpdates();
   $('newBtn').addEventListener('click', newModel);
   renderViews();
   showModel();
