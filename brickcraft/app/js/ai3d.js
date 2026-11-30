@@ -1,7 +1,7 @@
 // Asks an AI to picture the object from a side the user has no photo of.
 // Gemini returns a picture; Claude and OpenAI describe one as drawing commands that BrickCraft paints.
-import { decodeBase64Image, LIMITS } from './security.js';
-import { parseDrawing } from './drawing.js';
+import { decodeBase64Image, LIMITS } from './security.js?v=83123d7ad9';
+import { parseDrawing } from './drawing.js?v=83123d7ad9';
 
 export const SIDE_WORDS = Object.freeze({
   FRONT: 'straight-on from the front',
@@ -85,8 +85,28 @@ export function createViewFiller({ call, helpers, renderScene }) {
       errors.push(`${model}: ${res.code === 429 ? 'limit reached' : `HTTP ${res.code}`}`);
       if (!helpers.canTryNextModel(res.code, res.text)) break;
     }
-    if (errors.length && errors.every((e) => e.includes('limit reached'))) throw new Error("Gemini: your key has no image allowance left. Google's image models usually need billing turned on for the key in Google AI Studio.");
-    throw new Error(`Gemini couldn't draw the ${side.toLowerCase()} side (${errors.slice(0, 4).join('; ')}).`);
+    // No picture allowance (common on Google's free tier): a regular Gemini text model describes the drawing instead.
+    try { return await geminiDrawing(side, photos, description, ids); } catch (e) { errors.push(`text drawing: ${e.message}`); }
+    throw new Error(`Gemini couldn't draw the ${side.toLowerCase()} side (${errors.slice(0, 5).join('; ')}).`);
+  }
+
+  async function geminiDrawing(side, photos, description, ids) {
+    const models = Array.from(helpers.orderTextModels(ids, helpers.defaultModel('gemini')));
+    const body = {
+      system_instruction: { parts: [{ text: DRAW_SYSTEM }] },
+      contents: [{ role: 'user', parts: [{ text: promptFor(side, photos, description) }, ...photos.map((p) => ({ inlineData: { mimeType: p.type, data: p.b64 } }))] }],
+      generationConfig: { responseMimeType: 'application/json' },
+    };
+    let last = 'no text model';
+    for (const model of models.slice(0, 4)) {
+      let res;
+      try { res = await call('gemini', `/v1beta/models/${encodeURIComponent(model)}:generateContent`, { method: 'POST', body, timeout: 90_000 }); } catch (e) { last = e.message; continue; }
+      if (!res.ok) { last = res.code === 429 ? 'limit reached' : `HTTP ${res.code}`; if (!helpers.canTryNextModel(res.code, res.text)) break; continue; }
+      const parts = parse(res.text)?.candidates?.[0]?.content?.parts ?? [];
+      const text = parts.filter((p) => p?.thought !== true && typeof p?.text === 'string').map((p) => p.text).join('');
+      try { return await renderScene(parseDrawing(text)); } catch (e) { last = e.message; }
+    }
+    throw new Error(last);
   }
 
   async function claude(side, photos, settings, description) {

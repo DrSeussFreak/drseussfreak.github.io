@@ -1,24 +1,24 @@
 // BrickCraft web UI. All text from files, AI, or the engine is written with textContent.
-import * as helpers from './engine.js';
-import { PROVIDERS, PROVIDER_IDS, createTransport } from './ai.js';
-import { UserError, redact, validateImageBytes } from './security.js';
-import { SCENE_LIMITS, paintScene } from './drawing.js';
-import { KeyStore, MIN_PASSPHRASE, clearVault, decryptKeys, encryptKeys, readVault, writeVault } from './vault.js';
-import { createViewer, decodeFinish, decodeModel } from './viewer3d.js';
-import { createViewFiller, missingSides } from './ai3d.js';
-import { SAMPLES } from './samples.js';
-import { drawLayerPlan } from './layerplan.js';
-import { createEditor } from './editor3d.js';
-import { TrackerAuthError, createPriceChecker, renderGoogleButton } from './pricecheck.js';
-import { DRIVE_WEB_CLIENT_ID } from './drive-config.js';
-import { accountScope, cleanAi, createDeviceKeys } from './device-keys.js';
-import { createLibrary, friendly } from './library.js';
-import { createAccount, authMessage } from './account.js';
-import { createBestKv } from './secure-store.js';
-import { fromB64, randomId } from './secure-format.js';
-import { entryOf } from './shared-sync.js';
-import { FILE_NAME, VaultError, describePayload, openVault, passphraseProblem, sealVault, vaultTheme, webTheme } from './settings-vault.js';
-import { StaleBackupError, backupVault, fetchVault, listVaults, markVaultRestored, trashVaults } from './settings-drive.js';
+import * as helpers from './engine.js?v=83123d7ad9';
+import { PROVIDERS, PROVIDER_IDS, createTransport } from './ai.js?v=83123d7ad9';
+import { UserError, redact, validateImageBytes } from './security.js?v=83123d7ad9';
+import { SCENE_LIMITS, paintScene } from './drawing.js?v=83123d7ad9';
+import { KeyStore, MIN_PASSPHRASE, clearVault, decryptKeys, encryptKeys, readVault, writeVault } from './vault.js?v=83123d7ad9';
+import { createViewer, decodeFinish, decodeModel } from './viewer3d.js?v=83123d7ad9';
+import { createViewFiller, missingSides } from './ai3d.js?v=83123d7ad9';
+import { SAMPLES } from './samples.js?v=83123d7ad9';
+import { drawLayerPlan } from './layerplan.js?v=83123d7ad9';
+import { createEditor } from './editor3d.js?v=83123d7ad9';
+import { TrackerAuthError, createPriceChecker, renderGoogleButton } from './pricecheck.js?v=83123d7ad9';
+import { DRIVE_WEB_CLIENT_ID } from './drive-config.js?v=83123d7ad9';
+import { accountScope, cleanAi, createDeviceKeys } from './device-keys.js?v=83123d7ad9';
+import { createLibrary, friendly } from './library.js?v=83123d7ad9';
+import { createAccount, authMessage } from './account.js?v=83123d7ad9';
+import { createBestKv } from './secure-store.js?v=83123d7ad9';
+import { fromB64, randomId } from './secure-format.js?v=83123d7ad9';
+import { entryOf } from './shared-sync.js?v=83123d7ad9';
+import { FILE_NAME, VaultError, describePayload, openVault, passphraseProblem, sealVault, vaultTheme, webTheme } from './settings-vault.js?v=83123d7ad9';
+import { StaleBackupError, backupVault, fetchVault, listVaults, markVaultRestored, trashVaults } from './settings-drive.js?v=83123d7ad9';
 
 const $ = (id) => document.getElementById(id);
 function el(tag, props = {}, ...children) {
@@ -53,7 +53,7 @@ function notify(message, isError = false, ms = 9000) {
 }
 
 /* ---------- worker ---------- */
-const worker = new Worker(new URL('./worker.js', import.meta.url), { type: 'module' });
+const worker = new Worker(new URL('./worker.js?v=83123d7ad9', import.meta.url), { type: 'module' });
 const waiting = new Map();
 let nextCall = 1;
 worker.onmessage = ({ data }) => {
@@ -516,12 +516,25 @@ function refreshKeyField(id) {
   $(`keystate-${id}`).className = has ? 'pill pass' : 'pill';
 }
 
+/** Catches a key pasted in the wrong box, or a saved password the browser filled in. */
+function keyProblem(id, key) {
+  const shape = { gemini: /^AIza[0-9A-Za-z_-]{30,}$/, claude: /^sk-ant-[0-9A-Za-z_-]{20,}$/, openai: /^sk-[0-9A-Za-z_-]{20,}$/ }[id];
+  if (shape.test(key)) return '';
+  if (/^sk-ant-/.test(key)) return 'That is a Claude key';
+  if (/^AIza/.test(key)) return 'That is a Gemini key';
+  if (/^sk-/.test(key)) return 'That is an OpenAI key';
+  return `Not a ${PROVIDERS[id].title} key`;
+}
+
 function buildProviders() {
   $('providers').replaceChildren(...PROVIDER_IDS.map((id) => {
     const toggle = el('input', { type: 'checkbox', id: `enable-${id}`, onchange: (e) => { if (e.target.checked) enabled.add(id); else enabled.delete(id); persistAi(); } });
-    const input = el('input', { type: 'password', id: `key-${id}`, autocomplete: 'off', spellcheck: 'false', autocapitalize: 'off', 'aria-label': `${PROVIDERS[id].title} API key` });
+    // new-password plus the password-manager opt-outs keep the browser from filling a saved password in here.
+    const input = el('input', { type: 'password', id: `key-${id}`, name: `brickcraft-${id}-api-key`, autocomplete: 'new-password', 'data-1p-ignore': '', 'data-lpignore': 'true', 'data-bwignore': '', spellcheck: 'false', autocapitalize: 'off', 'aria-label': `${PROVIDERS[id].title} API key` });
     const commit = () => {
       if (!input.value) return;
+      const problem = keyProblem(id, input.value.trim());
+      if (problem) { input.value = ''; $(`keystate-${id}`).textContent = problem; $(`keystate-${id}`).className = 'pill fail'; return; }
       keys.set(id, input.value);
       enabled.add(id);
       toggle.checked = true;
@@ -902,7 +915,7 @@ function aiSnapshot() {
 function applyAi(ai) {
   const a = cleanAi(ai);
   if (!a) return;
-  keys.load(a.keys);
+  keys.load(Object.fromEntries(Object.entries(a.keys).filter(([p, k]) => !keyProblem(p, k))));
   enabled.clear();
   for (const p of a.enabled) if (keys.has(p)) enabled.add(p);
   for (const id of PROVIDER_IDS) { $(`enable-${id}`).checked = enabled.has(id); refreshKeyField(id); }
