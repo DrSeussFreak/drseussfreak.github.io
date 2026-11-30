@@ -208,6 +208,7 @@ dialog .btn-row { margin-top: 12px; }
 .title-row { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .title-row h2 { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rename-btn { flex: none; padding: 4px 10px; font-size: .8rem; }
+.save-state { margin: 2px 0 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .plate-panel { display: grid; gap: 8px; }
 .plate-label { font-size: .85rem; font-weight: 600; }
 .plate-swatches { display: flex; flex-wrap: wrap; gap: 6px; }

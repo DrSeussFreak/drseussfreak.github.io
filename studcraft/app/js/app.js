@@ -138,6 +138,7 @@ function setSource(image, width, height, name, sampleId = null) {
   state.sampleId = sampleId;
   $('sourceName').textContent = name;
   $('renameProject').disabled = false;
+  $('saveProject').disabled = false;
   showSourcePreview();
   const [gw, gh] = fitDimensions(w, h);
   $('gridW').value = gw;
@@ -641,8 +642,28 @@ async function setupEditor() {
     state.name = name;
     $('sourceName').textContent = name;
     $('cloudTitle').value = name;
-    secure?.touch();
+    secure?.rename(name);
     $('renameDialog').close();
+  });
+  $('saveProject').addEventListener('click', () => {
+    if (!needResult()) return;
+    // Always asks for a name. An unsaved mosaic starts blank so it never saves under the file name.
+    $('saveInput').value = secure?.saved() ? secure.currentName() ?? '' : '';
+    $('saveDialog').showModal();
+    $('saveInput').focus();
+  });
+  $('saveCancel').addEventListener('click', () => $('saveDialog').close());
+  $('saveForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const name = cleanText($('saveInput').value, 100);
+    if (!name) return;
+    $('saveDialog').close();
+    if (!secure) { notify('Encrypted saving is not available in this browser.', true); return; }
+    state.name = name;
+    $('sourceName').textContent = name;
+    $('cloudTitle').value = name;
+    const out = await secure.save(name);
+    notify(out.message, out.error, out.error ? 9000 : 4000);
   });
   $('discardYes').addEventListener('click', () => answerDiscard(true));
   $('discardNo').addEventListener('click', () => answerDiscard(false));
@@ -1557,6 +1578,12 @@ async function main() {
     host: $('securePanel'), el, kv: best.kv, durable: best.durable, prefs: store, notify,
     snapshot: secureSnapshot, applyProject: applySecureProject, library: libraryForMove,
     deleteOriginal: async (id) => { await cloud.remove(id); library.items = library.items.filter((m) => m.id !== id); renderLibrary(); },
+    // Opening a saved project shows it in Studio instead of staying in the Library.
+    onOpened: (message) => { showTab('studio'); if (message) notify(message, false, 5000); },
+    onSaveState: ({ saved, name }) => {
+      $('saveState').textContent = saved ? `Saved as “${name ?? ''}”` : 'Not saved';
+      $('saveProject').textContent = saved ? 'Rename & save…' : 'Save…';
+    },
   });
   if (!secure.configured) {
     $('backupUnconfigured').hidden = false;

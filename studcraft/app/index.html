@@ -91,7 +91,8 @@
   </div>
   <div class="stack preview-col">
     <div class="card">
-      <div class="row-between"><div class="title-row"><h2 id="sourceName">Mosaic preview</h2><button id="renameProject" class="btn ghost rename-btn" type="button" title="Rename project" disabled>Rename</button></div><span id="busy" class="pill" hidden>Updating…</span></div>
+      <div class="row-between"><div class="title-row"><h2 id="sourceName">Mosaic preview</h2><button id="renameProject" class="btn ghost rename-btn" type="button" title="Rename project" disabled>Rename</button><button id="saveProject" class="btn rename-btn" type="button" title="Save to your encrypted Drive file" disabled>Save…</button></div><span id="busy" class="pill" hidden>Updating…</span></div>
+      <p id="saveState" class="hint save-state">Not saved</p>
       <div id="draftBanner" class="draft" hidden>
         <p id="draftText"></p>
         <div class="btn-row"><button id="draftRestore" class="btn" type="button">Restore edits</button><button id="draftDiscard" class="btn ghost" type="button">Discard</button></div>
@@ -321,6 +322,15 @@
   <form id="renameForm">
     <label class="field">Name<input id="renameInput" type="text" maxlength="100" autocomplete="off" required></label>
     <div class="btn-row"><button id="renameSave" class="btn" type="submit">Rename</button><button id="renameCancel" class="btn ghost" type="button">Cancel</button></div>
+  </form>
+</dialog>
+
+<dialog id="saveDialog" aria-labelledby="saveTitle">
+  <h2 id="saveTitle">Save mosaic</h2>
+  <p class="hint">Give it a name. It's saved to your encrypted Drive file and synced to your other devices. Later changes to it save on their own.</p>
+  <form id="saveForm">
+    <label class="field">Name<input id="saveInput" type="text" maxlength="100" autocomplete="off" required></label>
+    <div class="btn-row"><button id="saveConfirm" class="btn" type="submit">Save</button><button id="saveCancel" class="btn ghost" type="button">Cancel</button></div>
   </form>
 </dialog>
 
