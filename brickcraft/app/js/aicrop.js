@@ -1,7 +1,11 @@
 // AI crop: when a photo is added, Gemini finds the object and returns its outline as a mask. BrickCraft keeps only the
 // object, on a transparent background, cropped close. Gemini only: this runs on every upload, so it never asks for Claude.
 
-import { sendGemini } from './ai3d.js?v=4d8a3b6866';
+import { quotaReason, sendGemini } from './ai3d.js?v=16da96db6e';
+
+/** Set after a daily or free-tier refusal: AI crop stops asking until the page reloads. */
+export class CropPaused extends Error {}
+let paused = null;
 
 const PROMPT = 'Give the segmentation mask for the single main object being photographed (for example a figure, toy, or model), ' +
   'including all of its parts (arms, legs, feet, ears, tail). Exclude the backdrop, the floor or table, shadows, reflections, ' +
@@ -36,15 +40,14 @@ function b64ToBytes(b64) { const s = atob(b64); const out = new Uint8Array(s.len
 /** `call` and `helpers` are the same transport and model helpers the AI drawings use. */
 export function createAiCropper({ call, helpers }) {
   async function ask(b64, settings) {
+    if (paused) throw new CropPaused(paused);
     const list = await call('gemini', '/v1beta/models?pageSize=200', { timeout: 10_000 });
     if (!list.ok) throw new Error(`Gemini couldn't list models (HTTP ${list.code}).`);
     const ids = (parse(list.text)?.models ?? [])
       .filter((m) => Array.isArray(m?.supportedGenerationMethods) && m.supportedGenerationMethods.includes('generateContent') && typeof m.name === 'string')
       .map((m) => m.name.replace(/^models\//, '')).filter((id) => /^[a-zA-Z0-9._-]{1,80}$/.test(id));
     const gone = settings.models.gone('gemini');
-    // Outlines are a Gemini 2.5 Flash strength, and its stable model is rarely "too busy"; then the usual order.
-    const usual = Array.from(helpers.orderTextModels(ids.filter((id) => !gone.has(id)), settings.models.model('gemini')));
-    const models = [...new Set([...ids.filter((id) => id === 'gemini-2.5-flash'), ...usual])];
+    const models = Array.from(helpers.orderTextModels(ids.filter((id) => !gone.has(id)), settings.models.model('gemini')));
     const deadline = Date.now() + 45_000;
     const body = {
       contents: [{ role: 'user', parts: [{ inlineData: { mimeType: 'image/png', data: b64 } }, { text: PROMPT }] }],
@@ -57,7 +60,7 @@ export function createAiCropper({ call, helpers }) {
       let res;
       try { res = await sendGemini(call, model, body, Math.min(left, 30_000)); } catch (e) { last = e.message; continue; }
       if (res.code === 404) settings.models.drop('gemini', model);
-      if (!res.ok) { last = res.code === 429 ? 'limit reached' : `HTTP ${res.code}`; if (!helpers.canTryNextModel(res.code, res.text)) break; continue; }
+      if (!res.ok) { const q = quotaReason(res.code, res.text); if (q) { paused = q; throw new CropPaused(q); } last = res.code === 429 ? 'limit reached' : `HTTP ${res.code}`; if (!helpers.canTryNextModel(res.code, res.text)) break; continue; }
       const parts = parse(res.text)?.candidates?.[0]?.content?.parts ?? [];
       const text = parts.filter((p) => p?.thought !== true && typeof p?.text === 'string').map((p) => p.text).join('');
       const entry = readEntry(text);
