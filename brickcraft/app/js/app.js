@@ -1,26 +1,26 @@
 // BrickCraft web UI. All text from files, AI, or the engine is written with textContent.
-import * as helpers from './engine.js?v=4e816e93fc';
-import { PROVIDERS, PROVIDER_IDS, createTransport } from './ai.js?v=4e816e93fc';
-import { UserError, redact, validateImageBytes } from './security.js?v=4e816e93fc';
-import { SCENE_LIMITS, paintScene } from './drawing.js?v=4e816e93fc';
-import { KeyStore, MIN_PASSPHRASE, clearVault, decryptKeys, encryptKeys, readVault, writeVault } from './vault.js?v=4e816e93fc';
-import { createViewer, decodeFinish, decodeModel } from './viewer3d.js?v=4e816e93fc';
-import { createViewFiller, missingSides } from './ai3d.js?v=4e816e93fc';
-import { createAiCropper } from './aicrop.js?v=4e816e93fc';
-import { LEGACY_DEFAULTS, createModelCatalog, title as modelTitle } from './model-lists.js?v=4e816e93fc';
-import { SAMPLES } from './samples.js?v=4e816e93fc';
-import { drawLayerPlan } from './layerplan.js?v=4e816e93fc';
-import { createEditor } from './editor3d.js?v=4e816e93fc';
-import { TrackerAuthError, createPriceChecker, renderGoogleButton } from './pricecheck.js?v=4e816e93fc';
-import { DRIVE_WEB_CLIENT_ID } from './drive-config.js?v=4e816e93fc';
-import { accountScope, cleanAi, createDeviceKeys } from './device-keys.js?v=4e816e93fc';
-import { createLibrary, friendly } from './library.js?v=4e816e93fc';
-import { createAccount, authMessage } from './account.js?v=4e816e93fc';
-import { createBestKv } from './secure-store.js?v=4e816e93fc';
-import { fromB64, randomId } from './secure-format.js?v=4e816e93fc';
-import { entryOf } from './shared-sync.js?v=4e816e93fc';
-import { FILE_NAME, VaultError, describePayload, openVault, passphraseProblem, sealVault, vaultTheme, webTheme } from './settings-vault.js?v=4e816e93fc';
-import { StaleBackupError, backupVault, fetchVault, listVaults, markVaultRestored, trashVaults } from './settings-drive.js?v=4e816e93fc';
+import * as helpers from './engine.js?v=4d8a3b6866';
+import { PROVIDERS, PROVIDER_IDS, createTransport } from './ai.js?v=4d8a3b6866';
+import { UserError, redact, validateImageBytes } from './security.js?v=4d8a3b6866';
+import { SCENE_LIMITS, paintScene } from './drawing.js?v=4d8a3b6866';
+import { KeyStore, MIN_PASSPHRASE, clearVault, decryptKeys, encryptKeys, readVault, writeVault } from './vault.js?v=4d8a3b6866';
+import { createViewer, decodeFinish, decodeModel } from './viewer3d.js?v=4d8a3b6866';
+import { createViewFiller, missingSides } from './ai3d.js?v=4d8a3b6866';
+import { createAiCropper } from './aicrop.js?v=4d8a3b6866';
+import { LEGACY_DEFAULTS, createModelCatalog, title as modelTitle } from './model-lists.js?v=4d8a3b6866';
+import { SAMPLES } from './samples.js?v=4d8a3b6866';
+import { drawLayerPlan } from './layerplan.js?v=4d8a3b6866';
+import { createEditor } from './editor3d.js?v=4d8a3b6866';
+import { TrackerAuthError, createPriceChecker, renderGoogleButton } from './pricecheck.js?v=4d8a3b6866';
+import { DRIVE_WEB_CLIENT_ID } from './drive-config.js?v=4d8a3b6866';
+import { accountScope, cleanAi, createDeviceKeys } from './device-keys.js?v=4d8a3b6866';
+import { createLibrary, friendly } from './library.js?v=4d8a3b6866';
+import { createAccount, authMessage } from './account.js?v=4d8a3b6866';
+import { createBestKv } from './secure-store.js?v=4d8a3b6866';
+import { fromB64, randomId } from './secure-format.js?v=4d8a3b6866';
+import { entryOf } from './shared-sync.js?v=4d8a3b6866';
+import { FILE_NAME, VaultError, describePayload, openVault, passphraseProblem, sealVault, vaultTheme, webTheme } from './settings-vault.js?v=4d8a3b6866';
+import { StaleBackupError, backupVault, fetchVault, listVaults, markVaultRestored, trashVaults } from './settings-drive.js?v=4d8a3b6866';
 
 const $ = (id) => document.getElementById(id);
 function el(tag, props = {}, ...children) {
@@ -55,7 +55,7 @@ function notify(message, isError = false, ms = 9000) {
 }
 
 /* ---------- worker ---------- */
-const worker = new Worker(new URL('./worker.js?v=4e816e93fc', import.meta.url), { type: 'module' });
+const worker = new Worker(new URL('./worker.js?v=4d8a3b6866', import.meta.url), { type: 'module' });
 const waiting = new Map();
 let nextCall = 1;
 worker.onmessage = ({ data }) => {
@@ -147,22 +147,36 @@ async function decodeToView(bytes, side, { fromAi = false, mirror = false, rotat
   state.views.set(side, { side, width: w, height: h, argb, url: URL.createObjectURL(blob), b64, mirror, rotate, fromAi });
 }
 
+let cropsRunning = 0;
+/** Gemini's cut-out replaces the photo when it arrives, unless the photo was changed meanwhile. */
+async function backgroundCrop(bytes, side, original) {
+  cropsRunning++;
+  renderViews();
+  let bitmap = null;
+  try {
+    bitmap = await createImageBitmap(new Blob([bytes]));
+    const cut = await cropper.crop(bitmap, settings);
+    if (state.views.get(side) === original) {
+      await decodeToView(cut, side, { mirror: original.mirror, rotate: original.rotate });
+      renderViews();
+      rebuild();
+    }
+  } catch (e) {
+    notify(`AI crop of the ${side.toLowerCase()} photo didn't work (${redact(e.message || 'unknown error', keys.values()).slice(0, 160)}). It uses the built-in cut-out instead.`, true);
+  } finally {
+    bitmap?.close();
+    cropsRunning--;
+    renderViews();
+  }
+}
+
 async function addFile(file, side) {
   if (!file) return;
   try {
-    let bytes = new Uint8Array(await file.arrayBuffer());
-    if (aiCropOn()) {
-      validateImageBytes(bytes);
-      $('fillHint').textContent = `Gemini is cutting out the ${side.toLowerCase()} photo…`;
-      let bitmap = null;
-      try {
-        bitmap = await createImageBitmap(new Blob([bytes]));
-        bytes = await cropper.crop(bitmap, settings);
-      } catch (e) {
-        notify(`AI crop didn't work (${redact(e.message || 'unknown error', keys.values()).slice(0, 160)}). Using the built-in cut-out instead.`, true);
-      } finally { bitmap?.close(); }
-    }
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    // The photo goes in straight away (built-in cut-out), so the next one can be added at once.
     await decodeToView(bytes, side);
+    if (aiCropOn()) backgroundCrop(bytes, side, state.views.get(side));
     if (state.sample) { state.sample = null; library?.detach(); }
     renderViews();
     rebuild();
@@ -195,9 +209,9 @@ function renderViews() {
   $('saveBtn').disabled = Boolean(state.sample) || state.views.size === 0;
   const missing = missingSides([...state.views.keys()]);
   $('fillViews').disabled = state.views.size === 0 || missing.length === 0;
-  $('fillHint').textContent = state.views.size === 0 ? 'Add a photo first.'
+  $('fillHint').textContent = (cropsRunning ? `Gemini is cutting out ${cropsRunning} photo${cropsRunning > 1 ? 's' : ''}… you can keep adding photos. ` : '') + (state.views.size === 0 ? 'Add a photo first.'
     : missing.length === 0 ? 'Front, side, top and back are covered.'
-      : `AI would draw: ${missing.map((s) => s.toLowerCase()).join(', ')}. The AI's guess is only as good as your photos.`;
+      : `AI would draw: ${missing.map((s) => s.toLowerCase()).join(', ')}. The AI's guess is only as good as your photos.`);
 }
 
 function pick(side) {
