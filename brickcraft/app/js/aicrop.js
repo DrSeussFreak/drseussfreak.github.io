@@ -1,7 +1,7 @@
 // AI crop: when a photo is added, Gemini finds the object and returns its outline as a mask. BrickCraft keeps only the
 // object, on a transparent background, cropped close. Gemini only: this runs on every upload, so it never asks for Claude.
 
-import { sendGemini } from './ai3d.js?v=b4e8e9f5f3';
+import { sendGemini } from './ai3d.js?v=4e816e93fc';
 
 const PROMPT = 'Give the segmentation mask for the single main object being photographed (for example a figure, toy, or model), ' +
   'including all of its parts (arms, legs, feet, ears, tail). Exclude the backdrop, the floor or table, shadows, reflections, ' +

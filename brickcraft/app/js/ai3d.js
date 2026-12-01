@@ -1,7 +1,7 @@
 // Asks an AI to picture the object from a side the user has no photo of.
 // Gemini returns a picture; Claude and OpenAI describe one as drawing commands that BrickCraft paints.
-import { decodeBase64Image, LIMITS } from './security.js?v=b4e8e9f5f3';
-import { parseDrawing } from './drawing.js?v=b4e8e9f5f3';
+import { decodeBase64Image, LIMITS } from './security.js?v=4e816e93fc';
+import { parseDrawing } from './drawing.js?v=4e816e93fc';
 
 export const SIDE_WORDS = Object.freeze({
   FRONT: 'straight-on from the front',
@@ -48,6 +48,14 @@ const DRAW_SYSTEM = 'You draw orthographic views of objects for a brick-building
   'Allowed shapes: {"type":"rect","x":0,"y":0,"w":10,"h":10,"r":0,"fill":"#RRGGBB"}, {"type":"ellipse","cx":0,"cy":0,"rx":10,"ry":10,"fill":"#RRGGBB"}, ' +
   '{"type":"polygon","points":[[0,0],[10,0],[10,10]],"fill":"#RRGGBB"}, and {"type":"line","x1":0,"y1":0,"x2":10,"y2":10,"width":4,"color":"#RRGGBB"}. ' +
   'Draw the object\'s true outline accurately and large, with its real colors, on a pure white background. Never use white inside the object. Use 15 to 80 shapes. No text.';
+
+/** A plain reason for a Gemini quota refusal, or null when it is something else. */
+export function quotaReason(code, body = '') {
+  if (code !== 429) return null;
+  if (/free_tier/i.test(body)) return "your Gemini key is on Google's free tier, which has no picture allowance. Turn on billing for this key's project in Google AI Studio (Get API key › the key's project › Set up billing), or use a key made in your paid project";
+  if (/per ?day|PerDay/i.test(body)) return "your Gemini key has used today's allowance for this model; it resets daily, or raise the limit in Google AI Studio";
+  return null;
+}
 
 /** Google's "try again in N s" for a per-minute limit or a busy model, in ms, when it is short enough to wait. */
 export function retryWait(code, body = '') {
@@ -114,6 +122,7 @@ export function createViewFiller({ call, helpers, renderScene }) {
       generationConfig: { responseModalities: ['TEXT', 'IMAGE'] },
     };
     const errors = [];
+    let quota = null;
     for (const model of models) {
       let res;
       try {
@@ -129,10 +138,12 @@ export function createViewFiller({ call, helpers, renderScene }) {
       if (res.code === 404) settings.models.drop('gemini', model);
       errors.push(`${model}: ${res.code === 429 ? 'limit reached' : `HTTP ${res.code}`}${detail(res.text) ? ` (${detail(res.text)})` : ''}`);
       console.warn('Gemini', model, res.code, detail(res.text));
+      quota ??= quotaReason(res.code, res.text);
       if (!helpers.canTryNextModel(res.code, res.text)) break;
     }
     // No picture allowance (common on Google's free tier): a regular Gemini text model describes the drawing instead.
     try { return await geminiDrawing(side, photos, settings, description, ids); } catch (e) { errors.push(`text drawing: ${e.message}`); }
+    if (quota) throw new Error(`Gemini couldn't draw the ${side.toLowerCase()} side: ${quota}.`);
     throw new Error(`Gemini couldn't draw the ${side.toLowerCase()} side (${errors.slice(0, 5).join('; ')}).`);
   }
 
