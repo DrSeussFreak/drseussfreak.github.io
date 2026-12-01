@@ -1,25 +1,26 @@
 // BrickCraft web UI. All text from files, AI, or the engine is written with textContent.
-import * as helpers from './engine.js?v=76cc81f377';
-import { PROVIDERS, PROVIDER_IDS, createTransport } from './ai.js?v=76cc81f377';
-import { UserError, redact, validateImageBytes } from './security.js?v=76cc81f377';
-import { SCENE_LIMITS, paintScene } from './drawing.js?v=76cc81f377';
-import { KeyStore, MIN_PASSPHRASE, clearVault, decryptKeys, encryptKeys, readVault, writeVault } from './vault.js?v=76cc81f377';
-import { createViewer, decodeFinish, decodeModel } from './viewer3d.js?v=76cc81f377';
-import { createViewFiller, missingSides } from './ai3d.js?v=76cc81f377';
-import { LEGACY_DEFAULTS, createModelCatalog, title as modelTitle } from './model-lists.js?v=76cc81f377';
-import { SAMPLES } from './samples.js?v=76cc81f377';
-import { drawLayerPlan } from './layerplan.js?v=76cc81f377';
-import { createEditor } from './editor3d.js?v=76cc81f377';
-import { TrackerAuthError, createPriceChecker, renderGoogleButton } from './pricecheck.js?v=76cc81f377';
-import { DRIVE_WEB_CLIENT_ID } from './drive-config.js?v=76cc81f377';
-import { accountScope, cleanAi, createDeviceKeys } from './device-keys.js?v=76cc81f377';
-import { createLibrary, friendly } from './library.js?v=76cc81f377';
-import { createAccount, authMessage } from './account.js?v=76cc81f377';
-import { createBestKv } from './secure-store.js?v=76cc81f377';
-import { fromB64, randomId } from './secure-format.js?v=76cc81f377';
-import { entryOf } from './shared-sync.js?v=76cc81f377';
-import { FILE_NAME, VaultError, describePayload, openVault, passphraseProblem, sealVault, vaultTheme, webTheme } from './settings-vault.js?v=76cc81f377';
-import { StaleBackupError, backupVault, fetchVault, listVaults, markVaultRestored, trashVaults } from './settings-drive.js?v=76cc81f377';
+import * as helpers from './engine.js?v=cd010997e8';
+import { PROVIDERS, PROVIDER_IDS, createTransport } from './ai.js?v=cd010997e8';
+import { UserError, redact, validateImageBytes } from './security.js?v=cd010997e8';
+import { SCENE_LIMITS, paintScene } from './drawing.js?v=cd010997e8';
+import { KeyStore, MIN_PASSPHRASE, clearVault, decryptKeys, encryptKeys, readVault, writeVault } from './vault.js?v=cd010997e8';
+import { createViewer, decodeFinish, decodeModel } from './viewer3d.js?v=cd010997e8';
+import { createViewFiller, missingSides } from './ai3d.js?v=cd010997e8';
+import { createAiCropper } from './aicrop.js?v=cd010997e8';
+import { LEGACY_DEFAULTS, createModelCatalog, title as modelTitle } from './model-lists.js?v=cd010997e8';
+import { SAMPLES } from './samples.js?v=cd010997e8';
+import { drawLayerPlan } from './layerplan.js?v=cd010997e8';
+import { createEditor } from './editor3d.js?v=cd010997e8';
+import { TrackerAuthError, createPriceChecker, renderGoogleButton } from './pricecheck.js?v=cd010997e8';
+import { DRIVE_WEB_CLIENT_ID } from './drive-config.js?v=cd010997e8';
+import { accountScope, cleanAi, createDeviceKeys } from './device-keys.js?v=cd010997e8';
+import { createLibrary, friendly } from './library.js?v=cd010997e8';
+import { createAccount, authMessage } from './account.js?v=cd010997e8';
+import { createBestKv } from './secure-store.js?v=cd010997e8';
+import { fromB64, randomId } from './secure-format.js?v=cd010997e8';
+import { entryOf } from './shared-sync.js?v=cd010997e8';
+import { FILE_NAME, VaultError, describePayload, openVault, passphraseProblem, sealVault, vaultTheme, webTheme } from './settings-vault.js?v=cd010997e8';
+import { StaleBackupError, backupVault, fetchVault, listVaults, markVaultRestored, trashVaults } from './settings-drive.js?v=cd010997e8';
 
 const $ = (id) => document.getElementById(id);
 function el(tag, props = {}, ...children) {
@@ -54,7 +55,7 @@ function notify(message, isError = false, ms = 9000) {
 }
 
 /* ---------- worker ---------- */
-const worker = new Worker(new URL('./worker.js?v=76cc81f377', import.meta.url), { type: 'module' });
+const worker = new Worker(new URL('./worker.js?v=cd010997e8', import.meta.url), { type: 'module' });
 const waiting = new Map();
 let nextCall = 1;
 worker.onmessage = ({ data }) => {
@@ -149,7 +150,18 @@ async function decodeToView(bytes, side, { fromAi = false, mirror = false, rotat
 async function addFile(file, side) {
   if (!file) return;
   try {
-    const bytes = new Uint8Array(await file.arrayBuffer());
+    let bytes = new Uint8Array(await file.arrayBuffer());
+    if (aiCropOn()) {
+      validateImageBytes(bytes);
+      $('fillHint').textContent = `Gemini is cutting out the ${side.toLowerCase()} photo…`;
+      let bitmap = null;
+      try {
+        bitmap = await createImageBitmap(new Blob([bytes]));
+        bytes = await cropper.crop(bitmap, settings);
+      } catch (e) {
+        notify(`AI crop didn't work (${redact(e.message || 'unknown error', keys.values()).slice(0, 160)}). Using the built-in cut-out instead.`, true);
+      } finally { bitmap?.close(); }
+    }
     await decodeToView(bytes, side);
     if (state.sample) { state.sample = null; library?.detach(); }
     renderViews();
@@ -427,6 +439,8 @@ async function renderScene(scene) {
   return new Uint8Array(await blob.arrayBuffer());
 }
 const filler = createViewFiller({ call, helpers, renderScene });
+const cropper = createAiCropper({ call, helpers });
+const aiCropOn = () => $('aiCrop').checked && keys.has('gemini') && enabled.has('gemini');
 
 function aiOrder() {
   const order = $('aiOrder').value.split(',').filter((p) => PROVIDER_IDS.includes(p));
@@ -1199,6 +1213,8 @@ async function start() {
   $('aiOrder').value = store.get('brickcraft.aiOrder') ?? 'gemini,claude,openai';
   if (!$('aiOrder').value) $('aiOrder').value = 'gemini,claude,openai';
   $('aiOrder').addEventListener('change', () => { store.set('brickcraft.aiOrder', $('aiOrder').value); persistAi(); });
+  $('aiCrop').checked = store.get('brickcraft.aiCrop') !== 'off';
+  $('aiCrop').addEventListener('change', () => store.set('brickcraft.aiCrop', $('aiCrop').checked ? 'on' : 'off'));
   matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { viewer.draw(); stepViewer.draw(); });
   window.addEventListener('pagehide', () => { keys.clear(); enabled.clear(); });
 
