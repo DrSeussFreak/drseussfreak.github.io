@@ -38,7 +38,7 @@ export function createAccount({ storage, onUser }) {
   };
   function load() {
     ready ??= (async () => {
-      sdk = await import('./firebase.js?v=75d118881d');
+      sdk = await import('./firebase.js?v=b87cb6e391');
       sdk.setLogLevel('silent');
       const app = sdk.initializeApp(FIREBASE_CONFIG);
       auth = sdk.initializeAuth(app, { persistence: [sdk.indexedDBLocalPersistence, sdk.browserLocalPersistence], popupRedirectResolver: sdk.browserPopupRedirectResolver });

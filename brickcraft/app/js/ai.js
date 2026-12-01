@@ -1,6 +1,6 @@
 // Direct browser clients for Gemini, Claude, and OpenAI, with the same routing as the Android and Mac apps.
-import { LIMITS, UserError, decodeBase64Image, redact } from './security.js?v=75d118881d';
-import { parseDrawing } from './drawing.js?v=75d118881d';
+import { LIMITS, UserError, decodeBase64Image, redact } from './security.js?v=b87cb6e391';
+import { parseDrawing } from './drawing.js?v=b87cb6e391';
 
 export const PROVIDERS = Object.freeze({
   gemini: { id: 'gemini', title: 'Gemini', origin: 'https://generativelanguage.googleapis.com' },
