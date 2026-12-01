@@ -1,7 +1,7 @@
 // AI crop: when a photo is added, Gemini finds the object and returns its outline as a mask. BrickCraft keeps only the
 // object, on a transparent background, cropped close. Gemini only: this runs on every upload, so it never asks for Claude.
 
-import { sendGemini } from './ai3d.js?v=4e816e93fc';
+import { sendGemini } from './ai3d.js?v=4d8a3b6866';
 
 const PROMPT = 'Give the segmentation mask for the single main object being photographed (for example a figure, toy, or model), ' +
   'including all of its parts (arms, legs, feet, ears, tail). Exclude the backdrop, the floor or table, shadows, reflections, ' +
@@ -42,15 +42,20 @@ export function createAiCropper({ call, helpers }) {
       .filter((m) => Array.isArray(m?.supportedGenerationMethods) && m.supportedGenerationMethods.includes('generateContent') && typeof m.name === 'string')
       .map((m) => m.name.replace(/^models\//, '')).filter((id) => /^[a-zA-Z0-9._-]{1,80}$/.test(id));
     const gone = settings.models.gone('gemini');
-    const models = Array.from(helpers.orderTextModels(ids.filter((id) => !gone.has(id)), settings.models.model('gemini')));
+    // Outlines are a Gemini 2.5 Flash strength, and its stable model is rarely "too busy"; then the usual order.
+    const usual = Array.from(helpers.orderTextModels(ids.filter((id) => !gone.has(id)), settings.models.model('gemini')));
+    const models = [...new Set([...ids.filter((id) => id === 'gemini-2.5-flash'), ...usual])];
+    const deadline = Date.now() + 45_000;
     const body = {
       contents: [{ role: 'user', parts: [{ inlineData: { mimeType: 'image/png', data: b64 } }, { text: PROMPT }] }],
       generationConfig: { responseMimeType: 'application/json', temperature: 0.2 },
     };
     let last = 'no Gemini model available';
-    for (const model of models.slice(0, 4)) {
+    for (const model of models.slice(0, 3)) {
+      const left = deadline - Date.now();
+      if (left < 5_000) { last = 'Gemini took too long'; break; }
       let res;
-      try { res = await sendGemini(call, model, body, 120_000); } catch (e) { last = e.message; continue; }
+      try { res = await sendGemini(call, model, body, Math.min(left, 30_000)); } catch (e) { last = e.message; continue; }
       if (res.code === 404) settings.models.drop('gemini', model);
       if (!res.ok) { last = res.code === 429 ? 'limit reached' : `HTTP ${res.code}`; if (!helpers.canTryNextModel(res.code, res.text)) break; continue; }
       const parts = parse(res.text)?.candidates?.[0]?.content?.parts ?? [];

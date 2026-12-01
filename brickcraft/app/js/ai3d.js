@@ -1,7 +1,10 @@
 // Asks an AI to picture the object from a side the user has no photo of.
 // Gemini returns a picture; Claude and OpenAI describe one as drawing commands that BrickCraft paints.
-import { decodeBase64Image, LIMITS } from './security.js?v=4e816e93fc';
-import { parseDrawing } from './drawing.js?v=4e816e93fc';
+import { decodeBase64Image, LIMITS } from './security.js?v=4d8a3b6866';
+import { parseDrawing } from './drawing.js?v=4d8a3b6866';
+
+export /** Picture models that refused on a daily or free-tier quota; skipped until the page reloads. */
+const quotaRefused = new Set();
 
 export const SIDE_WORDS = Object.freeze({
   FRONT: 'straight-on from the front',
@@ -53,14 +56,14 @@ const DRAW_SYSTEM = 'You draw orthographic views of objects for a brick-building
 export function quotaReason(code, body = '') {
   if (code !== 429) return null;
   if (/free_tier/i.test(body)) return "your Gemini key is on Google's free tier, which has no picture allowance. Turn on billing for this key's project in Google AI Studio (Get API key › the key's project › Set up billing), or use a key made in your paid project";
-  if (/per ?day|PerDay/i.test(body)) return "your Gemini key has used today's allowance for this model; it resets daily, or raise the limit in Google AI Studio";
+  if (/per[ _-]?day/i.test(body)) return "your Gemini key has used today's allowance for this model; it resets daily, or raise the limit in Google AI Studio";
   return null;
 }
 
 /** Google's "try again in N s" for a per-minute limit or a busy model, in ms, when it is short enough to wait. */
 export function retryWait(code, body = '') {
   if (![429, 500, 503].includes(code)) return null;
-  if (code === 429 && /per ?day|PerDay|free_tier|limit: 0/i.test(body)) return null;
+  if (code === 429 && /per[ _-]?day|free_tier|limit: 0/i.test(body)) return null;
   const s = Number(/"retryDelay"\s*:\s*"(\d+(?:\.\d+)?)s"/.exec(body)?.[1] ?? (code === 429 ? 10 : 4));
   const ms = Math.round(s * 1000) + 500;
   return ms <= 40_000 ? ms : null;
@@ -115,8 +118,11 @@ export function createViewFiller({ call, helpers, renderScene }) {
     const ids = (parse(list.text).models ?? [])
       .filter((m) => Array.isArray(m?.supportedGenerationMethods) && m.supportedGenerationMethods.includes('generateContent') && typeof m.name === 'string')
       .map((m) => m.name.replace(/^models\//, '')).filter((id) => /^[a-zA-Z0-9._-]{1,80}$/.test(id));
-    const models = Array.from(helpers.orderImageModels(ids));
-    if (models.length === 0) throw new Error("Your Gemini key doesn't have an image model available.");
+    // Imagen models answer "predict", not generateContent; they have their own quota (paid keys only).
+    const imagenIds = (parse(list.text).models ?? [])
+      .filter((m) => Array.isArray(m?.supportedGenerationMethods) && m.supportedGenerationMethods.includes('predict') && typeof m.name === 'string')
+      .map((m) => m.name.replace(/^models\//, '')).filter((id) => /^imagen[a-zA-Z0-9._-]{1,74}$/.test(id));
+    const models = Array.from(helpers.orderImageModels(ids)).filter((m) => !quotaRefused.has(m));
     const body = {
       contents: [{ role: 'user', parts: [{ text: promptFor(side, photos, description) }, ...photos.map((p) => ({ inlineData: { mimeType: p.type, data: p.b64 } }))] }],
       generationConfig: { responseModalities: ['TEXT', 'IMAGE'] },
@@ -139,12 +145,61 @@ export function createViewFiller({ call, helpers, renderScene }) {
       errors.push(`${model}: ${res.code === 429 ? 'limit reached' : `HTTP ${res.code}`}${detail(res.text) ? ` (${detail(res.text)})` : ''}`);
       console.warn('Gemini', model, res.code, detail(res.text));
       quota ??= quotaReason(res.code, res.text);
+      if (quotaReason(res.code, res.text)) quotaRefused.add(model);
       if (!helpers.canTryNextModel(res.code, res.text)) break;
     }
-    // No picture allowance (common on Google's free tier): a regular Gemini text model describes the drawing instead.
+    // Gemini's picture models refused or are missing: Imagen paints from words (Gemini describes the photos first).
+    if (imagenIds.length) { try { return await imagen(side, photos, settings, description, ids, imagenIds); } catch (e) { errors.push(`Imagen: ${e.message}`); } }
+    // No picture allowance at all: a regular Gemini text model describes the drawing instead.
     try { return await geminiDrawing(side, photos, settings, description, ids); } catch (e) { errors.push(`text drawing: ${e.message}`); }
     if (quota) throw new Error(`Gemini couldn't draw the ${side.toLowerCase()} side: ${quota}.`);
     throw new Error(`Gemini couldn't draw the ${side.toLowerCase()} side (${errors.slice(0, 5).join('; ')}).`);
+  }
+
+  /** Imagen: standard first, then fast, then ultra; newest version first; previews last. */
+  const orderImagen = (list) => [...new Set(list)].sort((a, b) => {
+    const pv = (x) => (x.includes('preview') ? 1 : 0); const ver = (x) => Number(/imagen-(\d+(?:\.\d+)?)/.exec(x)?.[1] ?? 0);
+    const kind = (x) => (x.includes('ultra') ? 2 : x.includes('fast') ? 1 : 0);
+    return (pv(a) - pv(b)) || (ver(b) - ver(a)) || (kind(a) - kind(b));
+  }).slice(0, 3);
+
+  /** Gemini describes the object in the photos, in words Imagen can paint from. */
+  async function describeForPainter(photos, settings, description, ids) {
+    const gone = settings.models.gone('gemini');
+    const models = Array.from(helpers.orderTextModels(ids.filter((id) => !gone.has(id)), settings.models.model('gemini')));
+    const ask = `Describe the single object in ${photos.length > 1 ? 'these photos' : 'this photo'} for an illustrator who will draw it from another side. ` +
+      'In under 120 words cover its overall shape and proportions, every part, and the exact color of each part, and what its back and sides most likely look like. ' +
+      (description ? `It is ${description.trim().slice(0, 300)}. ` : '') + 'Plain text only.';
+    const body = { contents: [{ role: 'user', parts: [...photos.map((p) => ({ inlineData: { mimeType: p.type, data: p.b64 } })), { text: ask }] }], generationConfig: {} };
+    let last = 'no text model';
+    for (const model of models.slice(0, 4)) {
+      let res;
+      try { res = await sendGemini(call, model, body, 90_000); } catch (e) { last = e.message; continue; }
+      if (!res.ok) { last = `HTTP ${res.code}`; if (!helpers.canTryNextModel(res.code, res.text)) break; continue; }
+      const text = (parse(res.text)?.candidates?.[0]?.content?.parts ?? []).filter((p) => p?.thought !== true && typeof p?.text === 'string').map((p) => p.text).join(' ').trim();
+      if (text.length > 20) return text.slice(0, 900);
+      last = 'empty description';
+    }
+    throw new Error(`couldn't describe the photos (${last})`);
+  }
+
+  async function imagen(side, photos, settings, description, ids, imagenIds) {
+    const about = photos.length ? await describeForPainter(photos, settings, description, ids) : description.trim().slice(0, 400);
+    const body = { instances: [{ prompt: describePrompt(side, about).slice(0, 1800) }], parameters: { sampleCount: 1, aspectRatio: '1:1' } };
+    let last = 'no Imagen model';
+    for (const model of orderImagen(imagenIds)) {
+      let res;
+      try { res = await withRetry(() => call('gemini', `/v1beta/models/${encodeURIComponent(model)}:predict`, { method: 'POST', body, timeout: 120_000 })); } catch (e) { last = e.message; continue; }
+      if (res.ok) {
+        const data = parse(res.text)?.predictions?.[0]?.bytesBase64Encoded;
+        if (typeof data === 'string' && data) return decodeBase64Image(data).bytes;
+        last = 'no picture returned (often a safety filter)'; continue;
+      }
+      console.warn('Imagen', model, res.code, detail(res.text));
+      last = quotaReason(res.code, res.text) ?? (res.code === 429 ? 'limit reached' : `HTTP ${res.code}`);
+      if (!helpers.canTryNextModel(res.code, res.text)) break;
+    }
+    throw new Error(last);
   }
 
   async function geminiDrawing(side, photos, settings, description, ids) {
