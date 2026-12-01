@@ -4,8 +4,8 @@
 import {
   IV_BYTES, MAX_SHARED_BYTES, TAG_BYTES, SecureError, buildProjectParts, conflictProjectId, deriveKeys, fromB64, isId, parseBody,
   parseKeyring, randomId, readJson, toB64, unwrapRoot, validateMeta, wrapRoot,
-} from './secure-format.js?v=76cc81f377';
-import { cleanAi } from './device-keys.js?v=76cc81f377';
+} from './secure-format.js?v=cd010997e8';
+import { cleanAi } from './device-keys.js?v=cd010997e8';
 
 export const SHARED_FILE = 'brickcraft-data.enc';
 export const SHARED_FORMAT = 'brickcraft-shared';
