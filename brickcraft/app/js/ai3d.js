@@ -1,7 +1,7 @@
 // Asks an AI to picture the object from a side the user has no photo of.
 // Gemini returns a picture; Claude and OpenAI describe one as drawing commands that BrickCraft paints.
-import { decodeBase64Image, LIMITS } from './security.js?v=cd010997e8';
-import { parseDrawing } from './drawing.js?v=cd010997e8';
+import { decodeBase64Image, LIMITS } from './security.js?v=b4e8e9f5f3';
+import { parseDrawing } from './drawing.js?v=b4e8e9f5f3';
 
 export const SIDE_WORDS = Object.freeze({
   FRONT: 'straight-on from the front',
@@ -47,7 +47,49 @@ const DRAW_SYSTEM = 'You draw orthographic views of objects for a brick-building
   'The canvas is 512 by 512 with 0,0 at the top left. Shapes are painted in order, back to front. ' +
   'Allowed shapes: {"type":"rect","x":0,"y":0,"w":10,"h":10,"r":0,"fill":"#RRGGBB"}, {"type":"ellipse","cx":0,"cy":0,"rx":10,"ry":10,"fill":"#RRGGBB"}, ' +
   '{"type":"polygon","points":[[0,0],[10,0],[10,10]],"fill":"#RRGGBB"}, and {"type":"line","x1":0,"y1":0,"x2":10,"y2":10,"width":4,"color":"#RRGGBB"}. ' +
-  'Draw the object\'s true outline accurately and large, with its real colors, on a pure white background. Never use white inside the object. Use 20 to 150 shapes. No text.';
+  'Draw the object\'s true outline accurately and large, with its real colors, on a pure white background. Never use white inside the object. Use 15 to 80 shapes. No text.';
+
+/** Google's "try again in N s" for a per-minute limit or a busy model, in ms, when it is short enough to wait. */
+export function retryWait(code, body = '') {
+  if (![429, 500, 503].includes(code)) return null;
+  if (code === 429 && /per ?day|PerDay|free_tier|limit: 0/i.test(body)) return null;
+  const s = Number(/"retryDelay"\s*:\s*"(\d+(?:\.\d+)?)s"/.exec(body)?.[1] ?? (code === 429 ? 10 : 4));
+  const ms = Math.round(s * 1000) + 500;
+  return ms <= 40_000 ? ms : null;
+}
+
+/** Sends; after a short per-minute limit or a busy answer, waits as Google asks and sends once more. */
+export async function withRetry(send) {
+  const first = await send();
+  const wait = retryWait(first.code, first.text);
+  if (wait == null) return first;
+  console.warn('Gemini asked to wait', wait, 'ms');
+  await new Promise((r) => setTimeout(r, wait));
+  return send();
+}
+
+/**
+ * Newer Gemini models think before answering, which can take minutes for a drawing. A short think is plenty here.
+ * Gemini 3 and later take a thinking level; 2.5 takes a token budget; older ones have no setting.
+ */
+export function thinkingFor(model) {
+  const m = /^gemini-(\d+)(?:\.(\d+))?/.exec(model);
+  if (!m) return null;
+  const major = Number(m[1]); const minor = Number(m[2] ?? 0);
+  if (major >= 3) return { thinkingLevel: 'low' };
+  if (major === 2 && minor === 5) return model.includes('flash') ? { thinkingBudget: 0 } : { thinkingBudget: 128 };
+  return null;
+}
+
+/** Sends to one Gemini model with a short think; if the model refuses that setting, sends once more without it. */
+export async function sendGemini(call, model, body, timeout) {
+  const path = `/v1beta/models/${encodeURIComponent(model)}:generateContent`;
+  const th = thinkingFor(model);
+  if (!th) return withRetry(() => call('gemini', path, { method: 'POST', body, timeout }));
+  const res = await withRetry(() => call('gemini', path, { method: 'POST', body: { ...body, generationConfig: { ...body.generationConfig, thinkingConfig: th } }, timeout }));
+  if (res.code === 400 && /thinking/i.test(res.text ?? '')) return call('gemini', path, { method: 'POST', body, timeout });
+  return res;
+}
 
 function parse(text) { try { const v = JSON.parse(text); return v && typeof v === 'object' ? v : {}; } catch { return {}; } }
 const detail = (body) => { const m = parse(body)?.error?.message; return typeof m === 'string' ? m.slice(0, 200) : ''; };
@@ -75,7 +117,7 @@ export function createViewFiller({ call, helpers, renderScene }) {
     for (const model of models) {
       let res;
       try {
-        res = await call('gemini', `/v1beta/models/${encodeURIComponent(model)}:generateContent`, { method: 'POST', body, timeout: 90_000 });
+        res = await withRetry(() => call('gemini', `/v1beta/models/${encodeURIComponent(model)}:generateContent`, { method: 'POST', body, timeout: 120_000 }));
       } catch (e) { errors.push(`${model}: ${e.message}`); continue; }
       if (res.ok) {
         const parts = parse(res.text)?.candidates?.[0]?.content?.parts ?? [];
@@ -85,7 +127,8 @@ export function createViewFiller({ call, helpers, renderScene }) {
         continue;
       }
       if (res.code === 404) settings.models.drop('gemini', model);
-      errors.push(`${model}: ${res.code === 429 ? 'limit reached' : `HTTP ${res.code}`}`);
+      errors.push(`${model}: ${res.code === 429 ? 'limit reached' : `HTTP ${res.code}`}${detail(res.text) ? ` (${detail(res.text)})` : ''}`);
+      console.warn('Gemini', model, res.code, detail(res.text));
       if (!helpers.canTryNextModel(res.code, res.text)) break;
     }
     // No picture allowance (common on Google's free tier): a regular Gemini text model describes the drawing instead.
@@ -105,7 +148,7 @@ export function createViewFiller({ call, helpers, renderScene }) {
     let last = 'no text model';
     for (const model of models.slice(0, 4)) {
       let res;
-      try { res = await call('gemini', `/v1beta/models/${encodeURIComponent(model)}:generateContent`, { method: 'POST', body, timeout: 90_000 }); } catch (e) { last = e.message; continue; }
+      try { res = await sendGemini(call, model, body, 150_000); } catch (e) { last = e.message; continue; }
       if (res.code === 404) settings.models.drop('gemini', model);
       if (!res.ok) { last = res.code === 429 ? 'limit reached' : `HTTP ${res.code}`; if (!helpers.canTryNextModel(res.code, res.text)) break; continue; }
       const parts = parse(res.text)?.candidates?.[0]?.content?.parts ?? [];
