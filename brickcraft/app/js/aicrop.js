@@ -1,7 +1,7 @@
 // AI crop: when a photo is added, Gemini finds the object and returns its outline as a mask. BrickCraft keeps only the
 // object, on a transparent background, cropped close. Gemini only: this runs on every upload, so it never asks for Claude.
 
-import { quotaReason, sendGemini } from './ai3d.js?v=16da96db6e';
+import { quotaReason, sendGemini } from './ai3d.js?v=ae58458d59';
 
 /** Set after a daily or free-tier refusal: AI crop stops asking until the page reloads. */
 export class CropPaused extends Error {}
@@ -70,7 +70,34 @@ export function createAiCropper({ call, helpers }) {
     throw new Error(last);
   }
 
+  /** Gemini's outline of the object in `canvas` (w x h), as a mask: 1 = object. Throws with the reason. */
+  async function outline(canvas, w, h) {
+    const blob = await new Promise((r) => canvas.toBlob(r, 'image/png'));
+    const b64 = await new Promise((resolve) => { const fr = new FileReader(); fr.onload = () => resolve(String(fr.result).split(',')[1] ?? ''); fr.readAsDataURL(blob); });
+    return lastSettings ? toMask(await ask(b64, lastSettings), w, h) : Promise.reject(new Error('no settings'));
+  }
+  let lastSettings = null;
+
+  async function toMask({ box, mask }, w, h) {
+    const bx0 = Math.floor((box.x0 / 1000) * w); const by0 = Math.floor((box.y0 / 1000) * h);
+    const bw = Math.max(1, Math.ceil((box.x1 / 1000) * w) - bx0); const bh = Math.max(1, Math.ceil((box.y1 / 1000) * h) - by0);
+    const out = new Uint8Array(w * h);
+    let mb = null;
+    if (mask) { try { mb = await createImageBitmap(new Blob([b64ToBytes(mask)], { type: 'image/png' })); } catch { mb = null; } }
+    if (!mb) { for (let y = by0; y < Math.min(h, by0 + bh); y++) for (let x = bx0; x < Math.min(w, bx0 + bw); x++) out[y * w + x] = 1; return out; }
+    const c = document.createElement('canvas'); c.width = w; c.height = h;
+    const cx = c.getContext('2d', { willReadFrequently: true });
+    cx.drawImage(mb, bx0, by0, bw, bh); mb.close();
+    const d = cx.getImageData(0, 0, w, h).data;
+    let kept = 0;
+    for (let i = 0; i < w * h; i++) { const p = i * 4; if (d[p + 3] >= 128 && Math.max(d[p], d[p + 1], d[p + 2]) >= 128) { out[i] = 1; kept++; } }
+    if (kept < w * h * 0.01) throw new Error('the outline it returned was empty');
+    return out;
+  }
+
   return {
+    outline,
+    use(settings) { lastSettings = settings; },
     /**
      * Returns PNG bytes of just the object (transparent around it, cropped with a small margin),
      * or throws with the reason. `bitmap` is the decoded photo.

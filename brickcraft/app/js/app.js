@@ -1,26 +1,27 @@
 // BrickCraft web UI. All text from files, AI, or the engine is written with textContent.
-import * as helpers from './engine.js?v=16da96db6e';
-import { PROVIDERS, PROVIDER_IDS, createTransport } from './ai.js?v=16da96db6e';
-import { UserError, redact, validateImageBytes } from './security.js?v=16da96db6e';
-import { SCENE_LIMITS, paintScene } from './drawing.js?v=16da96db6e';
-import { KeyStore, MIN_PASSPHRASE, clearVault, decryptKeys, encryptKeys, readVault, writeVault } from './vault.js?v=16da96db6e';
-import { createViewer, decodeFinish, decodeModel } from './viewer3d.js?v=16da96db6e';
-import { createViewFiller, missingSides } from './ai3d.js?v=16da96db6e';
-import { CropPaused, createAiCropper } from './aicrop.js?v=16da96db6e';
-import { LEGACY_DEFAULTS, createModelCatalog, title as modelTitle } from './model-lists.js?v=16da96db6e';
-import { SAMPLES } from './samples.js?v=16da96db6e';
-import { drawLayerPlan } from './layerplan.js?v=16da96db6e';
-import { createEditor } from './editor3d.js?v=16da96db6e';
-import { TrackerAuthError, createPriceChecker, renderGoogleButton } from './pricecheck.js?v=16da96db6e';
-import { DRIVE_WEB_CLIENT_ID } from './drive-config.js?v=16da96db6e';
-import { accountScope, cleanAi, createDeviceKeys } from './device-keys.js?v=16da96db6e';
-import { createLibrary, friendly } from './library.js?v=16da96db6e';
-import { createAccount, authMessage } from './account.js?v=16da96db6e';
-import { createBestKv } from './secure-store.js?v=16da96db6e';
-import { fromB64, randomId } from './secure-format.js?v=16da96db6e';
-import { entryOf } from './shared-sync.js?v=16da96db6e';
-import { FILE_NAME, VaultError, describePayload, openVault, passphraseProblem, sealVault, vaultTheme, webTheme } from './settings-vault.js?v=16da96db6e';
-import { StaleBackupError, backupVault, fetchVault, listVaults, markVaultRestored, trashVaults } from './settings-drive.js?v=16da96db6e';
+import * as helpers from './engine.js?v=ae58458d59';
+import { PROVIDERS, PROVIDER_IDS, createTransport } from './ai.js?v=ae58458d59';
+import { UserError, redact, validateImageBytes } from './security.js?v=ae58458d59';
+import { SCENE_LIMITS, paintScene } from './drawing.js?v=ae58458d59';
+import { KeyStore, MIN_PASSPHRASE, clearVault, decryptKeys, encryptKeys, readVault, writeVault } from './vault.js?v=ae58458d59';
+import { createViewer, decodeFinish, decodeModel } from './viewer3d.js?v=ae58458d59';
+import { createViewFiller, missingSides } from './ai3d.js?v=ae58458d59';
+import { CropPaused, createAiCropper } from './aicrop.js?v=ae58458d59';
+import { openCropEditor } from './cropeditor.js?v=ae58458d59';
+import { LEGACY_DEFAULTS, createModelCatalog, title as modelTitle } from './model-lists.js?v=ae58458d59';
+import { SAMPLES } from './samples.js?v=ae58458d59';
+import { drawLayerPlan } from './layerplan.js?v=ae58458d59';
+import { createEditor } from './editor3d.js?v=ae58458d59';
+import { TrackerAuthError, createPriceChecker, renderGoogleButton } from './pricecheck.js?v=ae58458d59';
+import { DRIVE_WEB_CLIENT_ID } from './drive-config.js?v=ae58458d59';
+import { accountScope, cleanAi, createDeviceKeys } from './device-keys.js?v=ae58458d59';
+import { createLibrary, friendly } from './library.js?v=ae58458d59';
+import { createAccount, authMessage } from './account.js?v=ae58458d59';
+import { createBestKv } from './secure-store.js?v=ae58458d59';
+import { fromB64, randomId } from './secure-format.js?v=ae58458d59';
+import { entryOf } from './shared-sync.js?v=ae58458d59';
+import { FILE_NAME, VaultError, describePayload, openVault, passphraseProblem, sealVault, vaultTheme, webTheme } from './settings-vault.js?v=ae58458d59';
+import { StaleBackupError, backupVault, fetchVault, listVaults, markVaultRestored, trashVaults } from './settings-drive.js?v=ae58458d59';
 
 const $ = (id) => document.getElementById(id);
 function el(tag, props = {}, ...children) {
@@ -55,7 +56,7 @@ function notify(message, isError = false, ms = 9000) {
 }
 
 /* ---------- worker ---------- */
-const worker = new Worker(new URL('./worker.js?v=16da96db6e', import.meta.url), { type: 'module' });
+const worker = new Worker(new URL('./worker.js?v=ae58458d59', import.meta.url), { type: 'module' });
 const waiting = new Map();
 let nextCall = 1;
 worker.onmessage = ({ data }) => {
@@ -176,13 +177,68 @@ async function backgroundCrop(bytes, side, original) {
   }
 }
 
+const cropEditorOn = () => $('cropEditor').checked;
+
+/** Keeps the untouched photo and the editor's outline on the view (this session only), so the cut-out can be re-edited. */
+function keepSource(side, bytes, cut) {
+  const v = state.views.get(side);
+  if (v) { v.source = bytes; v.cut = cut ? { mask: cut.mask, w: cut.w, h: cut.h } : null; }
+}
+
+/** Opens the cut-out editor on `bytes`; resolves to { png, mask, w, h } or null when cancelled. */
+async function editCutout(bytes, side, start) {
+  let bitmap;
+  try { bitmap = await createImageBitmap(new Blob([bytes])); } catch { throw new UserError("BrickCraft couldn't read that image."); }
+  try {
+    const tolerance = Number($('tolerance').value) || 48;
+    return await openCropEditor({
+      source: bitmap,
+      title: `Cut out the ${side.toLowerCase()} photo`,
+      start,
+      autoMask: (rgba, w, h) => {
+        const argb = new Int32Array(w * h);
+        for (let i = 0, p = 0; i < argb.length; i++, p += 4) argb[i] = (rgba[p + 3] << 24) | (rgba[p] << 16) | (rgba[p + 1] << 8) | rgba[p + 2];
+        return Uint8Array.from(helpers.autoMask(argb, w, h, tolerance));
+      },
+      aiOutline: keys.has('gemini') && enabled.has('gemini') ? (canvas, w, h) => { cropper.use(settings); return cropper.outline(canvas, w, h); } : null,
+    });
+  } finally { bitmap.close(); }
+}
+
+/** Re-opens the editor on a photo already added: from the untouched photo when this session has it. */
+async function recut(side) {
+  const v = state.views.get(side);
+  if (!v) return;
+  try {
+    const bytes = v.source ?? fromB64(v.b64);
+    const cut = await editCutout(bytes, side, v.source ? v.cut?.mask ?? null : null);
+    if (!cut) return;
+    const { mirror, rotate, source } = v;
+    await decodeToView(cut.png, side, { mirror, rotate });
+    keepSource(side, source ?? bytes, cut);
+    renderViews();
+    rebuild();
+  } catch (e) {
+    notify(e instanceof UserError ? e.message : "BrickCraft couldn't open the editor for that photo.", true);
+  }
+}
+
 async function addFile(file, side) {
   if (!file) return;
   try {
     const bytes = new Uint8Array(await file.arrayBuffer());
-    // The photo goes in straight away (built-in cut-out), so the next one can be added at once.
-    await decodeToView(bytes, side);
-    if (aiCropOn()) backgroundCrop(bytes, side, state.views.get(side));
+    validateImageBytes(bytes);
+    if (cropEditorOn()) {
+      // The cut-out editor is the main way to separate the object; AI is a button inside it.
+      const cut = await editCutout(bytes, side, null);
+      await decodeToView(cut ? cut.png : bytes, side);
+      keepSource(side, bytes, cut);
+    } else {
+      // No editor: the photo goes in straight away (built-in cut-out); AI crop, if on, replaces it in the background.
+      await decodeToView(bytes, side);
+      keepSource(side, bytes, null);
+      if (aiCropOn()) backgroundCrop(bytes, side, state.views.get(side));
+    }
     if (state.sample) { state.sample = null; library?.detach(); }
     renderViews();
     rebuild();
@@ -202,6 +258,7 @@ function renderViews() {
       tile.append(label, el('button', { class: 'view-thumb', type: 'button', title: 'Replace photo', onclick: () => pick(side) }, img),
         el('div', { class: 'view-actions' },
           el('button', { class: 'icon-btn', type: 'button', title: 'Turn 90°', 'aria-label': `Turn ${side.toLowerCase()} photo`, text: '⟳', onclick: () => { v.rotate = (v.rotate + 1) % 4; renderViews(); rebuild(); } }),
+          el('button', { class: 'icon-btn', type: 'button', title: 'Edit the cut-out', 'aria-label': `Edit the ${side.toLowerCase()} cut-out`, text: '✂', onclick: () => recut(side) }),
           el('button', { class: 'icon-btn', type: 'button', title: 'Flip', 'aria-label': `Flip ${side.toLowerCase()} photo`, text: '⇋', onclick: () => { v.mirror = !v.mirror; renderViews(); rebuild(); } }),
           el('button', { class: 'icon-btn', type: 'button', title: 'Remove', 'aria-label': `Remove ${side.toLowerCase()} photo`, text: '✕', onclick: () => { URL.revokeObjectURL(v.url); state.views.delete(side); renderViews(); rebuild(); } })));
     } else {
@@ -1233,7 +1290,9 @@ async function start() {
   $('aiOrder').value = store.get('brickcraft.aiOrder') ?? 'gemini,claude,openai';
   if (!$('aiOrder').value) $('aiOrder').value = 'gemini,claude,openai';
   $('aiOrder').addEventListener('change', () => { store.set('brickcraft.aiOrder', $('aiOrder').value); persistAi(); });
-  $('aiCrop').checked = store.get('brickcraft.aiCrop') !== 'off';
+  $('aiCrop').checked = store.get('brickcraft.aiCrop') === 'on';
+  $('cropEditor').checked = store.get('brickcraft.cropEditor') !== 'off';
+  $('cropEditor').addEventListener('change', () => store.set('brickcraft.cropEditor', $('cropEditor').checked ? 'on' : 'off'));
   $('aiCrop').addEventListener('change', () => store.set('brickcraft.aiCrop', $('aiCrop').checked ? 'on' : 'off'));
   matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { viewer.draw(); stepViewer.draw(); });
   window.addEventListener('pagehide', () => { keys.clear(); enabled.clear(); });

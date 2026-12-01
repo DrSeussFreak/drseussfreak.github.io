@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; manifest-src 'self'; script-src 'self' https://apis.google.com/js/api.js https://apis.google.com/_/scs/ https://accounts.google.com/gsi/client; style-src 'self' https://accounts.google.com/gsi/style; img-src 'self' blob: data:; worker-src 'self'; connect-src 'self' https://api.anthropic.com https://api.openai.com https://generativelanguage.googleapis.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://www.googleapis.com https://accounts.google.com/gsi/ https://script.google.com https://script.googleusercontent.com; frame-src https://brickcraft-a0770.firebaseapp.com https://accounts.google.com/gsi/; base-uri 'none'; form-action 'none'; object-src 'none'">
-<meta name="brickcraft-version" content="16da96db6e">
+<meta name="brickcraft-version" content="ae58458d59">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
@@ -13,9 +13,9 @@
 <link rel="apple-touch-icon" href="assets/favicon-180.png">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#14213D">
-<link rel="stylesheet" href="styles.css?v=16da96db6e">
-<script src="js/guard.js?v=16da96db6e"></script>
-<script type="module" src="js/boot.js?v=16da96db6e"></script>
+<link rel="stylesheet" href="styles.css?v=ae58458d59">
+<script src="js/guard.js?v=ae58458d59"></script>
+<script type="module" src="js/boot.js?v=ae58458d59"></script>
 </head>
 <body>
 <header class="topbar">
@@ -172,7 +172,8 @@
     <h2>AI keys</h2>
     <div id="providers" class="providers"></div>
     <label class="field">Try AIs in this order<select id="aiOrder"><option value="gemini,claude,openai">Gemini, then Claude, then OpenAI</option><option value="gemini,openai,claude">Gemini, then OpenAI, then Claude</option><option value="claude,gemini,openai">Claude first</option><option value="openai,gemini,claude">OpenAI first</option></select></label>
-    <label class="switch"><input id="aiCrop" type="checkbox" checked><span>AI crop photos as you add them (Gemini cuts out the object and drops the background, bars and buttons)</span></label>
+    <label class="switch"><input id="cropEditor" type="checkbox" checked><span>Open the cut-out editor for each new photo (magic lasso and wand)</span></label>
+    <label class="switch"><input id="aiCrop" type="checkbox"><span>When the editor is off, let Gemini crop new photos in the background (backup)</span></label>
     <div class="vault">
       <h3>Keep keys without signing in</h3>
       <p class="hint">Sign in with Google and your keys load by themselves. Without signing in, you can encrypt them here with a passphrase of at least 10 characters.</p>
