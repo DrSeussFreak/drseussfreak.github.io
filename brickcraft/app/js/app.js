@@ -1,26 +1,26 @@
 // BrickCraft web UI. All text from files, AI, or the engine is written with textContent.
-import * as helpers from './engine.js?v=4d8a3b6866';
-import { PROVIDERS, PROVIDER_IDS, createTransport } from './ai.js?v=4d8a3b6866';
-import { UserError, redact, validateImageBytes } from './security.js?v=4d8a3b6866';
-import { SCENE_LIMITS, paintScene } from './drawing.js?v=4d8a3b6866';
-import { KeyStore, MIN_PASSPHRASE, clearVault, decryptKeys, encryptKeys, readVault, writeVault } from './vault.js?v=4d8a3b6866';
-import { createViewer, decodeFinish, decodeModel } from './viewer3d.js?v=4d8a3b6866';
-import { createViewFiller, missingSides } from './ai3d.js?v=4d8a3b6866';
-import { createAiCropper } from './aicrop.js?v=4d8a3b6866';
-import { LEGACY_DEFAULTS, createModelCatalog, title as modelTitle } from './model-lists.js?v=4d8a3b6866';
-import { SAMPLES } from './samples.js?v=4d8a3b6866';
-import { drawLayerPlan } from './layerplan.js?v=4d8a3b6866';
-import { createEditor } from './editor3d.js?v=4d8a3b6866';
-import { TrackerAuthError, createPriceChecker, renderGoogleButton } from './pricecheck.js?v=4d8a3b6866';
-import { DRIVE_WEB_CLIENT_ID } from './drive-config.js?v=4d8a3b6866';
-import { accountScope, cleanAi, createDeviceKeys } from './device-keys.js?v=4d8a3b6866';
-import { createLibrary, friendly } from './library.js?v=4d8a3b6866';
-import { createAccount, authMessage } from './account.js?v=4d8a3b6866';
-import { createBestKv } from './secure-store.js?v=4d8a3b6866';
-import { fromB64, randomId } from './secure-format.js?v=4d8a3b6866';
-import { entryOf } from './shared-sync.js?v=4d8a3b6866';
-import { FILE_NAME, VaultError, describePayload, openVault, passphraseProblem, sealVault, vaultTheme, webTheme } from './settings-vault.js?v=4d8a3b6866';
-import { StaleBackupError, backupVault, fetchVault, listVaults, markVaultRestored, trashVaults } from './settings-drive.js?v=4d8a3b6866';
+import * as helpers from './engine.js?v=16da96db6e';
+import { PROVIDERS, PROVIDER_IDS, createTransport } from './ai.js?v=16da96db6e';
+import { UserError, redact, validateImageBytes } from './security.js?v=16da96db6e';
+import { SCENE_LIMITS, paintScene } from './drawing.js?v=16da96db6e';
+import { KeyStore, MIN_PASSPHRASE, clearVault, decryptKeys, encryptKeys, readVault, writeVault } from './vault.js?v=16da96db6e';
+import { createViewer, decodeFinish, decodeModel } from './viewer3d.js?v=16da96db6e';
+import { createViewFiller, missingSides } from './ai3d.js?v=16da96db6e';
+import { CropPaused, createAiCropper } from './aicrop.js?v=16da96db6e';
+import { LEGACY_DEFAULTS, createModelCatalog, title as modelTitle } from './model-lists.js?v=16da96db6e';
+import { SAMPLES } from './samples.js?v=16da96db6e';
+import { drawLayerPlan } from './layerplan.js?v=16da96db6e';
+import { createEditor } from './editor3d.js?v=16da96db6e';
+import { TrackerAuthError, createPriceChecker, renderGoogleButton } from './pricecheck.js?v=16da96db6e';
+import { DRIVE_WEB_CLIENT_ID } from './drive-config.js?v=16da96db6e';
+import { accountScope, cleanAi, createDeviceKeys } from './device-keys.js?v=16da96db6e';
+import { createLibrary, friendly } from './library.js?v=16da96db6e';
+import { createAccount, authMessage } from './account.js?v=16da96db6e';
+import { createBestKv } from './secure-store.js?v=16da96db6e';
+import { fromB64, randomId } from './secure-format.js?v=16da96db6e';
+import { entryOf } from './shared-sync.js?v=16da96db6e';
+import { FILE_NAME, VaultError, describePayload, openVault, passphraseProblem, sealVault, vaultTheme, webTheme } from './settings-vault.js?v=16da96db6e';
+import { StaleBackupError, backupVault, fetchVault, listVaults, markVaultRestored, trashVaults } from './settings-drive.js?v=16da96db6e';
 
 const $ = (id) => document.getElementById(id);
 function el(tag, props = {}, ...children) {
@@ -55,7 +55,7 @@ function notify(message, isError = false, ms = 9000) {
 }
 
 /* ---------- worker ---------- */
-const worker = new Worker(new URL('./worker.js?v=4d8a3b6866', import.meta.url), { type: 'module' });
+const worker = new Worker(new URL('./worker.js?v=16da96db6e', import.meta.url), { type: 'module' });
 const waiting = new Map();
 let nextCall = 1;
 worker.onmessage = ({ data }) => {
@@ -148,6 +148,7 @@ async function decodeToView(bytes, side, { fromAi = false, mirror = false, rotat
 }
 
 let cropsRunning = 0;
+let cropPauseShown = false;
 /** Gemini's cut-out replaces the photo when it arrives, unless the photo was changed meanwhile. */
 async function backgroundCrop(bytes, side, original) {
   cropsRunning++;
@@ -162,6 +163,11 @@ async function backgroundCrop(bytes, side, original) {
       rebuild();
     }
   } catch (e) {
+    if (e instanceof CropPaused) {
+      // Said once; later photos just use the built-in cut-out.
+      if (!cropPauseShown) { cropPauseShown = true; notify(`AI crop is paused: ${e.message}. Photos use the built-in cut-out until then.`, true, 16000); }
+      return;
+    }
     notify(`AI crop of the ${side.toLowerCase()} photo didn't work (${redact(e.message || 'unknown error', keys.values()).slice(0, 160)}). It uses the built-in cut-out instead.`, true);
   } finally {
     bitmap?.close();

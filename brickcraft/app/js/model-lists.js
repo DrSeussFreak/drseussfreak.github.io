@@ -1,6 +1,6 @@
 // The AI model dropdowns: which listed models are offered, which one Recommended means, and a day-long cache.
 // Same rules as the Mac app's ModelLists.kt.
-import { toHex } from './secure-format.js?v=4d8a3b6866';
+import { toHex } from './secure-format.js?v=16da96db6e';
 
 export const DAY = 24 * 60 * 60 * 1000;
 export const LIST_PATHS = Object.freeze({ gemini: '/v1beta/models?pageSize=1000', claude: '/v1/models?limit=1000', openai: '/v1/models' });
