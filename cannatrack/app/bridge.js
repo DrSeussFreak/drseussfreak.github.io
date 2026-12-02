@@ -64,7 +64,7 @@ window.ctWeb = (() => {
       try { v == null ? localStorage.removeItem('cannatrack.' + k) : localStorage.setItem('cannatrack.' + k, v); } catch (_) {}
     },
     setUnsaved(v) { unsaved = v; },
-    openUrl(u) { window.open(u, '_blank', 'noopener'); },
+    openUrl(u) { if (u.startsWith('mailto:')) { const a = document.createElement('a'); a.href = u; a.click(); } else window.open(u, '_blank', 'noopener'); },
     setWake(on) {
       wantWake = on;
       if (on) acquireWake(); else if (wakeLock) wakeLock.release();
