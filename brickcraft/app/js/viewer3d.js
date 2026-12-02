@@ -16,6 +16,7 @@ export function decodeModel(model) {
   const round = new Set(model.round ?? []);
   const corner = new Set(model.corner ?? []);
   const slope = new Set(model.slope ?? []);
+  const curved = new Set(model.curved ?? []);
   const list = [];
   for (let i = 0; i < b.length; i += STRIDE) {
     list.push({ id: i / STRIDE, x: b[i], y: b[i + 1], z: b[i + 2], sx: b[i + 3], sz: b[i + 4], color: b[i + 5], floating: (b[i + 6] & 1) === 1, facing: (b[i + 6] >> 1) & 15, h: ((b[i + 6] >> 5) & 7) + 1, part: b[i + 7], round: round.has(b[i + 7]), turn: (b[i + 6] >> 8) & 3 });
@@ -29,8 +30,11 @@ export function decodeModel(model) {
     }
     if (slope.has(br.part)) {
       // 45° slope: turn 0 +x, 1 -x, 2 +z, 3 -z is the way the sloped (studless) cell points.
+      // The studless cells: the sloped row, or every cell of a curved slope; drawn with a profile instead of cubes.
       const [dx, dz] = [[1, 0], [-1, 0], [0, 1], [0, -1]][br.turn];
-      br.wedge = { x: dx > 0 ? br.x + 1 : br.x, z: dz > 0 ? br.z + 1 : br.z, dx, dz };
+      const c = curved.has(br.part);
+      const x = c || dx <= 0 ? br.x : br.x + br.sx - 1, z = c || dz <= 0 ? br.z : br.z + br.sz - 1;
+      br.wedge = { x, z, sx: c || dx === 0 ? br.sx : 1, sz: c || dz === 0 ? br.sz : 1, dx, dz, curved: c };
     }
   }
   return list;
@@ -61,7 +65,7 @@ function buildFaces(model, bricks, maxLayer) {
     const col = bricks[id]?.column;
     if (id < 0 || (col && col[0] === x && col[1] === z)) continue; // round cells are drawn as columns
     const wg = bricks[id]?.wedge;
-    if (wg && wg.x === x && wg.z === z) continue; // sloped cells are drawn as wedges
+    if (wg && x >= wg.x && x < wg.x + wg.sx && z >= wg.z && z < wg.z + wg.sz) continue; // sloped cells are drawn as wedges
     for (let d = 0; d < 6; d++) {
       const { n, a, b } = DIRS[d];
       if (at(x + n[0], y + n[1], z + n[2]) >= 0) continue;
@@ -176,24 +180,31 @@ export function createViewer(canvas, { colorOf, background = () => '#e3dec9' }) 
     for (const br of byId) {
       const wg = br.wedge;
       if (!wg || br.y > layerLimit) continue;
-      const y0 = br.y, y1 = br.y + br.h, yl = y0 + 0.17 * br.h;
+      const y0 = br.y, y1 = br.y + br.h, yl = y0 + (wg.curved ? 0.36 : 0.17) * br.h;
+      const L = wg.dx !== 0 ? wg.sx : wg.sz, V = wg.dx !== 0 ? wg.sz : wg.sx;
       const P = (u, v, y) => {
-        const x = wg.dx > 0 ? wg.x + u : wg.dx < 0 ? wg.x + 1 - u : wg.x + v;
-        const z = wg.dz > 0 ? wg.z + u : wg.dz < 0 ? wg.z + 1 - u : wg.z + v;
+        const x = wg.dx > 0 ? wg.x + u : wg.dx < 0 ? wg.x + L - u : wg.x + v;
+        const z = wg.dz > 0 ? wg.z + u : wg.dz < 0 ? wg.z + L - u : wg.z + v;
         return toScreen(x, y, z);
       };
       const across = wg.dx !== 0 ? [0, 0, 1] : [1, 0, 0];
-      const rise = (y1 - yl) * hs, m = Math.hypot(rise, 1);
-      const polys = [
-        [[P(0, 0, y1), P(0, 1, y1), P(1, 1, yl), P(1, 0, yl)], [wg.dx * rise / m, 1 / m, wg.dz * rise / m]],
-        [[P(1, 0, y0), P(1, 1, y0), P(1, 1, yl), P(1, 0, yl)], [wg.dx, 0, wg.dz]],
-        [[P(0, 0, y0), P(1, 0, y0), P(1, 0, yl), P(0, 0, y1)], across.map((v) => -v)],
-        [[P(0, 1, y0), P(1, 1, y0), P(1, 1, yl), P(0, 1, y1)], across],
-      ];
+      // Profile: straight for 45° slopes, a quarter curve for curved ones.
+      const n = wg.curved ? 6 : 1;
+      const prof = Array.from({ length: n + 1 }, (_, k) => { const t = k / n; return [t * L, wg.curved ? yl + (y1 - yl) * Math.sqrt(1 - t * t) : y1 + (yl - y1) * t]; });
+      const polys = [];
+      for (let k = 0; k < n; k++) {
+        const [u0, h0] = prof[k], [u1, h1] = prof[k + 1];
+        const rise = (h0 - h1) * hs, run = u1 - u0, m = Math.hypot(rise, run);
+        polys.push([[P(u0, 0, h0), P(u0, V, h0), P(u1, V, h1), P(u1, 0, h1)], [wg.dx * rise / m, run / m, wg.dz * rise / m]]);
+      }
+      polys.push([[P(L, 0, y0), P(L, V, y0), P(L, V, yl), P(L, 0, yl)], [wg.dx, 0, wg.dz]]);
+      const side = (v) => [P(0, v, y0), P(L, v, y0), ...prof.slice().reverse().map(([u, h]) => P(u, v, h))];
+      polys.push([side(0), across.map((q) => -q)], [side(V), across]);
+      if (wg.curved) polys.push([[P(0, 0, y0), P(0, V, y0), P(0, V, y1), P(0, 0, y1)], [-wg.dx, 0, -wg.dz]]);
       for (const [pts, n] of polys) {
         const nr = rot(n[0], n[1], n[2]);
         if (nr[2] > 1e-6) continue;
-        list.push({ f: null, wedge: true, pts, depth: pts.reduce((s, p) => s + p[2], 0) / 4, nr, brick: br });
+        list.push({ f: null, wedge: true, pts, depth: pts.reduce((s, p) => s + p[2], 0) / pts.length, nr, brick: br });
       }
     }
     list.sort((p, q) => q.depth - p.depth);

@@ -1,7 +1,7 @@
 // AI crop: when a photo is added, Gemini finds the object and returns its outline as a mask. BrickCraft keeps only the
 // object, on a transparent background, cropped close. Gemini only: this runs on every upload, so it never asks for Claude.
 
-import { quotaReason, sendGemini } from './ai3d.js?v=2da2a26c96';
+import { quotaReason, sendGemini } from './ai3d.js?v=96636e4231';
 
 /** Set after a daily or free-tier refusal: AI crop stops asking until the page reloads. */
 export class CropPaused extends Error {}
