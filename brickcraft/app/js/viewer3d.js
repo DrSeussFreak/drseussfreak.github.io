@@ -15,6 +15,7 @@ export function decodeModel(model) {
   const b = model.bricks;
   const round = new Set(model.round ?? []);
   const corner = new Set(model.corner ?? []);
+  const slope = new Set(model.slope ?? []);
   const list = [];
   for (let i = 0; i < b.length; i += STRIDE) {
     list.push({ id: i / STRIDE, x: b[i], y: b[i + 1], z: b[i + 2], sx: b[i + 3], sz: b[i + 4], color: b[i + 5], floating: (b[i + 6] & 1) === 1, facing: (b[i + 6] >> 1) & 15, h: ((b[i + 6] >> 5) & 7) + 1, part: b[i + 7], round: round.has(b[i + 7]), turn: (b[i + 6] >> 8) & 3 });
@@ -25,6 +26,11 @@ export function decodeModel(model) {
       const rx = br.turn & 1 ? 1 : -1, rz = br.turn & 2 ? 1 : -1;
       br.notch = [br.x + (rx > 0 ? 0 : 1), br.z + (rz > 0 ? 0 : 1)];
       br.column = [br.notch[0] + rx, br.notch[1] + rz];
+    }
+    if (slope.has(br.part)) {
+      // 45° slope: turn 0 +x, 1 -x, 2 +z, 3 -z is the way the sloped (studless) cell points.
+      const [dx, dz] = [[1, 0], [-1, 0], [0, 1], [0, -1]][br.turn];
+      br.wedge = { x: dx > 0 ? br.x + 1 : br.x, z: dz > 0 ? br.z + 1 : br.z, dx, dz };
     }
   }
   return list;
@@ -54,6 +60,8 @@ function buildFaces(model, bricks, maxLayer) {
     const id = owner[idx(x, y, z)];
     const col = bricks[id]?.column;
     if (id < 0 || (col && col[0] === x && col[1] === z)) continue; // round cells are drawn as columns
+    const wg = bricks[id]?.wedge;
+    if (wg && wg.x === x && wg.z === z) continue; // sloped cells are drawn as wedges
     for (let d = 0; d < 6; d++) {
       const { n, a, b } = DIRS[d];
       if (at(x + n[0], y + n[1], z + n[2]) >= 0) continue;
@@ -164,11 +172,35 @@ export function createViewer(canvas, { colorOf, background = () => '#e3dec9' }) 
         list.push({ f: null, top: true, pts, depth: pts.reduce((s, p) => s + p[2], 0) / 8 - 1e-3, nr: up, brick: br });
       }
     }
+    // Slopes: the sloped cell is a wedge, from the top at the stud side down to a low lip on the outer side.
+    for (const br of byId) {
+      const wg = br.wedge;
+      if (!wg || br.y > layerLimit) continue;
+      const y0 = br.y, y1 = br.y + br.h, yl = y0 + 0.17 * br.h;
+      const P = (u, v, y) => {
+        const x = wg.dx > 0 ? wg.x + u : wg.dx < 0 ? wg.x + 1 - u : wg.x + v;
+        const z = wg.dz > 0 ? wg.z + u : wg.dz < 0 ? wg.z + 1 - u : wg.z + v;
+        return toScreen(x, y, z);
+      };
+      const across = wg.dx !== 0 ? [0, 0, 1] : [1, 0, 0];
+      const rise = (y1 - yl) * hs, m = Math.hypot(rise, 1);
+      const polys = [
+        [[P(0, 0, y1), P(0, 1, y1), P(1, 1, yl), P(1, 0, yl)], [wg.dx * rise / m, 1 / m, wg.dz * rise / m]],
+        [[P(1, 0, y0), P(1, 1, y0), P(1, 1, yl), P(1, 0, yl)], [wg.dx, 0, wg.dz]],
+        [[P(0, 0, y0), P(1, 0, y0), P(1, 0, yl), P(0, 0, y1)], across.map((v) => -v)],
+        [[P(0, 1, y0), P(1, 1, y0), P(1, 1, yl), P(0, 1, y1)], across],
+      ];
+      for (const [pts, n] of polys) {
+        const nr = rot(n[0], n[1], n[2]);
+        if (nr[2] > 1e-6) continue;
+        list.push({ f: null, wedge: true, pts, depth: pts.reduce((s, p) => s + p[2], 0) / 4, nr, brick: br });
+      }
+    }
     list.sort((p, q) => q.depth - p.depth);
     const studR = scale * 0.3;
     const bgRgb = (() => { const m = /#(..)(..)(..)/.exec(background()); return m ? [1, 2, 3].map((i) => parseInt(m[i], 16)) : [227, 222, 201]; })();
     ctx.lineJoin = 'round';
-    for (const { f, pts, nr, brick, top } of list) {
+    for (const { f, pts, nr, brick, top, wedge } of list) {
       const lit = Math.max(0, nr[0] * light[0] + nr[1] * light[1] + nr[2] * light[2]);
       const fade = currentLayer >= 0 && brick.y < currentLayer ? 0.55 : 0;
       const hex = colorOf(brick.color);
@@ -180,6 +212,12 @@ export function createViewer(canvas, { colorOf, background = () => '#e3dec9' }) 
       ctx.fillStyle = shade(hex, 0.78 + 0.3 * lit, fade, bgRgb);
       ctx.fill();
       if (!f) {
+        if (wedge) {
+          ctx.strokeStyle = currentLayer >= 0 && brick.floating && brick.y === currentLayer ? '#e11d48' : shade(hex, 0.45, fade, bgRgb);
+          ctx.lineWidth = Math.max(0.6, Math.min(2, scale / 18));
+          ctx.stroke();
+          continue;
+        }
         if (!top) continue;
         ctx.strokeStyle = currentLayer >= 0 && brick.floating && brick.y === currentLayer ? '#e11d48' : shade(hex, 0.45, fade, bgRgb);
         ctx.lineWidth = Math.max(0.6, Math.min(2, scale / 18));

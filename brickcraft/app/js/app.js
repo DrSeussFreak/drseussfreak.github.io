@@ -1,27 +1,27 @@
 // BrickCraft web UI. All text from files, AI, or the engine is written with textContent.
-import * as helpers from './engine.js?v=3026f9162e';
-import { PROVIDERS, PROVIDER_IDS, createTransport } from './ai.js?v=3026f9162e';
-import { UserError, redact, validateImageBytes } from './security.js?v=3026f9162e';
-import { SCENE_LIMITS, paintScene } from './drawing.js?v=3026f9162e';
-import { KeyStore, MIN_PASSPHRASE, clearVault, decryptKeys, encryptKeys, readVault, writeVault } from './vault.js?v=3026f9162e';
-import { createViewer, decodeFinish, decodeModel } from './viewer3d.js?v=3026f9162e';
-import { createViewFiller, missingSides } from './ai3d.js?v=3026f9162e';
-import { CropPaused, createAiCropper } from './aicrop.js?v=3026f9162e';
-import { openCropEditor } from './cropeditor.js?v=3026f9162e';
-import { LEGACY_DEFAULTS, createModelCatalog, title as modelTitle } from './model-lists.js?v=3026f9162e';
-import { SAMPLES } from './samples.js?v=3026f9162e';
-import { drawLayerPlan } from './layerplan.js?v=3026f9162e';
-import { createEditor } from './editor3d.js?v=3026f9162e';
-import { TrackerAuthError, createPriceChecker, renderGoogleButton } from './pricecheck.js?v=3026f9162e';
-import { DRIVE_WEB_CLIENT_ID } from './drive-config.js?v=3026f9162e';
-import { accountScope, cleanAi, createDeviceKeys } from './device-keys.js?v=3026f9162e';
-import { createLibrary, friendly } from './library.js?v=3026f9162e';
-import { createAccount, authMessage } from './account.js?v=3026f9162e';
-import { createBestKv } from './secure-store.js?v=3026f9162e';
-import { fromB64, randomId } from './secure-format.js?v=3026f9162e';
-import { entryOf } from './shared-sync.js?v=3026f9162e';
-import { FILE_NAME, VaultError, describePayload, openVault, passphraseProblem, sealVault, vaultTheme, webTheme } from './settings-vault.js?v=3026f9162e';
-import { StaleBackupError, backupVault, fetchVault, listVaults, markVaultRestored, trashVaults } from './settings-drive.js?v=3026f9162e';
+import * as helpers from './engine.js?v=2da2a26c96';
+import { PROVIDERS, PROVIDER_IDS, createTransport } from './ai.js?v=2da2a26c96';
+import { UserError, redact, validateImageBytes } from './security.js?v=2da2a26c96';
+import { SCENE_LIMITS, paintScene } from './drawing.js?v=2da2a26c96';
+import { KeyStore, MIN_PASSPHRASE, clearVault, decryptKeys, encryptKeys, readVault, writeVault } from './vault.js?v=2da2a26c96';
+import { createViewer, decodeFinish, decodeModel } from './viewer3d.js?v=2da2a26c96';
+import { createViewFiller, missingSides } from './ai3d.js?v=2da2a26c96';
+import { CropPaused, createAiCropper } from './aicrop.js?v=2da2a26c96';
+import { openCropEditor } from './cropeditor.js?v=2da2a26c96';
+import { LEGACY_DEFAULTS, createModelCatalog, title as modelTitle } from './model-lists.js?v=2da2a26c96';
+import { SAMPLES } from './samples.js?v=2da2a26c96';
+import { drawLayerPlan } from './layerplan.js?v=2da2a26c96';
+import { createEditor } from './editor3d.js?v=2da2a26c96';
+import { TrackerAuthError, createPriceChecker, renderGoogleButton } from './pricecheck.js?v=2da2a26c96';
+import { DRIVE_WEB_CLIENT_ID } from './drive-config.js?v=2da2a26c96';
+import { accountScope, cleanAi, createDeviceKeys } from './device-keys.js?v=2da2a26c96';
+import { createLibrary, friendly } from './library.js?v=2da2a26c96';
+import { createAccount, authMessage } from './account.js?v=2da2a26c96';
+import { createBestKv } from './secure-store.js?v=2da2a26c96';
+import { fromB64, randomId } from './secure-format.js?v=2da2a26c96';
+import { entryOf } from './shared-sync.js?v=2da2a26c96';
+import { FILE_NAME, VaultError, describePayload, openVault, passphraseProblem, sealVault, vaultTheme, webTheme } from './settings-vault.js?v=2da2a26c96';
+import { StaleBackupError, backupVault, fetchVault, listVaults, markVaultRestored, trashVaults } from './settings-drive.js?v=2da2a26c96';
 
 const $ = (id) => document.getElementById(id);
 function el(tag, props = {}, ...children) {
@@ -56,7 +56,7 @@ function notify(message, isError = false, ms = 9000) {
 }
 
 /* ---------- worker ---------- */
-const worker = new Worker(new URL('./worker.js?v=3026f9162e', import.meta.url), { type: 'module' });
+const worker = new Worker(new URL('./worker.js?v=2da2a26c96', import.meta.url), { type: 'module' });
 const waiting = new Map();
 let nextCall = 1;
 worker.onmessage = ({ data }) => {
@@ -290,6 +290,7 @@ function readConfig() {
     tolerance: Number($('tolerance').value), depth: Number($('depth').value), clean: $('clean').checked, guess: $('guess').value,
     shape: Number($('shape').value), snot: $('snot').checked, tileTop: $('tileTop').checked, edits: state.edits ?? '',
     roundCorners: $('roundCorners').checked,
+    slopes: $('slopes').checked,
     costs: state.livePrices ? (state.cheaper ? 'opt|' : '') + Object.entries(state.livePrices).map(([k, v]) => `${k}=${v}`).join(',') : '',
   };
 }
@@ -385,8 +386,8 @@ function renderParts() {
 
 /* ---------- guide ---------- */
 // Part3D order in the engine.
-const PART_IDS = ['3001', '3002', '3003', '3008', '3009', '3010', '3622', '3004', '3005', '3020', '3021', '3022', '3460', '3666', '3710', '3623', '3023', '3024', '87087', '4733', '3070b', '3069b', '3068b', '3062b', '4073', '98138', '3063b', '79491', '25269'];
-const PART_TITLES = ['Brick 2x4', 'Brick 2x3', 'Brick 2x2', 'Brick 1x8', 'Brick 1x6', 'Brick 1x4', 'Brick 1x3', 'Brick 1x2', 'Brick 1x1', 'Plate 2x4', 'Plate 2x3', 'Plate 2x2', 'Plate 1x8', 'Plate 1x6', 'Plate 1x4', 'Plate 1x3', 'Plate 1x2', 'Plate 1x1', 'Brick 1x1 with Stud on 1 Side', 'Brick 1x1 with Studs on 4 Sides', 'Tile 1x1', 'Tile 1x2', 'Tile 2x2', 'Brick Round 1x1', 'Plate Round 1x1', 'Tile Round 1x1', 'Brick Round Corner 2x2 Macaroni', 'Plate Round Corner 2x2', 'Tile Round 1x1 Quarter'];
+const PART_IDS = ['3001', '3002', '3003', '3008', '3009', '3010', '3622', '3004', '3005', '3020', '3021', '3022', '3460', '3666', '3710', '3623', '3023', '3024', '87087', '4733', '3070b', '3069b', '3068b', '3062b', '4073', '98138', '3063b', '79491', '25269', '3040'];
+const PART_TITLES = ['Brick 2x4', 'Brick 2x3', 'Brick 2x2', 'Brick 1x8', 'Brick 1x6', 'Brick 1x4', 'Brick 1x3', 'Brick 1x2', 'Brick 1x1', 'Plate 2x4', 'Plate 2x3', 'Plate 2x2', 'Plate 1x8', 'Plate 1x6', 'Plate 1x4', 'Plate 1x3', 'Plate 1x2', 'Plate 1x1', 'Brick 1x1 with Stud on 1 Side', 'Brick 1x1 with Studs on 4 Sides', 'Tile 1x1', 'Tile 1x2', 'Tile 2x2', 'Brick Round 1x1', 'Plate Round 1x1', 'Tile Round 1x1', 'Brick Round Corner 2x2 Macaroni', 'Plate Round Corner 2x2', 'Tile Round 1x1 Quarter', 'Slope 45 2x1'];
 
 function renderStep() {
   const m = state.model;
@@ -791,7 +792,7 @@ async function applyProject(data) {
     const c = data.settings;
     $('longest').value = String(c.longest); $('unit').value = c.unit; $('palette').value = c.palette; $('hollow').checked = c.hollow;
     $('tolerance').value = String(c.tolerance); $('depth').value = String(c.depth); $('clean').checked = c.clean; $('guess').value = c.guess ?? 'SOFT';
-    $('shape').value = String(c.shape ?? 0); $('snot').checked = Boolean(c.snot); $('tileTop').checked = Boolean(c.tileTop); $('roundCorners').checked = Boolean(c.roundCorners);
+    $('shape').value = String(c.shape ?? 0); $('snot').checked = Boolean(c.snot); $('tileTop').checked = Boolean(c.tileTop); $('roundCorners').checked = Boolean(c.roundCorners); $('slopes').checked = Boolean(c.slopes);
     state.edits = c.edits ?? '';
     for (const id of ['longest', 'tolerance', 'depth', 'shape']) $(id).dispatchEvent(new Event('input'));
     state.sample = null;
@@ -867,7 +868,7 @@ function setupAccount() {
 
 /* ---------- build defaults ---------- */
 const DEFAULTS_KEY = 'brickcraft.buildDefaults';
-const FACTORY = Object.freeze({ longest: 24, unit: 'BRICK', palette: 'OFFICIAL_ACTIVE', hollow: false, tolerance: 48, depth: 0.35, clean: true, guess: 'SOFT', shape: 0, snot: false, tileTop: false, roundCorners: false });
+const FACTORY = Object.freeze({ longest: 24, unit: 'BRICK', palette: 'OFFICIAL_ACTIVE', hollow: false, tolerance: 48, depth: 0.35, clean: true, guess: 'SOFT', shape: 0, snot: false, tileTop: false, roundCorners: false, slopes: false });
 
 function readDefaults() {
   try {
@@ -882,7 +883,7 @@ function readDefaults() {
       depth: typeof d.depth === 'number' && d.depth >= 0.1 && d.depth <= 1.5 ? d.depth : FACTORY.depth,
       clean: typeof d.clean === 'boolean' ? d.clean : FACTORY.clean,
       guess: ['BOXY', 'SOFT', 'ROUND'].includes(d.guess) ? d.guess : FACTORY.guess,
-      shape: Number.isInteger(d.shape) && d.shape >= -3 && d.shape <= 3 ? d.shape : 0, snot: d.snot === true, tileTop: d.tileTop === true, roundCorners: d.roundCorners === true,
+      shape: Number.isInteger(d.shape) && d.shape >= -3 && d.shape <= 3 ? d.shape : 0, snot: d.snot === true, tileTop: d.tileTop === true, roundCorners: d.roundCorners === true, slopes: d.slopes === true,
     };
   } catch { return { ...FACTORY }; }
 }
@@ -891,7 +892,7 @@ function applySettings(c) {
   $('longest').value = String(c.longest); $('unit').value = c.unit;
   if ([...$('palette').options].some((o) => o.value === c.palette)) $('palette').value = c.palette;
   $('hollow').checked = c.hollow; $('tolerance').value = String(c.tolerance); $('depth').value = String(c.depth); $('clean').checked = c.clean; $('guess').value = c.guess ?? 'SOFT';
-  $('shape').value = String(c.shape ?? 0); $('snot').checked = Boolean(c.snot); $('tileTop').checked = Boolean(c.tileTop); $('roundCorners').checked = Boolean(c.roundCorners);
+  $('shape').value = String(c.shape ?? 0); $('snot').checked = Boolean(c.snot); $('tileTop').checked = Boolean(c.tileTop); $('roundCorners').checked = Boolean(c.roundCorners); $('slopes').checked = Boolean(c.slopes);
   for (const id of ['longest', 'tolerance', 'depth', 'shape']) $(id).dispatchEvent(new Event('input'));
 }
 
@@ -1266,7 +1267,7 @@ async function start() {
     $(id).addEventListener('input', () => { update(); rebuild(); });
     update();
   }
-  for (const id of ['unit', 'palette', 'hollow', 'clean', 'guess', 'snot', 'tileTop', 'roundCorners']) $(id).addEventListener('change', rebuild);
+  for (const id of ['unit', 'palette', 'hollow', 'clean', 'guess', 'snot', 'tileTop', 'roundCorners', 'slopes']) $(id).addEventListener('change', rebuild);
   setupRoundCatalog();
 
   for (const t of TABS) $(`tabbtn-${t}`).addEventListener('click', () => showTab(t));
@@ -1325,7 +1326,7 @@ start().catch(() => notify('BrickCraft could not start. Reload the page.', true)
 /* ---------- part catalog (rounded edges) ---------- */
 // The user's own Rebrickable elements.csv (or the .tar.gz holding it). Only the round parts' colours are kept, on this device.
 const ROUND_KEY = 'brickcraft.roundColors';
-const ROUND_RB = new Set(['3062b', '6141', '98138', '3063b', '79491', '25269']);
+const ROUND_RB = new Set(['3062b', '6141', '98138', '3063b', '79491', '25269', '3040b']);
 const roundCatalog = {
   get() { try { const v = localStorage.getItem(ROUND_KEY) ?? ''; return /^[\w=,;]{0,20000}$/.test(v) ? v : ''; } catch { return ''; } },
   set(v) { try { localStorage.setItem(ROUND_KEY, v); } catch { /* storage full or blocked */ } },

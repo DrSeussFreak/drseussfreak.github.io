@@ -1,2 +1,2 @@
 // The app, its worker, and its key handling only start in a top-level window.
-if (document.documentElement.classList.contains('unframed')) import('./app.js?v=3026f9162e');
+if (document.documentElement.classList.contains('unframed')) import('./app.js?v=2da2a26c96');
