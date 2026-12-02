@@ -98,9 +98,22 @@ function imageError(title, code, body) {
   return detail ? `${title} HTTP ${code}: ${detail}` : `${title} couldn't create the image (HTTP ${code}).`;
 }
 
-/** Provider calls. `helpers` are the compiled Kotlin model-ordering and prompt functions. */
-export function createClients({ call, helpers, catalog }) {
+const CLAUDE_DECLINED = 'Claude was skipped. Nothing was sent to it.';
+
+/**
+ * Provider calls. `helpers` are the compiled Kotlin model-ordering and prompt functions.
+ * `confirmClaude({ purpose, model })` asks the person; only a `true` answer lets a Claude generation be sent.
+ */
+export function createClients({ call, helpers, catalog, confirmClaude = async () => false }) {
   const modelCache = new Map();
+  let questions = Promise.resolve();
+
+  /** One question at a time. */
+  function approveClaude(question) {
+    const answer = questions.then(() => confirmClaude(question));
+    questions = answer.catch(() => {});
+    return answer;
+  }
 
   async function geminiModels(key) {
     if (modelCache.get('key') === key && Date.now() - modelCache.get('at') < 24 * 60 * 60 * 1000) return modelCache.get('ids');
@@ -182,10 +195,14 @@ export function createClients({ call, helpers, catalog }) {
     }
   }
 
-  const askClaude = (settings, system, prompt, maxTokens = 4096, timeout = TEXT_TIMEOUT) => withRecommendedFallback(
-    'claude', settings.claudeModel.trim() || helpers.defaultModel('claude'),
-    (model) => sendClaude(model, system, prompt, maxTokens, timeout),
-  );
+  /** Every Claude generation goes through here, so this is the one place that asks. `purpose` finishes "…to ___." */
+  async function askClaude(settings, system, prompt, purpose, maxTokens = 4096, timeout = TEXT_TIMEOUT) {
+    if (!settings.keys.get('claude')) throw new ApiError('Claude key is missing.');
+    const choice = settings.claudeModel.trim() || helpers.defaultModel('claude');
+    if (await approveClaude({ purpose, model: choice }) !== true) throw new ApiError(CLAUDE_DECLINED);
+    // The one approval covers the retry with Recommended when the picked model is gone.
+    return withRecommendedFallback('claude', choice, (model) => sendClaude(model, system, prompt, maxTokens, timeout));
+  }
 
   async function sendClaude(model, system, prompt, maxTokens, timeout) {
     const useFallback = !model.includes('haiku');
@@ -273,20 +290,23 @@ export function createClients({ call, helpers, catalog }) {
     return decodeBase64Image(encoded).bytes;
   }
 
-  async function imageClaude(settings, prompt, renderScene) {
-    const text = await askClaude(settings, helpers.drawingInstructions(), `Draw this for a brick mosaic: ${prompt}`, 12_000, IMAGE_TIMEOUT);
+  async function imageClaude(settings, prompt, renderScene, backup) {
+    const purpose = backup ? 'draw your image as a backup, because no other selected AI made one' : 'draw your image';
+    const text = await askClaude(settings, helpers.drawingInstructions(), `Draw this for a brick mosaic: ${prompt}`, purpose, 12_000, IMAGE_TIMEOUT);
     return renderScene(parseDrawing(text));
   }
 
   return {
-    ask(provider, settings, system, prompt) {
+    ask(provider, settings, system, prompt, { backup = false } = {}) {
       if (provider === 'gemini') return askGemini(settings, system, prompt);
-      if (provider === 'claude') return askClaude(settings, system, prompt);
+      if (provider === 'claude') {
+        return askClaude(settings, system, prompt, backup ? 'answer your chat question as a backup, because no other selected AI answered' : 'answer your chat question');
+      }
       return askOpenAi(settings, system, prompt);
     },
-    createImage(provider, settings, prompt, renderScene) {
+    createImage(provider, settings, prompt, renderScene, { backup = false } = {}) {
       if (provider === 'gemini') return imageGemini(settings, prompt);
-      if (provider === 'claude') return imageClaude(settings, prompt, renderScene);
+      if (provider === 'claude') return imageClaude(settings, prompt, renderScene, backup);
       return imageOpenAi(settings, prompt);
     },
     forgetModels() { modelCache.clear(); },
@@ -333,11 +353,11 @@ export function createCoordinator({ clients, verifyImage, renderScene, onChange 
     return user;
   };
 
-  async function askRound(providers, settings, system, prompt) {
+  async function askRound(providers, settings, system, prompt, backup = false) {
     const replies = addReplies(providers, '');
     const results = await Promise.all(replies.map(async (reply) => {
       try {
-        const text = await clients.ask(reply.provider, settings, system, prompt);
+        const text = await clients.ask(reply.provider, settings, system, prompt, { backup });
         update(reply.id, { text, isPending: false });
         return true;
       } catch (e) {
@@ -348,14 +368,14 @@ export function createCoordinator({ clients, verifyImage, renderScene, onChange 
     return results.some(Boolean);
   }
 
-  async function imageRound(providers, settings, prompt) {
+  async function imageRound(providers, settings, prompt, backup = false) {
     if (providers.length === 0) return false;
     const replies = providers.map((provider) => ({ id: nextId++, provider, text: provider === 'claude' ? 'Drawing image…' : 'Creating image…', isPending: true, isError: false, isUser: false }));
     turns = [...turns, ...replies];
     emit();
     const results = await Promise.all(replies.map(async (reply) => {
       try {
-        const bytes = await clients.createImage(reply.provider, settings, prompt, renderScene);
+        const bytes = await clients.createImage(reply.provider, settings, prompt, renderScene, { backup });
         const image = await verifyImage(bytes);
         update(reply.id, { text: "Here's your image.", isPending: false, image });
         return true;
@@ -379,7 +399,7 @@ export function createCoordinator({ clients, verifyImage, renderScene, onChange 
       const user = start(text);
       const answered = await askRound(providers, settings, system, text);
       const backups = settings.withKeys().filter((p) => !providers.includes(p));
-      if (!answered && backups.length) await askRound(backups, settings, system, text);
+      if (!answered && backups.length) await askRound(backups, settings, system, text, true);
       finish(user.id);
       return null;
     },
@@ -392,7 +412,7 @@ export function createCoordinator({ clients, verifyImage, renderScene, onChange 
       if (creators.length === 0 && backups.length === 0) return 'To create images, add a Gemini, Claude, or OpenAI key above.';
       const user = start(text);
       const made = await imageRound(creators, settings, text);
-      if (!made && backups.length) await imageRound(backups, settings, text);
+      if (!made && backups.length) await imageRound(backups, settings, text, true);
       finish(user.id);
       return null;
     },
