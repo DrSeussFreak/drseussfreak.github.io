@@ -274,9 +274,9 @@ export function validateSettings(s) {
   if (typeof s.hollow !== 'boolean' || typeof s.clean !== 'boolean' || !whole(s.tolerance, 4, 160) || !inRange(s.depth, 0.05, 2)) throw bad();
   if (s.guess !== undefined && !['BOXY', 'SOFT', 'ROUND'].includes(s.guess)) throw bad();
   if (s.shape !== undefined && !whole(s.shape, -3, 3)) throw bad();
-  if ((s.snot !== undefined && typeof s.snot !== 'boolean') || (s.tileTop !== undefined && typeof s.tileTop !== 'boolean')) throw bad();
+  if ((s.snot !== undefined && typeof s.snot !== 'boolean') || (s.tileTop !== undefined && typeof s.tileTop !== 'boolean') || (s.roundCorners !== undefined && typeof s.roundCorners !== 'boolean')) throw bad();
   if (s.edits !== undefined && (typeof s.edits !== 'string' || s.edits.length > 400000 || !/^(\d{1,3},\d{1,3},\d{1,3};[\d:,]*)?$/.test(s.edits))) throw bad();
-  return { longest: s.longest, unit: s.unit, palette: s.palette, hollow: s.hollow, tolerance: s.tolerance, depth: s.depth, clean: s.clean, guess: s.guess ?? 'SOFT', shape: s.shape ?? 0, snot: s.snot ?? false, tileTop: s.tileTop ?? false, edits: s.edits ?? '' };
+  return { longest: s.longest, unit: s.unit, palette: s.palette, hollow: s.hollow, tolerance: s.tolerance, depth: s.depth, clean: s.clean, guess: s.guess ?? 'SOFT', shape: s.shape ?? 0, snot: s.snot ?? false, tileTop: s.tileTop ?? false, roundCorners: s.roundCorners ?? false, edits: s.edits ?? '' };
 }
 
 function validateView(v) {
