@@ -1,7 +1,7 @@
 // Asks an AI to picture the object from a side the user has no photo of.
 // Gemini returns a picture; Claude and OpenAI describe one as drawing commands that BrickCraft paints.
-import { decodeBase64Image, LIMITS } from './security.js?v=34318b8c74';
-import { parseDrawing } from './drawing.js?v=34318b8c74';
+import { decodeBase64Image, LIMITS } from './security.js?v=3026f9162e';
+import { parseDrawing } from './drawing.js?v=3026f9162e';
 
 export /** Picture models that refused on a daily or free-tier quota; skipped until the page reloads. */
 const quotaRefused = new Set();

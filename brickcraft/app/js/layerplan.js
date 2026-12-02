@@ -69,8 +69,11 @@ export function drawLayerPlan(canvas, model, bricks, layer, colorOf, { backgroun
     const c = rgb(colorOf(b.color));
     const x0 = X(b.x); const y0 = Y(b.z + b.sz - 1);
     ctx.fillStyle = css(c);
-    ctx.fillRect(x0, y0, b.sx * s, b.sz * s);
+    const isNotch = (dx, dz) => b.notch && b.notch[0] === b.x + dx && b.notch[1] === b.z + dz;
+    if (!b.notch) ctx.fillRect(x0, y0, b.sx * s, b.sz * s);
+    else for (let dx = 0; dx < 2; dx++) for (let dz = 0; dz < 2; dz++) if (!isNotch(dx, dz)) ctx.fillRect(X(b.x + dx), Y(b.z + dz), s, s);
     for (let dx = 0; dx < b.sx; dx++) for (let dz = 0; dz < b.sz; dz++) {
+      if (isNotch(dx, dz)) continue;
       const cx = X(b.x + dx) + s / 2; const cy = Y(b.z + dz) + s / 2;
       if (s >= 7) stud(cx, cy, s * 0.3, css(mix(c, [255, 255, 255], 0.22)), css(mix(c, [0, 0, 0], 0.35)));
       if (supported(b.x + dx, b.z + dz)) {

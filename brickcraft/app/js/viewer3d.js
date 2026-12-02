@@ -7,16 +7,25 @@ const STRIDE = 8; // x, y, z, sizeX, sizeZ, colorId, floating, part
 export function decodeFinish(model) {
   const f = model.finish ?? [];
   const out = [];
-  for (let i = 0; i < f.length; i += STRIDE) out.push({ x: f[i], y: f[i + 1], z: f[i + 2], sx: f[i + 3], sz: f[i + 4], color: f[i + 5], facing: f[i + 6], part: f[i + 7] });
+  for (let i = 0; i < f.length; i += STRIDE) out.push({ x: f[i], y: f[i + 1], z: f[i + 2], sx: f[i + 3], sz: f[i + 4], color: f[i + 5], facing: f[i + 6] & 255, turn: (f[i + 6] >> 8) & 3, part: f[i + 7] });
   return out;
 }
 
 export function decodeModel(model) {
   const b = model.bricks;
   const round = new Set(model.round ?? []);
+  const corner = new Set(model.corner ?? []);
   const list = [];
   for (let i = 0; i < b.length; i += STRIDE) {
-    list.push({ id: i / STRIDE, x: b[i], y: b[i + 1], z: b[i + 2], sx: b[i + 3], sz: b[i + 4], color: b[i + 5], floating: (b[i + 6] & 1) === 1, facing: (b[i + 6] >> 1) & 15, h: ((b[i + 6] >> 5) & 7) + 1, part: b[i + 7], round: round.has(b[i + 7]) });
+    list.push({ id: i / STRIDE, x: b[i], y: b[i + 1], z: b[i + 2], sx: b[i + 3], sz: b[i + 4], color: b[i + 5], floating: (b[i + 6] & 1) === 1, facing: (b[i + 6] >> 1) & 15, h: ((b[i + 6] >> 5) & 7) + 1, part: b[i + 7], round: round.has(b[i + 7]), turn: (b[i + 6] >> 8) & 3 });
+    const br = list[list.length - 1];
+    if (round.has(br.part)) br.column = [br.x, br.z];
+    if (corner.has(br.part) && br.sx === 2) {
+      // 2x2 round corner: an empty inner cell, and a rounded outer cell drawn as a column.
+      const rx = br.turn & 1 ? 1 : -1, rz = br.turn & 2 ? 1 : -1;
+      br.notch = [br.x + (rx > 0 ? 0 : 1), br.z + (rz > 0 ? 0 : 1)];
+      br.column = [br.notch[0] + rx, br.notch[1] + rz];
+    }
   }
   return list;
 }
@@ -37,13 +46,14 @@ function buildFaces(model, bricks, maxLayer) {
   const idx = (x, y, z) => (y * D + z) * W + x;
   for (const br of bricks) {
     if (br.y > maxLayer) continue;
-    for (let dy = 0; dy < br.h && br.y + dy <= maxLayer; dy++) for (let dz = 0; dz < br.sz; dz++) for (let dx = 0; dx < br.sx; dx++) owner[idx(br.x + dx, br.y + dy, br.z + dz)] = br.id;
+    for (let dy = 0; dy < br.h && br.y + dy <= maxLayer; dy++) for (let dz = 0; dz < br.sz; dz++) for (let dx = 0; dx < br.sx; dx++) if (!br.notch || br.notch[0] !== br.x + dx || br.notch[1] !== br.z + dz) owner[idx(br.x + dx, br.y + dy, br.z + dz)] = br.id;
   }
   const at = (x, y, z) => (x < 0 || y < 0 || z < 0 || x >= W || y >= H || z >= D ? -1 : owner[idx(x, y, z)]);
   const faces = [];
   for (let y = 0; y <= Math.min(maxLayer, H - 1); y++) for (let z = 0; z < D; z++) for (let x = 0; x < W; x++) {
     const id = owner[idx(x, y, z)];
-    if (id < 0 || bricks[id]?.round) continue; // round parts are drawn as columns
+    const col = bricks[id]?.column;
+    if (id < 0 || (col && col[0] === x && col[1] === z)) continue; // round cells are drawn as columns
     for (let d = 0; d < 6; d++) {
       const { n, a, b } = DIRS[d];
       if (at(x + n[0], y + n[1], z + n[2]) >= 0) continue;
@@ -138,8 +148,8 @@ export function createViewer(canvas, { colorOf, background = () => '#e3dec9' }) 
     // Round parts: an eight-sided column instead of a cube.
     const ang = Array.from({ length: 9 }, (_, k) => (k + 0.5) * Math.PI / 4);
     for (const br of byId) {
-      if (!br.round || br.y > layerLimit) continue;
-      const cx = br.x + 0.5, cz = br.z + 0.5, y0 = br.y, y1 = br.y + br.h;
+      if (!br.column || br.y > layerLimit) continue;
+      const cx = br.column[0] + 0.5, cz = br.column[1] + 0.5, y0 = br.y, y1 = br.y + br.h;
       const pt = (a, y) => toScreen(cx + 0.48 * Math.cos(a), y, cz + 0.48 * Math.sin(a));
       for (let k = 0; k < 8; k++) {
         const mid = (ang[k] + ang[k + 1]) / 2;
@@ -175,9 +185,10 @@ export function createViewer(canvas, { colorOf, background = () => '#e3dec9' }) 
         ctx.lineWidth = Math.max(0.6, Math.min(2, scale / 18));
         ctx.stroke();
         const ty = brick.y + brick.h - 1;
-        if (studR > 2.2 && nr[2] < -0.15 && !tiled.has(`${brick.x},${ty},${brick.z}`)) {
-          const c = toScreen(brick.x + 0.5, ty + 1, brick.z + 0.5);
-          const upc = toScreen(brick.x + 0.5, ty + 1 + 0.21 / hs, brick.z + 0.5);
+        const [kx, kz] = brick.column;
+        if (studR > 2.2 && nr[2] < -0.15 && brick.round && !tiled.has(`${kx},${ty},${kz}`)) {
+          const c = toScreen(kx + 0.5, ty + 1, kz + 0.5);
+          const upc = toScreen(kx + 0.5, ty + 1 + 0.21 / hs, kz + 0.5);
           ctx.fillStyle = shade(hex, 0.7, fade, bgRgb);
           ctx.beginPath(); ctx.ellipse(c[0], c[1], studR, Math.max(0.5, Math.abs(nr[2]) * studR), 0, 0, Math.PI * 2); ctx.fill();
           ctx.fillStyle = shade(hex, 1.15, fade, bgRgb);

@@ -1,8 +1,8 @@
 // AI keys and model choices, remembered per signed-in account on this browser without a passphrase.
 // They are encrypted with an AES-GCM key that IndexedDB holds as a non-extractable CryptoKey: page code can use it
 // but nothing can read it out, so the stored copy is useless if copied off the device.
-import { toHex } from './secure-format.js?v=34318b8c74';
-import { LEGACY_DEFAULTS } from './model-lists.js?v=34318b8c74';
+import { toHex } from './secure-format.js?v=3026f9162e';
+import { LEGACY_DEFAULTS } from './model-lists.js?v=3026f9162e';
 
 const KEY_NAME = 'deviceAiKey';
 const MAX_BYTES = 64 * 1024;
