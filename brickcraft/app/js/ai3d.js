@@ -1,7 +1,7 @@
 // Asks an AI to picture the object from a side the user has no photo of.
 // Gemini returns a picture; Claude and OpenAI describe one as drawing commands that BrickCraft paints.
-import { decodeBase64Image, LIMITS } from './security.js?v=2e87f34144';
-import { parseDrawing } from './drawing.js?v=2e87f34144';
+import { decodeBase64Image, LIMITS } from './security.js?v=7ea508440d';
+import { parseDrawing } from './drawing.js?v=7ea508440d';
 
 export /** Picture models that refused on a daily or free-tier quota; skipped until the page reloads. */
 const quotaRefused = new Set();
@@ -216,7 +216,7 @@ export function createViewFiller({ call, helpers, renderScene }) {
       let res;
       try { res = await sendGemini(call, model, body, 150_000); } catch (e) { last = e.message; continue; }
       if (res.code === 404) settings.models.drop('gemini', model);
-      if (!res.ok) { last = res.code === 429 ? 'limit reached' : `HTTP ${res.code}`; if (!helpers.canTryNextModel(res.code, res.text)) break; continue; }
+      if (!res.ok) { const q = quotaReason(res.code, res.text); if (q) throw new Error(q); last = res.code === 429 ? 'limit reached' : `HTTP ${res.code}`; if (!helpers.canTryNextModel(res.code, res.text)) break; continue; }
       const parts = parse(res.text)?.candidates?.[0]?.content?.parts ?? [];
       const text = parts.filter((p) => p?.thought !== true && typeof p?.text === 'string').map((p) => p.text).join('');
       try { return await renderScene(parseDrawing(text)); } catch (e) { last = e.message; }
