@@ -75,6 +75,17 @@ export function drawLayerPlan(canvas, model, bricks, layer, colorOf, { backgroun
     for (let dx = 0; dx < b.sx; dx++) for (let dz = 0; dz < b.sz; dz++) {
       if (isNotch(dx, dz)) continue;
       const cx = X(b.x + dx) + s / 2; const cy = Y(b.z + dz) + s / 2;
+      if (b.wedge && b.wedge.x === b.x + dx && b.wedge.z === b.z + dz) {
+        // Sloped half: no stud, an arrow pointing down the slope (screen y runs against z).
+        const ux = b.wedge.dx, uy = -b.wedge.dz, r = s * 0.32;
+        ctx.beginPath();
+        ctx.moveTo(cx + ux * r, cy + uy * r);
+        ctx.lineTo(cx - ux * r * 0.6 - uy * r * 0.7, cy - uy * r * 0.6 + ux * r * 0.7);
+        ctx.lineTo(cx - ux * r * 0.6 + uy * r * 0.7, cy - uy * r * 0.6 - ux * r * 0.7);
+        ctx.closePath();
+        ctx.fillStyle = css(mix(c, [0, 0, 0], 0.35)); ctx.fill();
+        continue;
+      }
       if (s >= 7) stud(cx, cy, s * 0.3, css(mix(c, [255, 255, 255], 0.22)), css(mix(c, [0, 0, 0], 0.35)));
       if (supported(b.x + dx, b.z + dz)) {
         if (layer > 0) { ctx.beginPath(); ctx.arc(cx, cy, Math.max(1.5, s * 0.11), 0, Math.PI * 2); ctx.fillStyle = LINK; ctx.fill(); }
