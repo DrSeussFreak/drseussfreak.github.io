@@ -752,7 +752,25 @@ const settings = {
 
 const call = createTransport({ fetchImpl: (...args) => window.fetch(...args), keys });
 const catalog = createModelCatalog({ call, keys, storage: store, defaultModel: (p) => helpers.defaultModel(p) });
-const clients = createClients({ call, helpers, catalog });
+const clients = createClients({ call, helpers, catalog, confirmClaude });
+
+/* ---------- Claude approval: nothing is sent to Claude without a yes ---------- */
+let claudeAnswer = null;
+
+function confirmClaude({ purpose, model }) {
+  $('claudeText').textContent = `StudCraft wants to send a request to Claude (${model}) to ${purpose}. This uses your Anthropic account.`;
+  const promise = new Promise((resolve) => { claudeAnswer = resolve; });
+  $('claudeDialog').showModal();
+  $('claudeNo').focus(); // A stray Enter must not approve.
+  return promise;
+}
+
+function answerClaude(yes) {
+  const resolve = claudeAnswer;
+  claudeAnswer = null;
+  if ($('claudeDialog').open) $('claudeDialog').close();
+  resolve?.(yes);
+}
 
 async function renderScene(scene) {
   const canvas = document.createElement('canvas');
@@ -1502,13 +1520,18 @@ function wire() {
   $('cancelRestore').addEventListener('click', () => { clearPendingRestore(); backupMessage('Restore cancelled. Nothing was changed.'); });
   $('askBtn').addEventListener('click', () => runAi('auto'));
   $('createBtn').addEventListener('click', () => runAi('image'));
+  $('claudeYes').addEventListener('click', () => answerClaude(true));
+  $('claudeNo').addEventListener('click', () => answerClaude(false));
+  $('claudeDialog').addEventListener('cancel', (e) => { e.preventDefault(); answerClaude(false); });
+  // Covers any other way of closing it. A close event that arrives after the next question opened is ignored.
+  $('claudeDialog').addEventListener('close', () => { if (!$('claudeDialog').open) answerClaude(false); });
   $('clearChat').addEventListener('click', () => {
     if (coordinator.busy) return;
     coordinator.clear();
     for (const url of imageUrls) URL.revokeObjectURL(url);
     imageUrls.clear();
   });
-  window.addEventListener('pagehide', () => { clearPendingRestore(); keys.clear(); clients.forgetModels(); enabled.clear(); });
+  window.addEventListener('pagehide', () => { answerClaude(false); clearPendingRestore(); keys.clear(); clients.forgetModels(); enabled.clear(); });
   window.addEventListener('pageshow', (e) => {
     if (!e.persisted) return;
     for (const id of PROVIDER_IDS) { $(`enable-${id}`).checked = false; refreshKeyField(id); }
