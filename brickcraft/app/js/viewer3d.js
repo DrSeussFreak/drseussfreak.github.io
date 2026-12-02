@@ -13,9 +13,10 @@ export function decodeFinish(model) {
 
 export function decodeModel(model) {
   const b = model.bricks;
+  const round = new Set(model.round ?? []);
   const list = [];
   for (let i = 0; i < b.length; i += STRIDE) {
-    list.push({ id: i / STRIDE, x: b[i], y: b[i + 1], z: b[i + 2], sx: b[i + 3], sz: b[i + 4], color: b[i + 5], floating: (b[i + 6] & 1) === 1, facing: (b[i + 6] >> 1) & 15, h: ((b[i + 6] >> 5) & 7) + 1, part: b[i + 7] });
+    list.push({ id: i / STRIDE, x: b[i], y: b[i + 1], z: b[i + 2], sx: b[i + 3], sz: b[i + 4], color: b[i + 5], floating: (b[i + 6] & 1) === 1, facing: (b[i + 6] >> 1) & 15, h: ((b[i + 6] >> 5) & 7) + 1, part: b[i + 7], round: round.has(b[i + 7]) });
   }
   return list;
 }
@@ -42,7 +43,7 @@ function buildFaces(model, bricks, maxLayer) {
   const faces = [];
   for (let y = 0; y <= Math.min(maxLayer, H - 1); y++) for (let z = 0; z < D; z++) for (let x = 0; x < W; x++) {
     const id = owner[idx(x, y, z)];
-    if (id < 0) continue;
+    if (id < 0 || bricks[id]?.round) continue; // round parts are drawn as columns
     for (let d = 0; d < 6; d++) {
       const { n, a, b } = DIRS[d];
       if (at(x + n[0], y + n[1], z + n[2]) >= 0) continue;
@@ -132,24 +133,58 @@ export function createViewer(canvas, { colorOf, background = () => '#e3dec9' }) 
       const corner = (i, j) => toScreen(base[0] + a[0] * i + b[0] * j, base[1] + a[1] * i + b[1] * j, base[2] + a[2] * i + b[2] * j);
       const pts = [corner(0, 0), corner(1, 0), corner(1, 1), corner(0, 1)];
       const depth = (pts[0][2] + pts[1][2] + pts[2][2] + pts[3][2]) / 4;
-      list.push({ f, pts, depth, nr });
+      list.push({ f, pts, depth, nr, brick: byId[f.id] });
+    }
+    // Round parts: an eight-sided column instead of a cube.
+    const ang = Array.from({ length: 9 }, (_, k) => (k + 0.5) * Math.PI / 4);
+    for (const br of byId) {
+      if (!br.round || br.y > layerLimit) continue;
+      const cx = br.x + 0.5, cz = br.z + 0.5, y0 = br.y, y1 = br.y + br.h;
+      const pt = (a, y) => toScreen(cx + 0.48 * Math.cos(a), y, cz + 0.48 * Math.sin(a));
+      for (let k = 0; k < 8; k++) {
+        const mid = (ang[k] + ang[k + 1]) / 2;
+        const nr = rot(Math.cos(mid), 0, Math.sin(mid));
+        if (nr[2] > 1e-6) continue;
+        const pts = [pt(ang[k], y0), pt(ang[k + 1], y0), pt(ang[k + 1], y1), pt(ang[k], y1)];
+        list.push({ f: null, pts, depth: pts.reduce((s, p) => s + p[2], 0) / 4, nr, brick: br });
+      }
+      const up = normals[2];
+      if (up[2] <= 1e-6) {
+        const pts = ang.slice(0, 8).map((a) => pt(a, y1));
+        list.push({ f: null, top: true, pts, depth: pts.reduce((s, p) => s + p[2], 0) / 8 - 1e-3, nr: up, brick: br });
+      }
     }
     list.sort((p, q) => q.depth - p.depth);
     const studR = scale * 0.3;
     const bgRgb = (() => { const m = /#(..)(..)(..)/.exec(background()); return m ? [1, 2, 3].map((i) => parseInt(m[i], 16)) : [227, 222, 201]; })();
     ctx.lineJoin = 'round';
-    for (const { f, pts, nr } of list) {
-      const brick = byId[f.id];
+    for (const { f, pts, nr, brick, top } of list) {
       const lit = Math.max(0, nr[0] * light[0] + nr[1] * light[1] + nr[2] * light[2]);
       const fade = currentLayer >= 0 && brick.y < currentLayer ? 0.55 : 0;
       const hex = colorOf(brick.color);
       ctx.beginPath();
       ctx.moveTo(pts[0][0], pts[0][1]);
-      for (let i = 1; i < 4; i++) ctx.lineTo(pts[i][0], pts[i][1]);
+      for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]);
       ctx.closePath();
       // Gentle shading, so colors on screen stay close to the real brick colors.
       ctx.fillStyle = shade(hex, 0.78 + 0.3 * lit, fade, bgRgb);
       ctx.fill();
+      if (!f) {
+        if (!top) continue;
+        ctx.strokeStyle = currentLayer >= 0 && brick.floating && brick.y === currentLayer ? '#e11d48' : shade(hex, 0.45, fade, bgRgb);
+        ctx.lineWidth = Math.max(0.6, Math.min(2, scale / 18));
+        ctx.stroke();
+        const ty = brick.y + brick.h - 1;
+        if (studR > 2.2 && nr[2] < -0.15 && !tiled.has(`${brick.x},${ty},${brick.z}`)) {
+          const c = toScreen(brick.x + 0.5, ty + 1, brick.z + 0.5);
+          const upc = toScreen(brick.x + 0.5, ty + 1 + 0.21 / hs, brick.z + 0.5);
+          ctx.fillStyle = shade(hex, 0.7, fade, bgRgb);
+          ctx.beginPath(); ctx.ellipse(c[0], c[1], studR, Math.max(0.5, Math.abs(nr[2]) * studR), 0, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = shade(hex, 1.15, fade, bgRgb);
+          ctx.beginPath(); ctx.ellipse(upc[0], upc[1], studR, Math.max(0.5, Math.abs(nr[2]) * studR), 0, 0, Math.PI * 2); ctx.fill();
+        }
+        continue;
+      }
       // Outline: edges 0..3 are (-a), (+a), (-b), (+b) -> corner pairs.
       const pairs = [[3, 0], [1, 2], [0, 1], [2, 3]];
       ctx.strokeStyle = currentLayer >= 0 && brick.floating && brick.y === currentLayer ? '#e11d48' : shade(hex, 0.45, fade, bgRgb);

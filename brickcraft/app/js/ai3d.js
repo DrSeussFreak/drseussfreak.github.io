@@ -1,7 +1,7 @@
 // Asks an AI to picture the object from a side the user has no photo of.
 // Gemini returns a picture; Claude and OpenAI describe one as drawing commands that BrickCraft paints.
-import { decodeBase64Image, LIMITS } from './security.js?v=7ea508440d';
-import { parseDrawing } from './drawing.js?v=7ea508440d';
+import { decodeBase64Image, LIMITS } from './security.js?v=34318b8c74';
+import { parseDrawing } from './drawing.js?v=34318b8c74';
 
 export /** Picture models that refused on a daily or free-tier quota; skipped until the page reloads. */
 const quotaRefused = new Set();
@@ -30,7 +30,7 @@ export function missingSides(have) {
 /** Text-only: the first picture of an object that exists only as a description. */
 export function describePrompt(side, description) {
   return [
-    `Draw ${description.trim().slice(0, 400)}, seen ${SIDE_WORDS[side]}.`,
+    `Draw ${description.trim().slice(0, 400)}, seen ${SIDE_WORDS[side]}. Show it the way it normally sits on a table, and draw this view from that side at table height: a flat object such as a coaster, plate or mat is a thin edge from the front, back and sides, and shows its full shape only from the top.`,
     'Show the whole object, large and centered, as a clean product shot in an orthographic, flat, non-perspective view, like a technical drawing.',
     'Use bold, solid colors. Put it on a plain pure white background with no shadow, floor, text, or other objects.',
   ].join(' ');
@@ -54,6 +54,7 @@ const DRAW_SYSTEM = 'You draw orthographic views of objects for a brick-building
 
 /** A plain reason for a Gemini quota refusal, or null when it is something else. */
 export function quotaReason(code, body = '') {
+  if (code === 402 || (code === 429 && /prepay|credits are depleted/i.test(body))) return "your Gemini project's prepaid credits are used up. Add credits at ai.studio/projects (Billing), then try again";
   if (code !== 429) return null;
   if (/free_tier/i.test(body)) return "your Gemini key is on Google's free tier, which has no picture allowance. Turn on billing for this key's project in Google AI Studio (Get API key › the key's project › Set up billing), or use a key made in your paid project";
   if (/per[ _-]?day/i.test(body)) return "your Gemini key has used today's allowance for this model; it resets daily, or raise the limit in Google AI Studio";

@@ -1,27 +1,27 @@
 // BrickCraft web UI. All text from files, AI, or the engine is written with textContent.
-import * as helpers from './engine.js?v=7ea508440d';
-import { PROVIDERS, PROVIDER_IDS, createTransport } from './ai.js?v=7ea508440d';
-import { UserError, redact, validateImageBytes } from './security.js?v=7ea508440d';
-import { SCENE_LIMITS, paintScene } from './drawing.js?v=7ea508440d';
-import { KeyStore, MIN_PASSPHRASE, clearVault, decryptKeys, encryptKeys, readVault, writeVault } from './vault.js?v=7ea508440d';
-import { createViewer, decodeFinish, decodeModel } from './viewer3d.js?v=7ea508440d';
-import { createViewFiller, missingSides } from './ai3d.js?v=7ea508440d';
-import { CropPaused, createAiCropper } from './aicrop.js?v=7ea508440d';
-import { openCropEditor } from './cropeditor.js?v=7ea508440d';
-import { LEGACY_DEFAULTS, createModelCatalog, title as modelTitle } from './model-lists.js?v=7ea508440d';
-import { SAMPLES } from './samples.js?v=7ea508440d';
-import { drawLayerPlan } from './layerplan.js?v=7ea508440d';
-import { createEditor } from './editor3d.js?v=7ea508440d';
-import { TrackerAuthError, createPriceChecker, renderGoogleButton } from './pricecheck.js?v=7ea508440d';
-import { DRIVE_WEB_CLIENT_ID } from './drive-config.js?v=7ea508440d';
-import { accountScope, cleanAi, createDeviceKeys } from './device-keys.js?v=7ea508440d';
-import { createLibrary, friendly } from './library.js?v=7ea508440d';
-import { createAccount, authMessage } from './account.js?v=7ea508440d';
-import { createBestKv } from './secure-store.js?v=7ea508440d';
-import { fromB64, randomId } from './secure-format.js?v=7ea508440d';
-import { entryOf } from './shared-sync.js?v=7ea508440d';
-import { FILE_NAME, VaultError, describePayload, openVault, passphraseProblem, sealVault, vaultTheme, webTheme } from './settings-vault.js?v=7ea508440d';
-import { StaleBackupError, backupVault, fetchVault, listVaults, markVaultRestored, trashVaults } from './settings-drive.js?v=7ea508440d';
+import * as helpers from './engine.js?v=34318b8c74';
+import { PROVIDERS, PROVIDER_IDS, createTransport } from './ai.js?v=34318b8c74';
+import { UserError, redact, validateImageBytes } from './security.js?v=34318b8c74';
+import { SCENE_LIMITS, paintScene } from './drawing.js?v=34318b8c74';
+import { KeyStore, MIN_PASSPHRASE, clearVault, decryptKeys, encryptKeys, readVault, writeVault } from './vault.js?v=34318b8c74';
+import { createViewer, decodeFinish, decodeModel } from './viewer3d.js?v=34318b8c74';
+import { createViewFiller, missingSides } from './ai3d.js?v=34318b8c74';
+import { CropPaused, createAiCropper } from './aicrop.js?v=34318b8c74';
+import { openCropEditor } from './cropeditor.js?v=34318b8c74';
+import { LEGACY_DEFAULTS, createModelCatalog, title as modelTitle } from './model-lists.js?v=34318b8c74';
+import { SAMPLES } from './samples.js?v=34318b8c74';
+import { drawLayerPlan } from './layerplan.js?v=34318b8c74';
+import { createEditor } from './editor3d.js?v=34318b8c74';
+import { TrackerAuthError, createPriceChecker, renderGoogleButton } from './pricecheck.js?v=34318b8c74';
+import { DRIVE_WEB_CLIENT_ID } from './drive-config.js?v=34318b8c74';
+import { accountScope, cleanAi, createDeviceKeys } from './device-keys.js?v=34318b8c74';
+import { createLibrary, friendly } from './library.js?v=34318b8c74';
+import { createAccount, authMessage } from './account.js?v=34318b8c74';
+import { createBestKv } from './secure-store.js?v=34318b8c74';
+import { fromB64, randomId } from './secure-format.js?v=34318b8c74';
+import { entryOf } from './shared-sync.js?v=34318b8c74';
+import { FILE_NAME, VaultError, describePayload, openVault, passphraseProblem, sealVault, vaultTheme, webTheme } from './settings-vault.js?v=34318b8c74';
+import { StaleBackupError, backupVault, fetchVault, listVaults, markVaultRestored, trashVaults } from './settings-drive.js?v=34318b8c74';
 
 const $ = (id) => document.getElementById(id);
 function el(tag, props = {}, ...children) {
@@ -56,7 +56,7 @@ function notify(message, isError = false, ms = 9000) {
 }
 
 /* ---------- worker ---------- */
-const worker = new Worker(new URL('./worker.js?v=7ea508440d', import.meta.url), { type: 'module' });
+const worker = new Worker(new URL('./worker.js?v=34318b8c74', import.meta.url), { type: 'module' });
 const waiting = new Map();
 let nextCall = 1;
 worker.onmessage = ({ data }) => {
@@ -289,6 +289,7 @@ function readConfig() {
     longest: Number($('longest').value), unit: $('unit').value, palette: $('palette').value, hollow: $('hollow').checked,
     tolerance: Number($('tolerance').value), depth: Number($('depth').value), clean: $('clean').checked, guess: $('guess').value,
     shape: Number($('shape').value), snot: $('snot').checked, tileTop: $('tileTop').checked, edits: state.edits ?? '',
+    roundCorners: $('roundCorners').checked,
     costs: state.livePrices ? (state.cheaper ? 'opt|' : '') + Object.entries(state.livePrices).map(([k, v]) => `${k}=${v}`).join(',') : '',
   };
 }
@@ -309,7 +310,7 @@ async function runBuild() {
   $('busy').hidden = false;
   try {
     const views = [...state.views.values()].map((v) => ({ side: v.side, width: v.width, height: v.height, argb: v.argb.slice().buffer, mirror: v.mirror, rotate: v.rotate }));
-    const json = await callWorker('sculpt', { views, config: readConfig() }, views.map((v) => v.argb));
+    const json = await callWorker('sculpt', { views, config: { ...readConfig(), roundColors: roundCatalog.get() } }, views.map((v) => v.argb));
     if (ticket !== state.building) return;
     const model = JSON.parse(json);
     if (model.error) {
@@ -384,8 +385,8 @@ function renderParts() {
 
 /* ---------- guide ---------- */
 // Part3D order in the engine.
-const PART_IDS = ['3001', '3002', '3003', '3008', '3009', '3010', '3622', '3004', '3005', '3020', '3021', '3022', '3460', '3666', '3710', '3623', '3023', '3024', '87087', '4733', '3070b', '3069b', '3068b'];
-const PART_TITLES = ['Brick 2x4', 'Brick 2x3', 'Brick 2x2', 'Brick 1x8', 'Brick 1x6', 'Brick 1x4', 'Brick 1x3', 'Brick 1x2', 'Brick 1x1', 'Plate 2x4', 'Plate 2x3', 'Plate 2x2', 'Plate 1x8', 'Plate 1x6', 'Plate 1x4', 'Plate 1x3', 'Plate 1x2', 'Plate 1x1', 'Brick 1x1 with Stud on 1 Side', 'Brick 1x1 with Studs on 4 Sides', 'Tile 1x1', 'Tile 1x2', 'Tile 2x2'];
+const PART_IDS = ['3001', '3002', '3003', '3008', '3009', '3010', '3622', '3004', '3005', '3020', '3021', '3022', '3460', '3666', '3710', '3623', '3023', '3024', '87087', '4733', '3070b', '3069b', '3068b', '3062b', '4073', '98138'];
+const PART_TITLES = ['Brick 2x4', 'Brick 2x3', 'Brick 2x2', 'Brick 1x8', 'Brick 1x6', 'Brick 1x4', 'Brick 1x3', 'Brick 1x2', 'Brick 1x1', 'Plate 2x4', 'Plate 2x3', 'Plate 2x2', 'Plate 1x8', 'Plate 1x6', 'Plate 1x4', 'Plate 1x3', 'Plate 1x2', 'Plate 1x1', 'Brick 1x1 with Stud on 1 Side', 'Brick 1x1 with Studs on 4 Sides', 'Tile 1x1', 'Tile 1x2', 'Tile 2x2', 'Brick Round 1x1', 'Plate Round 1x1', 'Tile Round 1x1'];
 
 function renderStep() {
   const m = state.model;
@@ -790,7 +791,7 @@ async function applyProject(data) {
     const c = data.settings;
     $('longest').value = String(c.longest); $('unit').value = c.unit; $('palette').value = c.palette; $('hollow').checked = c.hollow;
     $('tolerance').value = String(c.tolerance); $('depth').value = String(c.depth); $('clean').checked = c.clean; $('guess').value = c.guess ?? 'SOFT';
-    $('shape').value = String(c.shape ?? 0); $('snot').checked = Boolean(c.snot); $('tileTop').checked = Boolean(c.tileTop);
+    $('shape').value = String(c.shape ?? 0); $('snot').checked = Boolean(c.snot); $('tileTop').checked = Boolean(c.tileTop); $('roundCorners').checked = Boolean(c.roundCorners);
     state.edits = c.edits ?? '';
     for (const id of ['longest', 'tolerance', 'depth', 'shape']) $(id).dispatchEvent(new Event('input'));
     state.sample = null;
@@ -866,7 +867,7 @@ function setupAccount() {
 
 /* ---------- build defaults ---------- */
 const DEFAULTS_KEY = 'brickcraft.buildDefaults';
-const FACTORY = Object.freeze({ longest: 24, unit: 'BRICK', palette: 'OFFICIAL_ACTIVE', hollow: false, tolerance: 48, depth: 0.35, clean: true, guess: 'SOFT', shape: 0, snot: false, tileTop: false });
+const FACTORY = Object.freeze({ longest: 24, unit: 'BRICK', palette: 'OFFICIAL_ACTIVE', hollow: false, tolerance: 48, depth: 0.35, clean: true, guess: 'SOFT', shape: 0, snot: false, tileTop: false, roundCorners: false });
 
 function readDefaults() {
   try {
@@ -881,7 +882,7 @@ function readDefaults() {
       depth: typeof d.depth === 'number' && d.depth >= 0.1 && d.depth <= 1.5 ? d.depth : FACTORY.depth,
       clean: typeof d.clean === 'boolean' ? d.clean : FACTORY.clean,
       guess: ['BOXY', 'SOFT', 'ROUND'].includes(d.guess) ? d.guess : FACTORY.guess,
-      shape: Number.isInteger(d.shape) && d.shape >= -3 && d.shape <= 3 ? d.shape : 0, snot: d.snot === true, tileTop: d.tileTop === true,
+      shape: Number.isInteger(d.shape) && d.shape >= -3 && d.shape <= 3 ? d.shape : 0, snot: d.snot === true, tileTop: d.tileTop === true, roundCorners: d.roundCorners === true,
     };
   } catch { return { ...FACTORY }; }
 }
@@ -890,7 +891,7 @@ function applySettings(c) {
   $('longest').value = String(c.longest); $('unit').value = c.unit;
   if ([...$('palette').options].some((o) => o.value === c.palette)) $('palette').value = c.palette;
   $('hollow').checked = c.hollow; $('tolerance').value = String(c.tolerance); $('depth').value = String(c.depth); $('clean').checked = c.clean; $('guess').value = c.guess ?? 'SOFT';
-  $('shape').value = String(c.shape ?? 0); $('snot').checked = Boolean(c.snot); $('tileTop').checked = Boolean(c.tileTop);
+  $('shape').value = String(c.shape ?? 0); $('snot').checked = Boolean(c.snot); $('tileTop').checked = Boolean(c.tileTop); $('roundCorners').checked = Boolean(c.roundCorners);
   for (const id of ['longest', 'tolerance', 'depth', 'shape']) $(id).dispatchEvent(new Event('input'));
 }
 
@@ -1265,7 +1266,8 @@ async function start() {
     $(id).addEventListener('input', () => { update(); rebuild(); });
     update();
   }
-  for (const id of ['unit', 'palette', 'hollow', 'clean', 'guess', 'snot', 'tileTop']) $(id).addEventListener('change', rebuild);
+  for (const id of ['unit', 'palette', 'hollow', 'clean', 'guess', 'snot', 'tileTop', 'roundCorners']) $(id).addEventListener('change', rebuild);
+  setupRoundCatalog();
 
   for (const t of TABS) $(`tabbtn-${t}`).addEventListener('click', () => showTab(t));
   $('themeBtn').addEventListener('click', () => {
@@ -1319,3 +1321,56 @@ async function start() {
 }
 
 start().catch(() => notify('BrickCraft could not start. Reload the page.', true));
+
+/* ---------- part catalog (rounded edges) ---------- */
+// The user's own Rebrickable elements.csv (or the .tar.gz holding it). Only the round parts' colours are kept, on this device.
+const ROUND_KEY = 'brickcraft.roundColors';
+const ROUND_RB = new Set(['3062b', '6141', '98138']);
+const roundCatalog = {
+  get() { try { const v = localStorage.getItem(ROUND_KEY) ?? ''; return /^[\w=,;]{0,20000}$/.test(v) ? v : ''; } catch { return ''; } },
+  set(v) { try { localStorage.setItem(ROUND_KEY, v); } catch { /* storage full or blocked */ } },
+};
+
+async function readCatalogText(file) {
+  const name = file.name.toLowerCase();
+  if (!name.endsWith('.gz') && !name.endsWith('.tgz')) return file.text();
+  const bytes = new Uint8Array(await new Response(file.stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
+  if (!name.endsWith('.tar.gz') && !name.endsWith('.tgz')) return new TextDecoder().decode(bytes);
+  const dec = new TextDecoder();
+  for (let at = 0; at + 512 <= bytes.length;) {
+    const head = bytes.subarray(at, at + 512);
+    if (head.every((b) => b === 0)) break;
+    const entry = dec.decode(head.subarray(0, 100)).split('\0')[0].split('/').pop();
+    const size = parseInt(dec.decode(head.subarray(124, 136)).replace(/[\0 ]/g, ''), 8) || 0;
+    if (entry === 'elements.csv') return dec.decode(bytes.subarray(at + 512, at + 512 + size));
+    at += 512 + Math.ceil(size / 512) * 512;
+  }
+  return '';
+}
+
+function roundStatus() {
+  const v = roundCatalog.get();
+  $('catalogStatus').textContent = v
+    ? 'Catalog imported: ' + v.split(';').map((p) => `${p.split('=')[0]} in ${(p.split('=')[1] ?? '').split(',').filter(Boolean).length} colours`).join(', ') + '.'
+    : "No catalog imported yet: rounded edges may use colours a round part isn't made in.";
+}
+
+function setupRoundCatalog() {
+  roundStatus();
+  $('catalogFile').addEventListener('change', async (e) => {
+    const file = e.target.files?.[0]; e.target.value = '';
+    if (!file) return;
+    $('catalogStatus').textContent = `Reading ${file.name}…`;
+    try {
+      const lines = (await readCatalogText(file)).split('\n');
+      const head = (lines[0] ?? '').trim().split(',');
+      const pi = head.indexOf('part_num'), ci = head.indexOf('color_id');
+      if (pi < 0 || ci < 0) throw new UserError("That file has no elements.csv rows. Choose Rebrickable's elements.csv, or the archive with it.");
+      const pairs = [];
+      for (const line of lines) { const f = line.split(','); if (ROUND_RB.has(f[pi]) && /^\d+$/.test((f[ci] ?? '').trim())) pairs.push(`${f[pi]}:${f[ci].trim()}`); }
+      roundCatalog.set(helpers.roundColorsFromRebrickable(pairs.join(',')));
+      roundStatus();
+      rebuild();
+    } catch (err) { $('catalogStatus').textContent = err instanceof UserError ? err.message : "Couldn't read that file."; }
+  });
+}

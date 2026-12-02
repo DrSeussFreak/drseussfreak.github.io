@@ -1,6 +1,6 @@
 // Runs the Kotlin 3D engine off the main thread. Messages carry pixels and settings only, no filenames or keys.
-import * as engine from './engine.js?v=7ea508440d';
-import { sanitizeCsv } from './security.js?v=7ea508440d';
+import * as engine from './engine.js?v=34318b8c74';
+import { sanitizeCsv } from './security.js?v=34318b8c74';
 
 const SIDES = ['FRONT', 'BACK', 'LEFT', 'RIGHT', 'TOP', 'BOTTOM'];
 const KINDS = ['INSTRUCTIONS_PDF', 'STUDIO_IO', 'LDRAW', 'LDRAW_MPD', 'BRICKLINK_XML', 'PICK_A_BRICK_CSV', 'REBRICKABLE_CSV', 'BRICKLINK_CSV', 'WEBRICK_CSV', 'PARTS_CSV', 'PREVIEW_PNG', 'SUMMARY_TXT'];
@@ -25,6 +25,7 @@ const ALLOWED = {
       new Int32Array(views.map((v) => (v.mirror ? 1 : 0))), new Int32Array(views.map((v) => v.rotate | 0)),
       c.longest | 0, ['PLATE', 'MIXED'].includes(c.unit) ? c.unit : 'BRICK', String(c.palette), Boolean(c.hollow), 2, c.tolerance | 0, Number(c.depth), Boolean(c.clean), ['BOXY', 'SOFT', 'ROUND'].includes(c.guess) ? c.guess : 'SOFT', typeof c.costs === 'string' ? c.costs.slice(0, 40000) : '',
       Math.max(-3, Math.min(3, c.shape | 0)), Boolean(c.snot), Boolean(c.tileTop), typeof c.edits === 'string' ? c.edits.slice(0, 400000) : '',
+      Boolean(c.roundCorners), typeof c.roundColors === 'string' ? c.roundColors.slice(0, 20000) : '',
     );
   },
   export: ({ kind, title }) => {

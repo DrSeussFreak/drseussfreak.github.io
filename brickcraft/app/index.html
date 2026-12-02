@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; manifest-src 'self'; script-src 'self' https://apis.google.com/js/api.js https://apis.google.com/_/scs/ https://accounts.google.com/gsi/client; style-src 'self' https://accounts.google.com/gsi/style; img-src 'self' blob: data:; worker-src 'self'; connect-src 'self' https://api.anthropic.com https://api.openai.com https://generativelanguage.googleapis.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://www.googleapis.com https://accounts.google.com/gsi/ https://script.google.com https://script.googleusercontent.com; frame-src https://brickcraft-a0770.firebaseapp.com https://accounts.google.com/gsi/; base-uri 'none'; form-action 'none'; object-src 'none'">
-<meta name="brickcraft-version" content="7ea508440d">
+<meta name="brickcraft-version" content="34318b8c74">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
@@ -13,9 +13,9 @@
 <link rel="apple-touch-icon" href="assets/favicon-180.png">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#14213D">
-<link rel="stylesheet" href="styles.css?v=7ea508440d">
-<script src="js/guard.js?v=7ea508440d"></script>
-<script type="module" src="js/boot.js?v=7ea508440d"></script>
+<link rel="stylesheet" href="styles.css?v=34318b8c74">
+<script src="js/guard.js?v=34318b8c74"></script>
+<script type="module" src="js/boot.js?v=34318b8c74"></script>
 </head>
 <body>
 <header class="topbar">
@@ -77,7 +77,8 @@
       <label class="field">Shape <output id="shapeOut"></output><input id="shape" type="range" min="-3" max="3" step="1" value="0" aria-describedby="shapeHint"></label>
       <p id="shapeHint" class="hint range-ends"><span>Squarer</span><span>Rounder</span></p>
       <label class="switch"><input id="snot" type="checkbox"><span>Smooth sides with side studs (SNOT, bricks only; uses many 1x1 parts)</span></label>
-      <label class="switch"><input id="tileTop" type="checkbox"><span>Tile the top (smooth, no studs)</span></label>
+      <label class="switch"><input id="tileTop" type="checkbox"><span>Tile the top (flat and smooth, no studs)</span></label>
+      <label class="switch"><input id="roundCorners" type="checkbox"><span>Rounded edges (round 1x1 parts on outline corners)</span></label>
       <label class="switch"><input id="hollow" type="checkbox"><span>Hollow inside (fewer parts)</span></label>
       <label class="switch"><input id="clean" type="checkbox" checked><span>Clean up stray colors</span></label>
     </div>
@@ -185,6 +186,12 @@
       </div>
       <p id="vaultStatus" class="hint" role="status"></p>
     </div>
+  </div>
+  <div class="card">
+    <h2>Part catalog</h2>
+    <p class="hint">Import Rebrickable's elements.csv (or the downloaded archive that holds it) so rounded edges only use colours each round part is made in. It is read on this device; only the round parts' colours are kept here.</p>
+    <label class="btn ghost">Import catalog…<input id="catalogFile" type="file" accept=".csv,.gz,.tgz" hidden></label>
+    <p id="catalogStatus" class="hint" role="status"></p>
   </div>
   <div class="card">
     <h2>Price checker</h2>
