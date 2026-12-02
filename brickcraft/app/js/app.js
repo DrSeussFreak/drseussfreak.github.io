@@ -1,27 +1,27 @@
 // BrickCraft web UI. All text from files, AI, or the engine is written with textContent.
-import * as helpers from './engine.js?v=34318b8c74';
-import { PROVIDERS, PROVIDER_IDS, createTransport } from './ai.js?v=34318b8c74';
-import { UserError, redact, validateImageBytes } from './security.js?v=34318b8c74';
-import { SCENE_LIMITS, paintScene } from './drawing.js?v=34318b8c74';
-import { KeyStore, MIN_PASSPHRASE, clearVault, decryptKeys, encryptKeys, readVault, writeVault } from './vault.js?v=34318b8c74';
-import { createViewer, decodeFinish, decodeModel } from './viewer3d.js?v=34318b8c74';
-import { createViewFiller, missingSides } from './ai3d.js?v=34318b8c74';
-import { CropPaused, createAiCropper } from './aicrop.js?v=34318b8c74';
-import { openCropEditor } from './cropeditor.js?v=34318b8c74';
-import { LEGACY_DEFAULTS, createModelCatalog, title as modelTitle } from './model-lists.js?v=34318b8c74';
-import { SAMPLES } from './samples.js?v=34318b8c74';
-import { drawLayerPlan } from './layerplan.js?v=34318b8c74';
-import { createEditor } from './editor3d.js?v=34318b8c74';
-import { TrackerAuthError, createPriceChecker, renderGoogleButton } from './pricecheck.js?v=34318b8c74';
-import { DRIVE_WEB_CLIENT_ID } from './drive-config.js?v=34318b8c74';
-import { accountScope, cleanAi, createDeviceKeys } from './device-keys.js?v=34318b8c74';
-import { createLibrary, friendly } from './library.js?v=34318b8c74';
-import { createAccount, authMessage } from './account.js?v=34318b8c74';
-import { createBestKv } from './secure-store.js?v=34318b8c74';
-import { fromB64, randomId } from './secure-format.js?v=34318b8c74';
-import { entryOf } from './shared-sync.js?v=34318b8c74';
-import { FILE_NAME, VaultError, describePayload, openVault, passphraseProblem, sealVault, vaultTheme, webTheme } from './settings-vault.js?v=34318b8c74';
-import { StaleBackupError, backupVault, fetchVault, listVaults, markVaultRestored, trashVaults } from './settings-drive.js?v=34318b8c74';
+import * as helpers from './engine.js?v=3026f9162e';
+import { PROVIDERS, PROVIDER_IDS, createTransport } from './ai.js?v=3026f9162e';
+import { UserError, redact, validateImageBytes } from './security.js?v=3026f9162e';
+import { SCENE_LIMITS, paintScene } from './drawing.js?v=3026f9162e';
+import { KeyStore, MIN_PASSPHRASE, clearVault, decryptKeys, encryptKeys, readVault, writeVault } from './vault.js?v=3026f9162e';
+import { createViewer, decodeFinish, decodeModel } from './viewer3d.js?v=3026f9162e';
+import { createViewFiller, missingSides } from './ai3d.js?v=3026f9162e';
+import { CropPaused, createAiCropper } from './aicrop.js?v=3026f9162e';
+import { openCropEditor } from './cropeditor.js?v=3026f9162e';
+import { LEGACY_DEFAULTS, createModelCatalog, title as modelTitle } from './model-lists.js?v=3026f9162e';
+import { SAMPLES } from './samples.js?v=3026f9162e';
+import { drawLayerPlan } from './layerplan.js?v=3026f9162e';
+import { createEditor } from './editor3d.js?v=3026f9162e';
+import { TrackerAuthError, createPriceChecker, renderGoogleButton } from './pricecheck.js?v=3026f9162e';
+import { DRIVE_WEB_CLIENT_ID } from './drive-config.js?v=3026f9162e';
+import { accountScope, cleanAi, createDeviceKeys } from './device-keys.js?v=3026f9162e';
+import { createLibrary, friendly } from './library.js?v=3026f9162e';
+import { createAccount, authMessage } from './account.js?v=3026f9162e';
+import { createBestKv } from './secure-store.js?v=3026f9162e';
+import { fromB64, randomId } from './secure-format.js?v=3026f9162e';
+import { entryOf } from './shared-sync.js?v=3026f9162e';
+import { FILE_NAME, VaultError, describePayload, openVault, passphraseProblem, sealVault, vaultTheme, webTheme } from './settings-vault.js?v=3026f9162e';
+import { StaleBackupError, backupVault, fetchVault, listVaults, markVaultRestored, trashVaults } from './settings-drive.js?v=3026f9162e';
 
 const $ = (id) => document.getElementById(id);
 function el(tag, props = {}, ...children) {
@@ -56,7 +56,7 @@ function notify(message, isError = false, ms = 9000) {
 }
 
 /* ---------- worker ---------- */
-const worker = new Worker(new URL('./worker.js?v=34318b8c74', import.meta.url), { type: 'module' });
+const worker = new Worker(new URL('./worker.js?v=3026f9162e', import.meta.url), { type: 'module' });
 const waiting = new Map();
 let nextCall = 1;
 worker.onmessage = ({ data }) => {
@@ -385,8 +385,8 @@ function renderParts() {
 
 /* ---------- guide ---------- */
 // Part3D order in the engine.
-const PART_IDS = ['3001', '3002', '3003', '3008', '3009', '3010', '3622', '3004', '3005', '3020', '3021', '3022', '3460', '3666', '3710', '3623', '3023', '3024', '87087', '4733', '3070b', '3069b', '3068b', '3062b', '4073', '98138'];
-const PART_TITLES = ['Brick 2x4', 'Brick 2x3', 'Brick 2x2', 'Brick 1x8', 'Brick 1x6', 'Brick 1x4', 'Brick 1x3', 'Brick 1x2', 'Brick 1x1', 'Plate 2x4', 'Plate 2x3', 'Plate 2x2', 'Plate 1x8', 'Plate 1x6', 'Plate 1x4', 'Plate 1x3', 'Plate 1x2', 'Plate 1x1', 'Brick 1x1 with Stud on 1 Side', 'Brick 1x1 with Studs on 4 Sides', 'Tile 1x1', 'Tile 1x2', 'Tile 2x2', 'Brick Round 1x1', 'Plate Round 1x1', 'Tile Round 1x1'];
+const PART_IDS = ['3001', '3002', '3003', '3008', '3009', '3010', '3622', '3004', '3005', '3020', '3021', '3022', '3460', '3666', '3710', '3623', '3023', '3024', '87087', '4733', '3070b', '3069b', '3068b', '3062b', '4073', '98138', '3063b', '79491', '25269'];
+const PART_TITLES = ['Brick 2x4', 'Brick 2x3', 'Brick 2x2', 'Brick 1x8', 'Brick 1x6', 'Brick 1x4', 'Brick 1x3', 'Brick 1x2', 'Brick 1x1', 'Plate 2x4', 'Plate 2x3', 'Plate 2x2', 'Plate 1x8', 'Plate 1x6', 'Plate 1x4', 'Plate 1x3', 'Plate 1x2', 'Plate 1x1', 'Brick 1x1 with Stud on 1 Side', 'Brick 1x1 with Studs on 4 Sides', 'Tile 1x1', 'Tile 1x2', 'Tile 2x2', 'Brick Round 1x1', 'Plate Round 1x1', 'Tile Round 1x1', 'Brick Round Corner 2x2 Macaroni', 'Plate Round Corner 2x2', 'Tile Round 1x1 Quarter'];
 
 function renderStep() {
   const m = state.model;
@@ -1325,17 +1325,38 @@ start().catch(() => notify('BrickCraft could not start. Reload the page.', true)
 /* ---------- part catalog (rounded edges) ---------- */
 // The user's own Rebrickable elements.csv (or the .tar.gz holding it). Only the round parts' colours are kept, on this device.
 const ROUND_KEY = 'brickcraft.roundColors';
-const ROUND_RB = new Set(['3062b', '6141', '98138']);
+const ROUND_RB = new Set(['3062b', '6141', '98138', '3063b', '79491', '25269']);
 const roundCatalog = {
   get() { try { const v = localStorage.getItem(ROUND_KEY) ?? ''; return /^[\w=,;]{0,20000}$/.test(v) ? v : ''; } catch { return ''; } },
   set(v) { try { localStorage.setItem(ROUND_KEY, v); } catch { /* storage full or blocked */ } },
 };
+
+/** Keeps the whole download on this device (IndexedDB) for later features, and lists its CSV files with row counts. */
+async function keepCatalog(file) {
+  const db = await new Promise((ok, no) => { const r = indexedDB.open('brickcraft-catalog', 1); r.onupgradeneeded = () => r.result.createObjectStore('files'); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
+  await new Promise((ok, no) => { const t = db.transaction('files', 'readwrite'); t.objectStore('files').put(file, 'rebrickable'); t.oncomplete = ok; t.onerror = () => no(t.error); });
+  db.close();
+}
+
+function listCatalog(bytes) {
+  const dec = new TextDecoder(); const out = [];
+  for (let at = 0; at + 512 <= bytes.length;) {
+    const head = bytes.subarray(at, at + 512);
+    if (head.every((b) => b === 0)) break;
+    const entry = dec.decode(head.subarray(0, 100)).split('\0')[0].split('/').pop();
+    const size = parseInt(dec.decode(head.subarray(124, 136)).replace(/[\0 ]/g, ''), 8) || 0;
+    if (entry.endsWith('.csv')) { let n = -1; const body = bytes.subarray(at + 512, at + 512 + size); for (let i = 0; i < body.length; i++) if (body[i] === 10) n++; out.push(`${entry} (${Math.max(n, 0).toLocaleString()} rows)`); }
+    at += 512 + Math.ceil(size / 512) * 512;
+  }
+  return out;
+}
 
 async function readCatalogText(file) {
   const name = file.name.toLowerCase();
   if (!name.endsWith('.gz') && !name.endsWith('.tgz')) return file.text();
   const bytes = new Uint8Array(await new Response(file.stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
   if (!name.endsWith('.tar.gz') && !name.endsWith('.tgz')) return new TextDecoder().decode(bytes);
+  try { localStorage.setItem('brickcraft.catalogFiles', listCatalog(bytes).join('\n')); } catch { /* blocked */ }
   const dec = new TextDecoder();
   for (let at = 0; at + 512 <= bytes.length;) {
     const head = bytes.subarray(at, at + 512);
@@ -1353,6 +1374,8 @@ function roundStatus() {
   $('catalogStatus').textContent = v
     ? 'Catalog imported: ' + v.split(';').map((p) => `${p.split('=')[0]} in ${(p.split('=')[1] ?? '').split(',').filter(Boolean).length} colours`).join(', ') + '.'
     : "No catalog imported yet: rounded edges may use colours a round part isn't made in.";
+  let kept = ''; try { kept = localStorage.getItem('brickcraft.catalogFiles') ?? ''; } catch { /* blocked */ }
+  if (v && kept) $('catalogStatus').textContent += ' Kept: ' + kept.split('\n').join(', ') + '.';
 }
 
 function setupRoundCatalog() {
@@ -1369,6 +1392,7 @@ function setupRoundCatalog() {
       const pairs = [];
       for (const line of lines) { const f = line.split(','); if (ROUND_RB.has(f[pi]) && /^\d+$/.test((f[ci] ?? '').trim())) pairs.push(`${f[pi]}:${f[ci].trim()}`); }
       roundCatalog.set(helpers.roundColorsFromRebrickable(pairs.join(',')));
+      await keepCatalog(file).catch(() => {});
       roundStatus();
       rebuild();
     } catch (err) { $('catalogStatus').textContent = err instanceof UserError ? err.message : "Couldn't read that file."; }
