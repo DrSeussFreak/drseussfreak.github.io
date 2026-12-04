@@ -1,7 +1,7 @@
 // Builds the guide (doc) from a model, and draws it as a CBS-branded PDF (US Letter landscape),
 // matching CBS-Button-Build-v1.0.pdf.
-import { key, color, partNumber } from './ldraw.js?v=20261130154725';
-import { Renderer3D } from './render3d.js?v=20261130154725';
+import { key, color, partNumber } from './ldraw.js?v=20261203222147';
+import { Renderer3D } from './render3d.js?v=20261203222147';
 
 const { PDFDocument, rgb } = window.PDFLib;
 
@@ -138,7 +138,7 @@ export async function docFromModel(b, pics, progress = () => {}) {
     }
     return iconCache.get(k);
   };
-  const lot = (p, qty) => ({ qty, name: b.lib.partName(p.file), color: color(p.color).name, number: partNumber(p.file), pic: icon(p), note: '' });
+  const lot = (p, qty) => { const c = color(p.color); return { qty, name: b.lib.partName(p.file), color: c.name, number: partNumber(p.file), pic: icon(p), note: '', ldrawColor: p.color === 16 ? 71 : p.color, blNumber: b.lib.blNumber(p.file), blColor: c.bl }; };
   const count = (list) => { const m = new Map(); for (const p of list) { const k = `${p.file.toLowerCase()}|${p.color}`; if (m.has(k)) m.get(k)[1]++; else m.set(k, [p, 1]); } return [...m.values()]; };
   d.parts = count(all).map(([p, n]) => lot(p, n)).sort((x, y) => (x.color + x.name).localeCompare(y.color + y.name));
   const built = new Map(), subIcon = new Map();
