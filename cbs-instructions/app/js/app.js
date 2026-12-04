@@ -1,10 +1,11 @@
 // CBS Instructions — web app. Everything runs in this browser; files never leave the device.
-import { loadColors, Library, key } from './ldraw.js?v=20261130154725';
-import { ModelBuild, STYLES } from './model.js?v=20261130154725';
-import { Pictures, docFromModel, renderPDF, fileName, piecesLabel, pieceCount } from './guide.js?v=20261130154725';
-import { docFromPDF, pagePNG, loadPDF } from './pdfin.js?v=20261130154725';
-import { saveModel } from './writer.js?v=20261130154725';
-import { createModelCatalog, title as modelTitle } from './modellists.js?v=20261130154725';
+import { loadColors, Library, key } from './ldraw.js?v=20261203222147';
+import { ModelBuild, STYLES } from './model.js?v=20261203222147';
+import { Pictures, docFromModel, renderPDF, fileName, piecesLabel, pieceCount } from './guide.js?v=20261203222147';
+import { docFromPDF, pagePNG, loadPDF } from './pdfin.js?v=20261203222147';
+import { saveModel } from './writer.js?v=20261203222147';
+import { rebrickablePack } from './rebrickable.js?v=20261203222147';
+import { createModelCatalog, title as modelTitle } from './modellists.js?v=20261203222147';
 
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -39,9 +40,12 @@ async function openFile(file, handle = null) {
       S.notes = [...S.build.notes];
       S.doc = await docFromModel(S.build, S.pics, status);
       const old = loadRun(); restoreInto(S.doc, old);
-      S.doc.issues = S.build.check(new Set(S.doc.ignoredIssues || []));
+      const missing = [...S.lib.missing].filter((n) => !/^(48|8)\//.test(n));
+      S.doc.issues = missing.length ? [] : S.build.check(new Set(S.doc.ignoredIssues || []));
       const errs = S.doc.issues.filter((i) => i.severity === 'error').length;
-      status(`Built ${S.doc.steps.length} steps from the model` + (errs ? `. Build check found ${errs} problem${errs === 1 ? '' : 's'}.` : '.'));
+      status(missing.length
+        ? `This file doesn\u2019t include the shapes of ${missing.length} part${missing.length === 1 ? '' : 's'}, so pictures are missing and the build check is off. Choose your LDraw folder in Settings (⚙︎), then open it again.`
+        : `Built ${S.doc.steps.length} steps from the model` + (errs ? `. Build check found ${errs} problem${errs === 1 ? '' : 's'}.` : '.'));
     } else if (ext === 'pdf') {
       S.kind = 'pdf'; S.build = null; S.notes = [];
       S.pdfBytes = new Uint8Array(await file.arrayBuffer());
@@ -377,6 +381,15 @@ $('#newProject').onclick = newProject;
 $('#fileInput').onchange = (e) => { const f = e.target.files[0]; if (f) openFile(f); e.target.value = ''; };
 $('#export').onclick = () => exportPDF();
 $('#exportBig').onclick = () => exportPDF();
+$('#exportRB').onclick = async () => {
+  if (!S.doc || S.busy) return;
+  busy(true); status('Making the Rebrickable pack…');
+  try {
+    const { blob, name } = await rebrickablePack(S.doc, S.pics, S.pdfBytes, S.build ? S.file : null);
+    download(blob, name); S.lastExport = name; status(`Exported ${name} (instructions, parts lists, picture, README).`);
+  } catch (e) { console.error(e); status('Rebrickable export failed: ' + e.message); }
+  busy(false); renderAll();
+};
 $('#saveModel').onclick = () => saveToModel(false);
 $('#gear').onclick = openSettings;
 for (const ev of ['dragover', 'drop']) document.addEventListener(ev, async (e) => {

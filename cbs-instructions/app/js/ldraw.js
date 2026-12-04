@@ -32,7 +32,7 @@ export function color(code) {
   const c = COLORS[String(code)];
   if (c) {
     const rgb = hex(c.c);
-    return { code, name: c.n, rgb, edge: c.e ? hex(c.e) : rgb.map((x) => x * 0.45), alpha: c.a ?? 1 };
+    return { code, name: c.n, rgb, edge: c.e ? hex(c.e) : rgb.map((x) => x * 0.45), alpha: c.a ?? 1, bl: c.b ?? null };
   }
   if (code >= 0x2000000) { const rgb = hex('#' + (code & 0xffffff).toString(16).padStart(6, '0')); return { code, name: 'Custom', rgb, edge: rgb.map((x) => x * 0.5), alpha: 1 }; }
   return { code, name: `Colour ${code}`, rgb: [0.6, 0.6, 0.6], edge: [0.3, 0.3, 0.3], alpha: 1 };
@@ -190,6 +190,13 @@ export class Library {
     }
     this.studCache.set(k, out);
     return out;
+  }
+
+  /** BrickLink item number: Studio's note in the part file, else the LDraw number. */
+  blNumber(n) {
+    const f = this.file(n);
+    const m = f && f.lines.find((l) => l.t === 'meta' && l.s.startsWith('BL_Item_No '));
+    return m ? m.s.slice(11).trim() : partNumber(n);
   }
 
   partName(n) {
