@@ -3,6 +3,7 @@
 // Container: "SCE1" | version u8 | kind u8 | reserved u16 | keyId[16] | objectId[16] | metaLen u32be | metaIv[12]
 //            | metaCiphertext | bodyIv[12] | bodyCiphertext
 // The metadata AAD is the 56-byte header. The body AAD is every byte before the body ciphertext.
+import { MAX_SIDE, MIN_SIDE } from './limits.js';
 
 export const CONTAINER_VERSION = 1;
 export const KIND = Object.freeze({ PROJECT: 1, DRAFT: 2, QUEUE: 3 });
@@ -256,7 +257,7 @@ export function validateMeta(m, expect = {}) {
   if (!isObject(m) || m.v !== 1 || !HEX32.test(m.project ?? '') || !HEX32.test(m.version ?? '')) throw bad();
   if (!Array.isArray(m.parents) || m.parents.length > 8 || m.parents.some((p) => typeof p !== 'string' || !HEX32.test(p) || p === m.version)) throw bad();
   if (!isText(m.title, 100) || !whole(m.updatedAt, 0, 8.64e15) || !isText(m.device ?? '', 32)) throw bad();
-  if (!whole(m.width, 16, 96) || !whole(m.height, 16, 96) || typeof m.hasGrid !== 'boolean' || typeof m.hasImage !== 'boolean') throw bad();
+  if (!whole(m.width, MIN_SIDE, MAX_SIDE) || !whole(m.height, MIN_SIDE, MAX_SIDE) || typeof m.hasGrid !== 'boolean' || typeof m.hasImage !== 'boolean') throw bad();
   if (expect.project && m.project !== expect.project) throw tampered();
   if (expect.version && m.version !== expect.version) throw tampered();
   return { v: 1, project: m.project, version: m.version, parents: [...m.parents], title: m.title, updatedAt: m.updatedAt, device: m.device ?? '', width: m.width, height: m.height, hasGrid: m.hasGrid, hasImage: m.hasImage };

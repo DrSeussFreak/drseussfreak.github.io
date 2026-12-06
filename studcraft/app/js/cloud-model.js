@@ -1,4 +1,5 @@
 // Pure rules for Cloud Library documents. Mirrors the Android SavedMosaic shape and firestore.rules.
+import { MAX_PIECES, MAX_SIDE, MAX_USD, MIN_SIDE } from './limits.js';
 
 export const LIBRARY_LIMIT = 200;
 
@@ -20,14 +21,14 @@ export function cleanText(value, max) {
 const clamp = (value, low, high) => Math.min(high, Math.max(low, value));
 const finite = (value, fallback = 0) => (typeof value === 'number' && Number.isFinite(value) ? value : fallback);
 const whole = (value, low, high) => clamp(Math.round(finite(value, low)), low, high);
-const money = (value) => clamp(Math.round(finite(value) * 100) / 100, 0, 100000);
+const money = (value) => clamp(Math.round(finite(value) * 100) / 100, 0, MAX_USD);
 
 /** Builds exactly the fields firestore.rules allows. Timestamps are the caller's server sentinels. */
 export function buildMosaicDoc({ uid, title, notes, sampleId, sourceLabel, config, result, timestamp }) {
   if (typeof uid !== 'string' || uid.length < 1 || uid.length > 128) throw new TypeError('A signed-in user is required.');
   if (!STYLES.includes(config.style) || !BACKINGS.includes(config.backing)) throw new TypeError('Unsupported build settings.');
-  const width = whole(result.width, 16, 96);
-  const height = whole(result.height, 16, 96);
+  const width = whole(result.width, MIN_SIDE, MAX_SIDE);
+  const height = whole(result.height, MIN_SIDE, MAX_SIDE);
   const sampleKey = SAMPLE_KEYS[sampleId] ?? null;
   const source = cleanText(sourceLabel, 80) || 'Custom Photo';
   const doc = {
@@ -43,7 +44,7 @@ export function buildMosaicDoc({ uid, title, notes, sampleId, sourceLabel, confi
     colorTolerance: clamp(finite(config.tolerance, 8), 0, 32),
     ditheringEnabled: config.dither === true,
     legalEnforced: config.legal === true,
-    totalPieces: whole(result.pricing?.pieces, 0, 100000),
+    totalPieces: whole(result.pricing?.pieces, 0, MAX_PIECES),
     estimatedPabUsd: money(result.pricing?.pab),
     estimatedBlUsd: money(result.pricing?.bl),
     legalScore: whole(result.validation?.score, 0, 100),
@@ -79,7 +80,7 @@ export function libraryDetails(data) {
 /** Validates a stored document as untrusted input. Returns null when it cannot be used. */
 export function parseMosaic(id, data) {
   if (typeof id !== 'string' || !ID.test(id) || data === null || typeof data !== 'object') return null;
-  if (!isWhole(data.widthStuds, 16, 96) || !isWhole(data.heightStuds, 16, 96)) return null;
+  if (!isWhole(data.widthStuds, MIN_SIDE, MAX_SIDE) || !isWhole(data.heightStuds, MIN_SIDE, MAX_SIDE)) return null;
   if (!STYLES.includes(data.buildStyle) || !BACKINGS.includes(data.backingSystem)) return null;
   if (!inRange(data.colorTolerance, 0, 32) || typeof data.ditheringEnabled !== 'boolean' || typeof data.legalEnforced !== 'boolean') return null;
   const title = cleanText(data.title, 100);
@@ -99,9 +100,9 @@ export function parseMosaic(id, data) {
     width: data.widthStuds, height: data.heightStuds,
     style: data.buildStyle, backing: data.backingSystem, palette, rarity,
     tolerance: data.colorTolerance, dither: data.ditheringEnabled, legal: data.legalEnforced,
-    pieces: isWhole(data.totalPieces, 0, 100000) ? data.totalPieces : 0,
-    pab: inRange(data.estimatedPabUsd, 0, 100000) ? data.estimatedPabUsd : 0,
-    bl: inRange(data.estimatedBlUsd, 0, 100000) ? data.estimatedBlUsd : 0,
+    pieces: isWhole(data.totalPieces, 0, MAX_PIECES) ? data.totalPieces : 0,
+    pab: inRange(data.estimatedPabUsd, 0, MAX_USD) ? data.estimatedPabUsd : 0,
+    bl: inRange(data.estimatedBlUsd, 0, MAX_USD) ? data.estimatedBlUsd : 0,
     score: isWhole(data.legalScore, 0, 100) ? data.legalScore : 0,
     details: libraryDetails(data),
   };

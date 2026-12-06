@@ -1,4 +1,5 @@
 // Stud editor. Grid changes run through the shared Kotlin edit session; this file handles input and drawing only.
+import { MAX_SIDE, MIN_SIDE } from './limits.js';
 const TOOLS = { b: 'brush', e: 'erase', f: 'fill', i: 'pick', r: 'replace', s: 'rect', h: 'pan' };
 const MIRRORS = ['NONE', 'HORIZONTAL', 'VERTICAL', 'BOTH'];
 const MAX_ZOOM = 16;
@@ -34,7 +35,7 @@ export function unpackGrid(text, size, known) {
 /** Validates a decrypted draft as untrusted input. */
 export function readDraft(d, known) {
   try {
-    if (!d || d.v !== 1 || !Number.isInteger(d.w) || !Number.isInteger(d.h) || d.w < 16 || d.w > 96 || d.h < 16 || d.h > 96 || typeof d.config !== 'object' || d.config === null) return null;
+    if (!d || d.v !== 1 || !Number.isInteger(d.w) || !Number.isInteger(d.h) || d.w < MIN_SIDE || d.w > MAX_SIDE || d.h < MIN_SIDE || d.h > MAX_SIDE || typeof d.config !== 'object' || d.config === null) return null;
     const grid = unpackGrid(d.grid, d.w * d.h, known);
     const original = unpackGrid(d.original, d.w * d.h, known);
     const project = typeof d.project === 'string' && /^[0-9a-f]{32}$/.test(d.project) ? d.project : null;
