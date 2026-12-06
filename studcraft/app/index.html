@@ -102,6 +102,16 @@
       <div id="setBanner" class="draft" hidden><p id="setBannerText"></p><div class="btn-row"><button id="setBannerFit" class="btn" type="button" hidden>Use largest size</button><button id="setBannerOpen" class="btn ghost" type="button">Review sets</button></div></div>
       <button id="editBtn" class="btn full edit-open" type="button">Edit mosaic</button>
     </div>
+    <div class="card" id="designCard">
+      <h2>AI design</h2>
+      <p class="hint">Describe it: the AI designs a new mosaic at this grid size in real brick colors. Refine with AI: tell it what to change in this mosaic, including one made from your own image; only the studs it needs change, and you can keep refining. Gemini goes first; Claude only after you say yes.</p>
+      <div class="design-row"><input id="describeInput" type="text" maxlength="400" placeholder="Describe it: a red fox sitting in snow" aria-label="Describe a new mosaic"><button id="describeBtn" class="btn" type="button">Design</button></div>
+      <div class="design-row"><input id="refineInput" type="text" maxlength="300" placeholder="Refine with AI: make the eyes bigger" aria-label="Change for this mosaic"><button id="refineBtn" class="btn" type="button" disabled>Refine</button></div>
+      <p id="designBusy" class="hint" hidden><span id="designBusyText"></span></p>
+      <p id="designStatus" class="hint" role="status"></p>
+      <p id="designHistory" class="hint"></p>
+      <button id="designUndo" class="btn ghost" type="button" hidden>Undo</button>
+    </div>
     <div class="card" id="sourceCard" hidden>
       <h2>Original</h2>
       <canvas id="sourceCanvas" class="source" width="320" height="320" aria-label="Original image"></canvas>
@@ -207,6 +217,7 @@
     <div class="btn-row">
       <button id="askBtn" class="btn" type="button">Ask</button>
       <button id="createBtn" class="btn ghost" type="button">Create image</button>
+      <button id="designFromChat" class="btn ghost" type="button">Design mosaic</button>
       <button id="clearChat" class="btn ghost" type="button">Clear</button>
     </div>
   </div>

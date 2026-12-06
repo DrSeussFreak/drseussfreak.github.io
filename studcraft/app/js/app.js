@@ -1,7 +1,7 @@
 // StudCraft web UI. All text from files, AI, or the engine is written with textContent.
 import { allSelected, createSelection, plural } from './bulk-select.js';
 import * as helpers from './engine.js';
-import { PROVIDERS, PROVIDER_IDS, createClients, createCoordinator, createTransport } from './ai.js';
+import { PROVIDERS, PROVIDER_IDS, createClients, createCoordinator, createTransport, designWithFallback } from './ai.js';
 import { LIMITS, UserError, displayName, redact, validateImageBytes } from './security.js';
 import { SCENE_LIMITS, paintScene } from './drawing.js';
 import { KeyStore, MIN_PASSPHRASE, clearVault, decryptKeys, encryptKeys, readVault, writeVault } from './vault.js';
@@ -402,6 +402,7 @@ function swatch(colorId) {
 
 function renderAll() {
   const r = state.result;
+  renderDesign();
   drawMosaic($('mosaic'), r, state.colors);
   $('stats').replaceChildren(
     stat(`${r.width}×${r.height}`, 'studs'),
@@ -1411,6 +1412,115 @@ async function restoreAccount() {
   }
 }
 
+/* ---------- Describe it + Refine with AI ---------- */
+const design = { busy: false, history: [] };
+
+function renderDesign(message = null, isError = false) {
+  $('designBusy').hidden = !design.busy;
+  for (const id of ['describeBtn', 'refineBtn', 'designFromChat']) $(id).disabled = design.busy;
+  $('refineBtn').disabled = design.busy || !state.result;
+  $('designUndo').hidden = design.busy || !editor?.canUndo();
+  if (message !== null) {
+    $('designStatus').textContent = redact(message, keys.values());
+    $('designStatus').classList.toggle('error', isError);
+  }
+  $('designHistory').textContent = design.history.length ? `AI changes: ${design.history.join(' → ')}` : '';
+}
+
+const designCells = (parsed) => {
+  const out = JSON.parse(parsed);
+  if (out.error) throw new UserError(out.error);
+  return out;
+};
+
+/** The AI designs a new mosaic at the current grid size. It opens as a new, unsaved project. */
+async function describeMosaic(text) {
+  const request = text.trim().slice(0, 400);
+  if (!request || design.busy) return;
+  const config = readConfig();
+  const { width: w, height: h } = config;
+  design.busy = true;
+  $('designBusyText').textContent = `Designing “${request.slice(0, 60)}”…`;
+  renderDesign('');
+  try {
+    const { value, provider } = await designWithFallback({
+      clients, settings, system: helpers.designSystem(), prompt: helpers.designDescribeAsk(request, w, h, config.palette),
+      purpose: 'design your mosaic from your description',
+      accept: (answer) => designCells(helpers.designParse(answer, w, h, config.palette, new Int32Array(0), '')),
+    });
+    if (!await confirmDiscard()) { renderDesign('Kept your edits; the new design was not opened.'); return; }
+    const canvas = document.createElement('canvas');
+    canvas.width = w; canvas.height = h;
+    const ctx = canvas.getContext('2d');
+    const img = ctx.createImageData(w, h);
+    value.cells.forEach((id, i) => {
+      const c = state.colors.get(id) ?? { r: 0, g: 0, b: 0 };
+      img.data[i * 4] = c.r; img.data[i * 4 + 1] = c.g; img.data[i * 4 + 2] = c.b; img.data[i * 4 + 3] = 255;
+    });
+    ctx.putImageData(img, 0, 0);
+    setSource(canvas, w, h, (value.name || request).slice(0, 60));
+    await idle();
+    const built = { ...readConfig(), width: w, height: h };
+    writeConfig(built);
+    state.applied = built;
+    state.lastBuilt = { source: state.source, config: built };
+    const cells = Int32Array.from(value.cells);
+    editor.load(w, h, built, cells);
+    await applyEdited(cells, built);
+    design.history = [`Described: ${request.slice(0, 80)}`];
+    showTab('studio');
+    renderDesign(`${PROVIDERS[provider].title} designed it. Refine it below, or Save to keep it.`);
+  } catch (e) {
+    renderDesign(e instanceof UserError ? e.message : 'The design failed.', true);
+  } finally {
+    design.busy = false;
+    renderDesign();
+  }
+}
+
+/** Sends the open mosaic (an AI design or one made from a photo) and the change. Repeatable; Undo takes it back. */
+async function refineMosaic(text) {
+  const change = text.trim().slice(0, 300);
+  const before = editor?.currentGrid()?.slice();
+  if (!change || design.busy || !state.result || !before) return;
+  const config = state.applied ?? readConfig();
+  const { width: w, height: h } = state.result;
+  design.busy = true;
+  $('designBusyText').textContent = `Refining: ${change.slice(0, 60)}…`;
+  renderDesign('');
+  try {
+    const current = helpers.designEncode(state.name || 'Mosaic', w, h, before);
+    const { value, provider } = await designWithFallback({
+      clients, settings, system: helpers.designSystem(), prompt: helpers.designRefineAsk(current, change, w, h, config.palette),
+      purpose: 'refine your mosaic',
+      accept: (answer) => designCells(helpers.designParse(answer, w, h, config.palette, before, current)),
+    });
+    const now = editor.currentGrid();
+    if (!now || now.length !== before.length || now.some((v, i) => v !== before[i])) throw new UserError("The mosaic changed while the AI was working, so its answer wasn't used. Try again.");
+    const changed = value.cells.filter((v, i) => v !== before[i]).length;
+    if (changed === 0) throw new UserError(`${PROVIDERS[provider].title} didn't change any studs. Try describing the change differently.`);
+    const job = editor.applyGrid(value.cells);
+    if (job === false) throw new UserError("Your sets don't have enough pieces for that change, so nothing changed.");
+    await job;
+    design.history = [...design.history, change.slice(0, 80)].slice(-20);
+    $('refineInput').value = '';
+    renderDesign(`${PROVIDERS[provider].title} changed ${changed} stud${changed === 1 ? '' : 's'}. Undo takes it back.`);
+  } catch (e) {
+    renderDesign(e instanceof UserError ? e.message : 'Refine failed.', true);
+  } finally {
+    design.busy = false;
+    renderDesign();
+  }
+}
+
+async function undoDesign() {
+  const job = editor?.undo();
+  if (!job) return;
+  await job;
+  design.history = design.history.slice(0, -1);
+  renderDesign('Took back the last change.');
+}
+
 async function runAi(mode) {
   const prompt = $('prompt');
   const text = prompt.value;
@@ -1520,6 +1630,12 @@ function wire() {
   $('cancelRestore').addEventListener('click', () => { clearPendingRestore(); backupMessage('Restore cancelled. Nothing was changed.'); });
   $('askBtn').addEventListener('click', () => runAi('auto'));
   $('createBtn').addEventListener('click', () => runAi('image'));
+  $('designFromChat').addEventListener('click', () => { const t = $('prompt').value; if (t.trim()) { $('prompt').value = ''; showTab('studio'); describeMosaic(t); } });
+  $('describeBtn').addEventListener('click', () => describeMosaic($('describeInput').value));
+  $('describeInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') describeMosaic($('describeInput').value); });
+  $('refineBtn').addEventListener('click', () => refineMosaic($('refineInput').value));
+  $('refineInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') refineMosaic($('refineInput').value); });
+  $('designUndo').addEventListener('click', undoDesign);
   $('claudeYes').addEventListener('click', () => answerClaude(true));
   $('claudeNo').addEventListener('click', () => answerClaude(false));
   $('claudeDialog').addEventListener('cancel', (e) => { e.preventDefault(); answerClaude(false); });
