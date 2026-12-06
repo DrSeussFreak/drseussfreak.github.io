@@ -8,6 +8,7 @@ const extraArgs = (c) => [c.width, c.height, c.style, c.backing, c.palette, c.ra
 
 const ALLOWED = {
   catalog: () => engine.catalogJson(),
+  rebrickable: ({ text }) => engine.rebrickableInstall(String(text ?? '')),
   preview: ({ argb, width, height, config: c }) => engine.previewMosaicExtras(new Int32Array(argb), width, height, ...extraArgs(c)),
   convert: ({ argb, width, height, config: c }) => (c.extras ? engine.convertMosaicExtras(new Int32Array(argb), width, height, ...extraArgs(c)) : engine.convertMosaic(
     new Int32Array(argb), width, height, c.width, c.height, c.style, c.backing, c.palette, c.rarity,

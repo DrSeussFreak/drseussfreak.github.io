@@ -202,6 +202,9 @@ dialog .btn-row { margin-top: 12px; }
 .x-step { display: flex; align-items: center; gap: 2px; }
 .x-step button { width: 34px; height: 34px; padding: 0; }
 .x-step output { min-width: 24px; text-align: center; font-weight: 600; }
+.x-step button.x-price-btn { width: auto; padding: 0 8px; margin-right: 4px; }
+.x-set small.x-price-line { color: var(--primary); }
+.x-price { display: grid; gap: 6px; margin: 6px 0; }
 .x-sel { margin: 8px 0 0; }
 .ed-swatch.out { opacity: .4; }
 .x-dialog input[type="search"] { width: 100%; padding: 9px 10px; border: 1px solid var(--line); border-radius: 9px; background: var(--surface); color: var(--ink); font: inherit; }
@@ -227,3 +230,5 @@ dialog .btn-row { margin-top: 12px; }
 .design-row { display: flex; gap: 8px; margin: 8px 0; }
 .design-row input { flex: 1; min-width: 0; }
 #designStatus.error { color: var(--primary); }
+.stud-part { display: grid; gap: 6px; margin-top: 10px; }
+.stud-part[hidden] { display: none; }

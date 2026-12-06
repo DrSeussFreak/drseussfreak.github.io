@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://apis.google.com/js/api.js https://apis.google.com/_/scs/ https://accounts.google.com/gsi/client; style-src 'self' https://accounts.google.com/gsi/style; img-src 'self' blob: data:; worker-src 'self'; connect-src https://api.anthropic.com https://api.openai.com https://generativelanguage.googleapis.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firestore.googleapis.com https://www.googleapis.com https://accounts.google.com/gsi/; frame-src https://studcraft-cf85b.firebaseapp.com https://accounts.google.com/gsi/; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://apis.google.com/js/api.js https://apis.google.com/_/scs/ https://accounts.google.com/gsi/client; style-src 'self' https://accounts.google.com/gsi/style; img-src 'self' blob: data:; worker-src 'self'; connect-src https://api.anthropic.com https://api.openai.com https://generativelanguage.googleapis.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firestore.googleapis.com https://www.googleapis.com https://accounts.google.com/gsi/ https://script.google.com https://script.googleusercontent.com; frame-src https://studcraft-cf85b.firebaseapp.com https://accounts.google.com/gsi/; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
@@ -62,6 +62,12 @@
       </div>
       <button id="fitBtn" class="btn ghost full" type="button">Match image shape</button>
       <label class="field">Build style<select id="style"></select></label>
+      <div id="studPartPanel" class="stud-part" hidden>
+        <label class="field">Rebrickable 1x1 element<select id="studPart"></select></label>
+        <input id="studPartSearch" type="search" maxlength="60" placeholder="Search 1x1 elements by name or number" aria-label="Search 1x1 elements">
+        <label class="switch"><input id="studPartPrinted" type="checkbox"><span>Include printed parts</span></label>
+        <p id="studPartHint" class="hint"></p>
+      </div>
       <label class="field">Backing<select id="backing"></select></label>
       <div id="platePanel" class="plate-panel" hidden>
         <span class="plate-label">Plate color</span>
@@ -169,6 +175,16 @@
         <button id="forgetKeys" class="btn danger" type="button">Forget keys</button>
       </div>
       <p id="vaultStatus" class="hint" role="status"></p>
+    </div>
+  </div>
+  <div class="card">
+    <h2>Rebrickable elements</h2>
+    <p class="hint">Import your own Rebrickable download (the whole archive, or elements.csv with colors.csv and parts.csv). Each stud part then offers every color Rebrickable lists for it, and any 1x1 element can be the stud. The file is read in this browser only; StudCraft never contacts rebrickable.com.</p>
+    <p id="rbStatus" class="hint" role="status"></p>
+    <input id="rbFile" class="visually-hidden" type="file" multiple accept=".zip,.gz,.tgz,.csv,application/zip,application/gzip,text/csv">
+    <div class="btn-row">
+      <button id="rbImport" class="btn" type="button">Import Rebrickable file…</button>
+      <button id="rbRemove" class="btn ghost" type="button" hidden>Remove</button>
     </div>
   </div>
   <div class="card">
