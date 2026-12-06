@@ -232,3 +232,4 @@ dialog .btn-row { margin-top: 12px; }
 #designStatus.error { color: var(--primary); }
 .stud-part { display: grid; gap: 6px; margin-top: 10px; }
 .stud-part[hidden] { display: none; }
+.size-range { width: 100%; margin-top: 6px; accent-color: var(--primary); }

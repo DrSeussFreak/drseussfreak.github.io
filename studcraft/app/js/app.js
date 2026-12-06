@@ -7,6 +7,7 @@ import { SCENE_LIMITS, paintScene } from './drawing.js';
 import { KeyStore, MIN_PASSPHRASE, clearVault, decryptKeys, encryptKeys, readVault, writeVault } from './vault.js';
 import { colorMap, drawMosaic, drawStep } from './render.js';
 import { createRebrickable } from './rebrickable.js';
+import { LARGE_STUDS, MAX_SIDE, side, sliderTop } from './limits.js';
 import { FILE_NAME, VaultError, describePayload, openVault, passphraseProblem, sealVault, vaultTheme, webTheme } from './settings-vault.js';
 import { SESSION_HINT, createCloud } from './cloud.js';
 import { accountView, authMessage, cleanText, cloudMessage } from './cloud-model.js';
@@ -110,7 +111,7 @@ function showTab(name) {
 /* ---------- image intake ---------- */
 function fitDimensions(w, h) {
   const longest = Math.max(readInt('gridW', 32), readInt('gridH', 32));
-  const even = (v) => Math.min(96, Math.max(16, Math.floor((v + 1) / 2) * 2));
+  const even = (v) => side(Math.floor((v + 1) / 2) * 2);
   if (w >= h) return [longest, even(Math.round(longest * (h / w)))];
   return [even(Math.round(longest * (w / h))), longest];
 }
@@ -144,8 +145,7 @@ function setSource(image, width, height, name, sampleId = null) {
   $('renameProject').disabled = false;
   showSourcePreview();
   const [gw, gh] = fitDimensions(w, h);
-  $('gridW').value = gw;
-  $('gridH').value = gh;
+  setSize(gw, gh);
   syncPreset();
   scheduleConvert(true);
 }
@@ -211,7 +211,7 @@ async function loadSample(sample, then) {
 /* ---------- settings ---------- */
 function readInt(id, fallback) {
   const v = Number.parseInt($(id).value, 10);
-  return Number.isFinite(v) ? Math.min(96, Math.max(16, v)) : fallback;
+  return Number.isFinite(v) ? side(v) : fallback;
 }
 
 const readConfig = () => ({
@@ -223,6 +223,26 @@ const readConfig = () => ({
 
 function fillSelect(id, items) {
   $(id).replaceChildren(...items.map((i) => el('option', { value: i.id, text: i.title })));
+}
+
+/** Sets the mosaic size boxes and their sliders. The sliders' range grows to fit, up to the safety ceiling. */
+function setSize(w, h) {
+  $('gridW').value = w;
+  $('gridH').value = h;
+  syncSizeSliders();
+}
+
+function syncSizeSliders() {
+  for (const [box, range] of [['gridW', 'gridWRange'], ['gridH', 'gridHRange']]) {
+    const v = readInt(box, 32);
+    const r = $(range);
+    r.max = String(Math.max(Number(r.max), sliderTop(v)));
+    r.value = String(v);
+  }
+  const studs = readInt('gridW', 32) * readInt('gridH', 32);
+  $('sizeHint').textContent = studs > LARGE_STUDS
+    ? `Large mosaic: ${studs.toLocaleString()} studs. Building and exports take longer.`
+    : `Drag to the end and the slider makes room to go bigger, or type any size up to ${MAX_SIDE}.`;
 }
 
 function syncPreset() {
@@ -358,8 +378,7 @@ function showShortage(info) {
 }
 
 function useLargestSize(w, h) {
-  $('gridW').value = w;
-  $('gridH').value = h;
+  setSize(w, h);
   syncPreset();
   scheduleConvert(true);
 }
@@ -586,8 +605,7 @@ let discardAnswer = null;
 
 function writeConfig(c) {
   if (!c) return;
-  $('gridW').value = c.width;
-  $('gridH').value = c.height;
+  setSize(c.width, c.height);
   for (const id of ['style', 'backing', 'palette', 'rarity', 'tolerance', 'brightness', 'contrast', 'saturation']) $(id).value = String(c[id]);
   $('dither').checked = c.dither;
   $('legal').checked = c.legal;
@@ -632,8 +650,7 @@ async function tweakSource(op, l, t, r, b) {
   showSourcePreview();
   if (op !== 'flipH' && op !== 'flipV') {
     const [gw, gh] = fitDimensions(state.source.width, state.source.height);
-    $('gridW').value = gw;
-    $('gridH').value = gh;
+    setSize(gw, gh);
     syncPreset();
   }
   scheduleConvert(true);
@@ -645,8 +662,7 @@ async function resetSource() {
   state.source = { ...state.pristine, argb: state.pristine.argb.slice() };
   showSourcePreview();
   const [gw, gh] = fitDimensions(state.source.width, state.source.height);
-  $('gridW').value = gw;
-  $('gridH').value = gh;
+  setSize(gw, gh);
   syncPreset();
   scheduleConvert(true);
 }
@@ -1378,8 +1394,7 @@ function applySaved(m) {
   // Cloud Library entries hold no finishing options. The remembered set selection stays available.
   state.extras = '';
   extras.load('');
-  $('gridW').value = m.width;
-  $('gridH').value = m.height;
+  setSize(m.width, m.height);
   syncPreset();
   const known = [selectIfKnown('style', m.style), selectIfKnown('backing', m.backing), selectIfKnown('palette', m.palette), selectIfKnown('rarity', m.rarity)].every(Boolean);
   $('tolerance').value = String(m.tolerance);
@@ -1569,20 +1584,22 @@ function wire() {
   $('plateShow').addEventListener('change', (e) => extras?.setShow(e.target.checked));
   for (const id of ['tolerance', 'brightness', 'contrast', 'saturation']) $(id).addEventListener('input', () => scheduleConvert());
   for (const id of ['gridW', 'gridH']) {
-    $(id).addEventListener('change', () => { $(id).value = readInt(id, 32); syncPreset(); scheduleConvert(true); });
+    $(id).addEventListener('change', () => { $(id).value = readInt(id, 32); syncSizeSliders(); syncPreset(); scheduleConvert(true); });
+    const range = $(`${id}Range`);
+    range.addEventListener('input', () => { $(id).value = range.value; syncPreset(); scheduleConvert(); });
+    // Let go near the end and the slider makes room to go bigger.
+    range.addEventListener('change', () => { syncSizeSliders(); scheduleConvert(true); });
   }
   $('sizePreset').addEventListener('change', (e) => {
     if (e.target.value === 'custom') return;
     const [w, h] = e.target.value.split('x');
-    $('gridW').value = w;
-    $('gridH').value = h;
+    setSize(w, h);
     scheduleConvert(true);
   });
   $('fitBtn').addEventListener('click', () => {
     if (!state.source) { notify('Open an image first.', true); return; }
     const [w, h] = fitDimensions(state.source.width, state.source.height);
-    $('gridW').value = w;
-    $('gridH').value = h;
+    setSize(w, h);
     syncPreset();
     scheduleConvert(true);
   });
@@ -1776,6 +1793,7 @@ async function main() {
     el('option', { value: 'custom', text: 'Custom' }),
   );
   $('sizePreset').value = '32x32';
+  syncSizeSliders();
   syncLabels();
   renderExports();
   const best = await createBestKv();

@@ -57,9 +57,14 @@
       <h2>Build settings</h2>
       <label class="field">Size preset<select id="sizePreset"></select></label>
       <div class="two">
-        <label class="field">Width (studs)<input id="gridW" type="number" min="16" max="96" step="1" value="32" inputmode="numeric"></label>
-        <label class="field">Height (studs)<input id="gridH" type="number" min="16" max="96" step="1" value="32" inputmode="numeric"></label>
+        <label class="field">Width (studs)<input id="gridW" type="number" min="16" max="1024" step="1" value="32" inputmode="numeric"></label>
+        <label class="field">Height (studs)<input id="gridH" type="number" min="16" max="1024" step="1" value="32" inputmode="numeric"></label>
       </div>
+      <div class="two">
+        <input id="gridWRange" class="size-range" type="range" min="16" max="128" step="2" value="32" aria-label="Width in studs">
+        <input id="gridHRange" class="size-range" type="range" min="16" max="128" step="2" value="32" aria-label="Height in studs">
+      </div>
+      <p id="sizeHint" class="hint">Drag to the end and the slider makes room to go bigger, or type any size.</p>
       <button id="fitBtn" class="btn ghost full" type="button">Match image shape</button>
       <label class="field">Build style<select id="style"></select></label>
       <div id="studPartPanel" class="stud-part" hidden>

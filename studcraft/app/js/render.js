@@ -37,6 +37,31 @@ function drawPiece(ctx, p, i, cell, colors) {
   }
 }
 
+const FLAT_STUDS = 128 * 128;
+
+/** Large mosaics: one pixel per stud, scaled up, instead of drawing up to a million shapes. */
+function drawFlat(ctx, res, colors, cell) {
+  const { width: w, height: h } = res;
+  const img = new ImageData(w, h);
+  const px = new Uint32Array(img.data.buffer);
+  px.fill(0xff1f1814); // #14181f as little-endian ABGR
+  const p = res.pieces;
+  for (const layer of [0, 1]) {
+    if (layer === 0 && res.plateColor === undefined) continue;
+    for (let i = 0; i < p.length; i += STRIDE) {
+      if (p[i + 6] !== layer) continue;
+      const c = colors.get(p[i + 5]) ?? { r: 27, g: 42, b: 52 };
+      const v = (0xff000000 | (c.b << 16) | (c.g << 8) | c.r) >>> 0;
+      const x0 = p[i + 1], y0 = p[i + 2], x1 = Math.min(w, x0 + p[i + 3]), y1 = Math.min(h, y0 + p[i + 4]);
+      for (let y = y0; y < y1; y++) px.fill(v, y * w + x0, y * w + x1);
+    }
+  }
+  const small = new OffscreenCanvas(w, h);
+  small.getContext('2d').putImageData(img, 0, 0);
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(small, 0, 0, w * cell, h * cell);
+}
+
 export function cellFor(res, maxPixels = 1280) {
   return Math.max(4, Math.min(20, Math.floor(maxPixels / Math.max(res.width, res.height))));
 }
@@ -49,6 +74,7 @@ export function drawMosaic(canvas, res, colors) {
   ctx.fillStyle = '#14181f';
   ctx.fillRect(0, 0, canvas.width, canvas.height);
   const p = res.pieces;
+  if (res.width * res.height > FLAT_STUDS && cell <= 5) { drawFlat(ctx, res, colors, cell); return; }
   // A colored plate backing shows wherever a stud was left off.
   if (res.plateColor !== undefined) for (let i = 0; i < p.length; i += STRIDE) if (p[i + 6] === 0) drawPiece(ctx, p, i, cell, colors);
   for (let i = 0; i < p.length; i += STRIDE) if (p[i + 6] === 1) drawPiece(ctx, p, i, cell, colors);
