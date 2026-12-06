@@ -6,6 +6,7 @@ import { LIMITS, UserError, displayName, redact, validateImageBytes } from './se
 import { SCENE_LIMITS, paintScene } from './drawing.js';
 import { KeyStore, MIN_PASSPHRASE, clearVault, decryptKeys, encryptKeys, readVault, writeVault } from './vault.js';
 import { colorMap, drawMosaic, drawStep } from './render.js';
+import { createRebrickable } from './rebrickable.js';
 import { FILE_NAME, VaultError, describePayload, openVault, passphraseProblem, sealVault, vaultTheme, webTheme } from './settings-vault.js';
 import { SESSION_HINT, createCloud } from './cloud.js';
 import { accountView, authMessage, cleanText, cloudMessage } from './cloud-model.js';
@@ -77,6 +78,7 @@ function callWorker(type, payload, transfer = []) {
 /* ---------- state ---------- */
 const state = { catalog: null, colors: new Map(), source: null, result: null, step: 0, name: '', sampleId: null, requested: 0, built: 0, extras: '' };
 let extras = null;
+let rebrickable = null;
 
 const SAMPLES = [
   { id: 'wave', title: 'Sunset Wave' },
@@ -272,6 +274,7 @@ function syncLabels() {
   const wall = $('style').value === 'STACKED_BRICK_WALL';
   $('backing').disabled = wall;
   renderPlate();
+  rebrickable?.renderPicker();
   const style = state.catalog?.styles.find((s) => s.id === $('style').value);
   const palette = state.catalog?.palettes.find((s) => s.id === $('palette').value);
   $('settingHint').textContent = [style?.description, palette?.description].filter(Boolean).join('. ');
@@ -322,6 +325,8 @@ async function runConvert() {
     const settingsChanged = state.lastBuilt?.source === state.source && JSON.stringify(state.lastBuilt.config) !== JSON.stringify(sentConfig);
     state.lastBuilt = { source: state.source, config: sentConfig };
     const appliedConfig = state.result.extras ? { ...sentConfig, extras: state.result.extras } : sentConfig;
+    // The editor's color search offers only the colors the stud part is made in.
+    helpers.setPartContext(appliedConfig.style, appliedConfig.palette, appliedConfig.extras ?? '');
     state.applied = appliedConfig;
     state.step = Math.min(state.step, Math.max(0, state.result.steps.length - 1));
     editor?.load(state.result.width, state.result.height, appliedConfig, state.result.grid);
@@ -1559,6 +1564,8 @@ function wire() {
     el('img', { src: `assets/sample-${s.id}.jpg`, alt: '', loading: 'lazy' }), el('span', { text: s.title }))));
 
   for (const id of ['style', 'backing', 'palette', 'rarity', 'dither', 'legal']) $(id).addEventListener('change', () => scheduleConvert(true));
+  // Choosing a build style goes back to that style's own part.
+  $('style').addEventListener('change', () => { extras?.setStudPart(null); rebrickable?.renderPicker(); });
   $('plateShow').addEventListener('change', (e) => extras?.setShow(e.target.checked));
   for (const id of ['tolerance', 'brightness', 'contrast', 'saturation']) $(id).addEventListener('input', () => scheduleConvert());
   for (const id of ['gridW', 'gridH']) {
@@ -1794,6 +1801,13 @@ async function main() {
     getSource: () => state.source, getResult: () => state.result, getStyle: () => $('style').value,
     apply: applyExtras, preview: previewExtras, useSize: useLargestSize,
   });
+  rebrickable = createRebrickable({
+    engine: helpers, callWorker, store, colors: state.colors, notify, el, extras,
+    getStyle: () => $('style').value,
+    setStyleAndPalette: (style, palette) => { $('style').value = style; $('palette').value = palette; syncLabels(); },
+    reconvert: () => scheduleConvert(true),
+  });
+  await rebrickable.start();
   $('setBannerFit').addEventListener('click', (e) => useLargestSize(Number(e.target.dataset.w), Number(e.target.dataset.h)));
   await setupEditor();
   document.documentElement.dataset.ready = 'true';

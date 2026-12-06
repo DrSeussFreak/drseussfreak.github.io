@@ -1,10 +1,12 @@
 // Edge buffer, sharpen, and Build from Sets controls. The shared Kotlin engine does all of the real work.
 import setData from './set-data.js';
 import { drawMosaic } from './render.js';
+import { DRIVE_WEB_CLIENT_ID } from './drive-config.js';
+import { BrickCheckerAuthError, createBrickChecker, explain, money, renderGoogleButton } from './pricecheck.js';
 
 export const CREDIT = 'Set inventory data derived from the Rebrickable database (rebrickable.com). LEGO is a trademark of the LEGO Group, which does not sponsor or endorse this app.';
 const KEY = 'studcraft.sets';
-const blank = () => ({ mode: 'B', top: 0, right: 0, bottom: 0, left: 0, color: 1, fit: 'F', sets: {}, on: false, spares: false, stud: 'PREFER_ROUND', sharpen: 0, clarity: 0, separate: false, plate: null, show: true });
+const blank = () => ({ mode: 'B', top: 0, right: 0, bottom: 0, left: 0, color: 1, fit: 'F', sets: {}, on: false, spares: false, stud: 'PREFER_ROUND', sharpen: 0, clarity: 0, separate: false, plate: null, show: true, part: null });
 
 export function encodeExtras(x) {
   const out = [];
@@ -18,6 +20,7 @@ export function encodeExtras(x) {
   if (x.clarity) out.push(`c=${x.clarity}`);
   if (x.plate !== null && x.plate !== undefined) out.push(`b=${x.plate}`);
   if (x.show === false) out.push('w=0');
+  if (x.part) out.push(`u=${x.part}`);
   return out.join(';');
 }
 
@@ -37,6 +40,7 @@ export function decodeExtras(text) {
     else if (part[0] === 'c') x.clarity = +value;
     else if (part[0] === 'b') x.plate = +value;
     else if (part[0] === 'w') x.show = value !== '0';
+    else if (part[0] === 'u' && /^[A-Za-z0-9.-]{1,40}$/.test(value)) x.part = value;
   }
   return x;
 }
@@ -53,6 +57,56 @@ export function createExtras({ el, engine, store, colors, catalog, getSize, getS
     x.spares = saved.spares;
     if (list.styles.some((s) => s.id === saved.stud)) x.stud = saved.stud;
   } catch { /* a damaged saved selection is ignored */ }
+
+  // Live set prices from your Brick Checker. Nothing is contacted until Connect or Price is clicked.
+  const checker = createBrickChecker({ storage: store });
+  const priceLines = new Map();
+  let draftUrl = '';
+  const priceBox = el('div', { class: 'x-price', id: 'xPriceBox' });
+  $('xSetList').before(priceBox);
+
+  function renderPriceBox(message = '') {
+    const st = checker.state();
+    const note = message ? el('p', { class: 'hint', role: 'status', text: message }) : null;
+    if (st.connected) {
+      priceBox.replaceChildren(
+        el('div', { class: 'row-between' }, el('span', { class: 'hint', text: `Brick Checker connected${st.email ? ` as ${st.email}` : ''}.` }),
+          el('button', { class: 'btn ghost', type: 'button', id: 'xPriceForget', text: 'Disconnect', onclick: () => { checker.forget(); priceLines.clear(); renderPriceBox(); renderSets(); } })),
+        el('p', { class: 'hint', text: 'Click Price on a set. The Brick Checker price is the highest of BrickLink 3-month, BrickLink 6-month and BrickEconomy.' }), note);
+      return;
+    }
+    const input = el('input', { id: 'xPriceUrl', type: 'url', spellcheck: 'false', autocomplete: 'off', maxlength: '300', placeholder: 'https://script.google.com/macros/s/…/exec' });
+    input.value = draftUrl || st.url;
+    input.addEventListener('input', () => { draftUrl = input.value; });
+    const button = el('div', { class: 'tracker-button', id: 'xPriceGoogle' });
+    priceBox.replaceChildren(
+      el('label', { class: 'field' }, 'Set prices: your Brick Checker web app URL', input),
+      el('button', { class: 'btn ghost', type: 'button', id: 'xPriceConnect', text: 'Connect', onclick: async () => {
+        try {
+          renderPriceBox('Sign in with Google below to finish connecting.');
+          const host = $('xPriceGoogle');
+          await checker.connect(draftUrl || input.value, () => renderGoogleButton(host, DRIVE_WEB_CLIENT_ID));
+          renderPriceBox(); renderSets();
+        } catch (e) {
+          renderPriceBox(e instanceof BrickCheckerAuthError
+            ? `Brick Checker refused this sign-in (${e.message}). Its EXTRA_CLIENT_IDS must include StudCraft's Google client, and ALLOWED_EMAILS your address.`
+            : e.message);
+        }
+      } }),
+      button, note);
+  }
+
+  async function checkPrice(number) {
+    priceLines.set(number, 'Checking…'); renderSets();
+    try {
+      const q = await checker.lookup(number, 'set');
+      priceLines.set(number, q ? `Brick Checker price ${money(q.price)} · ${explain(q)}${q.rrp ? ` · retail ${money(q.rrp)}` : ''}` : `Brick Checker didn't find ${number}.`);
+    } catch (e) {
+      priceLines.set(number, e instanceof BrickCheckerAuthError ? `Connect Brick Checker to check prices (${e.message}).` : e.message);
+      if (e instanceof BrickCheckerAuthError) renderPriceBox();
+    }
+    renderSets();
+  }
 
   let timer = 0;
   const text = () => encodeExtras(x);
@@ -147,8 +201,10 @@ export function createExtras({ el, engine, store, colors, catalog, getSize, getS
         commit(350);
       };
       return el('div', { class: `x-set${qty ? ' on' : ''}`, 'data-set': s.number },
-        el('div', {}, el('strong', { text: `${s.number} ${s.name}` }), el('small', { text: `${s.category} · ${s.year} · ${s.studs.toLocaleString('en-US')} 1x1 pieces${s.lowYield ? ' · few 1x1' : ''}` })),
+        el('div', {}, el('strong', { text: `${s.number} ${s.name}` }), el('small', { text: `${s.category} · ${s.year} · ${s.studs.toLocaleString('en-US')} 1x1 pieces${s.lowYield ? ' · few 1x1' : ''}` }),
+          priceLines.has(s.number) ? el('small', { class: 'x-price-line', text: priceLines.get(s.number) }) : null),
         el('div', { class: 'x-step' },
+          checker.state().connected ? el('button', { class: 'btn ghost x-price-btn', type: 'button', text: 'Price', 'aria-label': `Brick Checker price for ${s.number}`, onclick: () => checkPrice(s.number) }) : null,
           el('button', { class: 'btn ghost', type: 'button', text: '−', 'aria-label': `Remove one ${s.number}`, onclick: () => step(-1) }),
           el('output', { text: String(qty), 'aria-label': `Quantity of ${s.number}` }),
           el('button', { class: 'btn ghost', type: 'button', text: '+', 'aria-label': `Add one ${s.number}`, onclick: () => step(1) })));
@@ -224,6 +280,7 @@ export function createExtras({ el, engine, store, colors, catalog, getSize, getS
   $('xFitBtn').addEventListener('click', () => useSize(Number($('xFitBtn').dataset.w), Number($('xFitBtn').dataset.h)));
   for (const node of document.querySelectorAll('[data-credit]')) node.textContent = CREDIT;
   renderSummary();
+  renderPriceBox();
 
   return {
     open,
@@ -242,6 +299,9 @@ export function createExtras({ el, engine, store, colors, catalog, getSize, getS
     plate: () => ({ id: x.plate, show: x.show }),
     setPlate(id) { x.plate = id; commit(0); },
     setShow(on) { x.show = on; commit(0); },
+    /** A Rebrickable 1x1 element for every stud (Rebrickable part number), or null for the style's own part. */
+    studPart: () => x.part,
+    setStudPart(rb) { if ((x.part ?? null) === (rb ?? null)) return; x.part = rb ?? null; commit(0); },
     cancelPending() { clearTimeout(timer); },
   };
 }
