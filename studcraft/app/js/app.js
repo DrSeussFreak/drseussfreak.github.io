@@ -285,6 +285,38 @@ function renderPlate() {
   $('plateHint').textContent = !show ? 'Every stud gets a piece.' : saved > 0 ? `Saves ${saved.toLocaleString('en-US')} studs. Studs in the plate color are left off.` : 'Studs in the plate color are left off.';
 }
 
+/** Frame on or off and its color. A flat mosaic needs a backing to hold a frame. */
+function renderFrame() {
+  if (!extras) { $('framePanel').hidden = true; return; }
+  $('framePanel').hidden = false;
+  const wall = $('style').value === 'STACKED_BRICK_WALL';
+  const backing = $('backing').value;
+  const supported = wall || backing !== 'SELF_SUPPORTING_WALL';
+  const color = extras.frame();
+  const choices = state.catalog?.frameColors ?? [];
+  $('frameOn').checked = color !== null;
+  $('frameOn').disabled = !supported;
+  const dot = (id) => {
+    const face = el('canvas', { width: '24', height: '24', class: 'plate-dot', 'aria-hidden': 'true' });
+    const c = state.colors.get(id);
+    const g = face.getContext('2d');
+    if (c && g) { g.fillStyle = `rgb(${c.r},${c.g},${c.b})`; g.beginPath(); g.arc(12, 12, 12, 0, Math.PI * 2); g.fill(); }
+    return face;
+  };
+  const name = (id) => state.colors.get(id)?.name ?? 'frame';
+  $('frameSwatches').hidden = color === null || !supported;
+  $('frameSwatches').replaceChildren(...choices.map((id) => el('button', {
+    type: 'button', class: 'plate-swatch', role: 'radio', title: `${name(id)} frame`, 'aria-label': `${name(id)} frame`,
+    'aria-checked': String(color === id), onclick: () => extras.setFrame(id),
+  }, dot(id))));
+  const parts = state.result?.frameParts ? ` ${state.result.frameParts} parts.` : '';
+  $('frameHint').textContent = !supported ? 'Pick a backing first: a frame needs something to hold on to.'
+    : wall ? `Plinth, sides and top course in bricks, with a tile cap.${parts}`
+    : backing === 'BASEPLATES_32X32' ? `A brick wall on the baseplates' outer studs, crossing every seam. Inner baseplates are held only by their neighbors.${parts}`
+    : backing === 'TECHNIC_FRAMES_16X16' ? `Plates lock the back edge and seams; a two-brick wall stands 2 plates proud.${parts}`
+    : `Plates lock the back edge and every seam; a brick wall stands 2 plates proud.${parts}`;
+}
+
 function syncLabels() {
   const signed = (v) => `${v > 0 ? '+' : ''}${Math.round(v * 100)}%`;
   $('toleranceOut').textContent = String($('tolerance').value);
@@ -294,6 +326,7 @@ function syncLabels() {
   const wall = $('style').value === 'STACKED_BRICK_WALL';
   $('backing').disabled = wall;
   renderPlate();
+  renderFrame();
   rebrickable?.renderPicker();
   const style = state.catalog?.styles.find((s) => s.id === $('style').value);
   const palette = state.catalog?.palettes.find((s) => s.id === $('palette').value);
@@ -436,6 +469,7 @@ function renderAll() {
   );
   renderSetParts(r);
   renderPlate();
+  renderFrame();
   extras?.refresh();
   $('costStats').replaceChildren(
     stat(money(r.pricing.pab), r.setReport ? 'Additional, Pick a Brick' : 'Pick a Brick'),
@@ -1582,6 +1616,7 @@ function wire() {
   // Choosing a build style goes back to that style's own part.
   $('style').addEventListener('change', () => { extras?.setStudPart(null); rebrickable?.renderPicker(); });
   $('plateShow').addEventListener('change', (e) => extras?.setShow(e.target.checked));
+  $('frameOn').addEventListener('change', (e) => extras?.setFrame(e.target.checked ? (state.catalog?.frameColors?.[0] ?? 11) : null));
   for (const id of ['tolerance', 'brightness', 'contrast', 'saturation']) $(id).addEventListener('input', () => scheduleConvert());
   for (const id of ['gridW', 'gridH']) {
     $(id).addEventListener('change', () => { $(id).value = readInt(id, 32); syncSizeSliders(); syncPreset(); scheduleConvert(true); });

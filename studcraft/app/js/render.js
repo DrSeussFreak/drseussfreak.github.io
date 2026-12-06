@@ -66,28 +66,54 @@ export function cellFor(res, maxPixels = 1280) {
   return Math.max(4, Math.min(20, Math.floor(maxPixels / Math.max(res.width, res.height))));
 }
 
-export function drawMosaic(canvas, res, colors) {
-  const cell = cellFor(res);
-  canvas.width = res.width * cell;
-  canvas.height = res.height * cell;
+/** Draws the frame as seen from the front, one block per part, on a context already moved to the mosaic's corner. */
+function drawFrame(ctx, res, colors, cell) {
+  const f = res.frame;
+  if (!f) return;
+  for (let i = 0; i < f.length; i += 6) {
+    const [x, y, w, h, color, corner] = f.slice(i, i + 6);
+    const c = colors.get(color) ?? { r: 27, g: 42, b: 52 };
+    ctx.fillStyle = `rgb(${c.r},${c.g},${c.b})`;
+    if (corner < 0) {
+      ctx.fillRect(x * cell, y * cell, w * cell, h * cell);
+      if (cell >= 4) { ctx.strokeStyle = 'rgba(0,0,0,0.25)'; ctx.lineWidth = 1; ctx.strokeRect(x * cell + 0.5, y * cell + 0.5, w * cell - 1, h * cell - 1); }
+    } else {
+      // L corner parts: the elbow and the two arms (corner codes: 0 bottom-left, 1 top-left, 2 top-right, 3 bottom-right).
+      const dx = corner === 1 || corner === 0 ? 1 : -1;
+      const dy = corner === 1 || corner === 2 ? 1 : -1;
+      for (const [cx, cy] of [[x, y], [x + dx, y], [x, y + dy]]) ctx.fillRect(cx * cell, cy * cell, cell, cell);
+    }
+  }
+}
+
+/** Sizes the canvas for the mosaic plus any frame around it, and moves the origin to the mosaic's top-left stud. */
+function frameCanvas(canvas, res, cell) {
+  const [l, t, r, b] = res.frameMargins ?? [0, 0, 0, 0];
+  canvas.width = (res.width + l + r) * cell;
+  canvas.height = (res.height + t + b) * cell;
   const ctx = canvas.getContext('2d');
   ctx.fillStyle = '#14181f';
   ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.translate(l * cell, t * cell);
+  return ctx;
+}
+
+export function drawMosaic(canvas, res, colors) {
+  const cell = cellFor(res);
+  const ctx = frameCanvas(canvas, res, cell);
   const p = res.pieces;
-  if (res.width * res.height > FLAT_STUDS && cell <= 5) { drawFlat(ctx, res, colors, cell); return; }
+  if (res.width * res.height > FLAT_STUDS && cell <= 5) { drawFlat(ctx, res, colors, cell); drawFrame(ctx, res, colors, cell); return; }
   // A colored plate backing shows wherever a stud was left off.
   if (res.plateColor !== undefined) for (let i = 0; i < p.length; i += STRIDE) if (p[i + 6] === 0) drawPiece(ctx, p, i, cell, colors);
+  drawFrame(ctx, res, colors, cell);
   for (let i = 0; i < p.length; i += STRIDE) if (p[i + 6] === 1) drawPiece(ctx, p, i, cell, colors);
 }
 
 export function drawStep(canvas, res, colors, index) {
   const cell = cellFor(res);
-  canvas.width = res.width * cell;
-  canvas.height = res.height * cell;
-  const ctx = canvas.getContext('2d');
-  ctx.fillStyle = '#14181f';
-  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  const ctx = frameCanvas(canvas, res, cell);
   const step = res.steps[index];
+  if (step.tag === 'Frame') drawFrame(ctx, res, colors, cell);
   const fresh = new Set(step.ids);
   const done = new Set();
   for (let s = 0; s < index; s++) for (const id of res.steps[s].ids) done.add(id);
