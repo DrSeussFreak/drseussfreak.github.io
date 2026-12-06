@@ -498,5 +498,22 @@ export function createEditor({ engine, el, drafts, draftProject = () => null, dr
     if (s.original) load(s.w, s.h, s.config, s.original);
   }
 
-  return { load, open, close, flush, discard, isEdited, isOpen: () => s.open, originalGrid: () => s.original, editedCount: () => (s.cells ? flags()[3] : 0) };
+  /** Refine with AI: the whole answer is one undoable edit. False when a set color would run out. */
+  function applyGrid(cells) {
+    if (!s.cells || cells.length !== s.cells.length) return false;
+    if (!engine.editApply(Int32Array.from(cells))) { warnRefused(); return false; }
+    changed();
+    return pushNow();
+  }
+
+  function undoFromOutside() {
+    if (!s.cells || !engine.editUndo()) return null;
+    changed();
+    return pushNow();
+  }
+
+  return {
+    load, open, close, flush, discard, isEdited, applyGrid, undo: undoFromOutside, isOpen: () => s.open, originalGrid: () => s.original, editedCount: () => (s.cells ? flags()[3] : 0),
+    currentGrid: () => s.cells, canUndo: () => s.cells !== null && flags()[0] === 1,
+  };
 }

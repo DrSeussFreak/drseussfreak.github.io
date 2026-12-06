@@ -138,19 +138,22 @@ export function createClients({ call, helpers, catalog, confirmClaude = async ()
       if (!r.tryNext) throw new ApiError(r.error ?? 'Gemini request failed.');
       failures.push({ model, ...r });
     }
+    const last = failures[failures.length - 1]?.error;
     if (failures.length && failures.every((f) => f.code === 429)) {
-      throw new ApiError('Your Gemini key has reached its limit on every available model. Check usage or billing in Google AI Studio.');
+      throw new ApiError(`Your Gemini key has reached its limit on every available model. Check usage or billing in Google AI Studio.${last ? ` Google said: ${last}` : ''}`);
     }
     if (failures.length > 1) {
       const labels = failures.map((f) => `${f.model}: ${f.code === 429 ? 'limit reached' : f.code === 404 ? 'not available' : f.code >= 500 ? 'busy' : f.code ? `HTTP ${f.code}` : 'timed out'}`);
-      throw new ApiError(`Your Gemini key couldn't finish this. ${labels.join('; ')}.`);
+      throw new ApiError(`Your Gemini key couldn't finish this. ${labels.join('; ')}.${last ? ` Last answer: ${last}` : ''}`);
     }
     throw new ApiError(failures[0]?.error ?? 'Gemini is busy right now. Try again in a minute.');
   }
 
   const geminiPath = (model) => `/v1beta/models/${encodeURIComponent(model)}:generateContent`;
 
-  async function askGemini(settings, system, prompt) {
+  const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+  async function askGemini(settings, system, prompt, { json = false, timeout = 40_000 } = {}) {
     let ids = [];
     try { ids = await geminiModels(settings.keys.get('gemini')); } catch (e) { if (e.code === 400 || e.code === 401 || e.code === 403) throw e; }
     // The pick first, then Recommended, then the usual stand-ins for a busy or limited model.
@@ -161,10 +164,22 @@ export function createClients({ call, helpers, catalog, confirmClaude = async ()
       system_instruction: { parts: [{ text: system }] },
       contents: [{ role: 'user', parts: [{ text: prompt }] }],
     };
+    // A short think (newer models can think for minutes), JSON when asked, and one wait when Google says "retry in N s".
+    const send = (model, thinking) => {
+      const config = {};
+      if (json) config.responseMimeType = 'application/json';
+      const level = thinking ? helpers.geminiThinking?.(model) : '';
+      if (level) config.thinkingConfig = JSON.parse(level);
+      const sent = Object.keys(config).length ? { ...body, generationConfig: config } : body;
+      return call('gemini', geminiPath(model), { method: 'POST', body: sent, timeout });
+    };
     return firstWorking(models, async (model) => {
       let res;
       try {
-        res = await call('gemini', geminiPath(model), { method: 'POST', body, timeout: 40_000 });
+        res = await send(model, true);
+        if (res.code === 400 && helpers.geminiThinking?.(model) && /thinking/i.test(res.text)) res = await send(model, false);
+        const wait = helpers.geminiRetryWait ? helpers.geminiRetryWait(res.code, res.text) : -1;
+        if (wait >= 0) { await sleep(wait); res = await send(model, true); }
       } catch (e) {
         return { error: e.message, tryNext: true };
       }
@@ -176,7 +191,7 @@ export function createClients({ call, helpers, catalog, confirmClaude = async ()
       if (res.code === 404) catalog?.drop('gemini', model);
       const detail = errorDetail(res.text);
       return {
-        error: res.code === 503 ? 'Gemini is busy right now. Try again in a minute.' : detail ? `Gemini HTTP ${res.code}: ${detail}` : `Gemini rejected request (HTTP ${res.code}).`,
+        error: res.code === 503 ? `Gemini is busy right now${detail ? ` (Google: ${detail})` : ''}. Try again in a minute.` : detail ? `Gemini HTTP ${res.code}: ${detail}` : `Gemini rejected request (HTTP ${res.code}).`,
         tryNext: helpers.canTryNextModel(res.code, res.text), code: res.code,
       };
     });
@@ -219,18 +234,18 @@ export function createClients({ call, helpers, catalog, confirmClaude = async ()
     throw new ApiError(json.stop_reason === 'refusal' ? 'Claude declined this request.' : json.stop_reason === 'max_tokens' ? 'Claude ran out of response room. Please try again.' : 'Claude returned an empty response.');
   }
 
-  const askOpenAi = (settings, system, prompt) => withRecommendedFallback(
+  const askOpenAi = (settings, system, prompt, maxTokens = 1200, timeout = TEXT_TIMEOUT) => withRecommendedFallback(
     'openai', settings.openAiModel.trim() || helpers.defaultModel('openai'),
-    (model) => sendOpenAi(model, system, prompt),
+    (model) => sendOpenAi(model, system, prompt, maxTokens, timeout),
   );
 
-  async function sendOpenAi(model, system, prompt) {
+  async function sendOpenAi(model, system, prompt, maxTokens, timeout) {
     const body = {
       model,
-      max_completion_tokens: 1200,
+      max_completion_tokens: maxTokens,
       messages: [{ role: 'system', content: system }, { role: 'user', content: prompt }],
     };
-    const res = await call('openai', '/v1/chat/completions', { method: 'POST', body });
+    const res = await call('openai', '/v1/chat/completions', { method: 'POST', body, timeout });
     if (!res.ok) {
       const detail = errorDetail(res.text);
       throw new ApiError(detail ? `OpenAI HTTP ${res.code}: ${detail}` : `OpenAI rejected request (HTTP ${res.code}).`, res.code);
@@ -309,8 +324,45 @@ export function createClients({ call, helpers, catalog, confirmClaude = async ()
       if (provider === 'claude') return imageClaude(settings, prompt, renderScene, backup);
       return imageOpenAi(settings, prompt);
     },
+    /** Describe it and Refine: a long text answer. Claude still asks yes or no first. */
+    design(provider, settings, system, prompt, purpose) {
+      if (provider === 'gemini') return askGemini(settings, system, prompt, { json: true, timeout: DESIGN_TIMEOUT });
+      if (provider === 'claude') return askClaude(settings, system, prompt, purpose, 16_000, DESIGN_TIMEOUT);
+      return askOpenAi(settings, system, prompt, 16_000, DESIGN_TIMEOUT);
+    },
     forgetModels() { modelCache.clear(); },
   };
+}
+
+const DESIGN_TIMEOUT = 150_000;
+
+/** Gemini first and Claude last; switched-on AIs before others with a saved key (the same backup rule as chat). */
+export function designOrder(settings) {
+  const rank = ['gemini', 'openai', 'claude'];
+  const keyed = rank.filter((p) => settings.withKeys().includes(p));
+  const active = settings.active();
+  return [...keyed.filter((p) => active.includes(p)), ...keyed.filter((p) => !active.includes(p))];
+}
+
+/**
+ * Asks each AI in turn until `accept(text)` returns a design. Returns `{ value, provider }`.
+ * Throws a UserError naming each AI's reason, with keys removed.
+ */
+export async function designWithFallback({ clients, settings, system, prompt, purpose, accept }) {
+  const order = designOrder(settings);
+  if (order.length === 0) throw new UserError('Add a Gemini key in Settings first (Claude or OpenAI keys work too).');
+  const reasons = [];
+  for (const provider of order) {
+    try {
+      const text = await clients.design(provider, settings, system, prompt, purpose);
+      return { value: accept(text), provider };
+    } catch (e) {
+      if (e?.message === CLAUDE_DECLINED) { reasons.push('Claude: skipped (you said no)'); continue; }
+      const known = e instanceof UserError || e instanceof ApiError;
+      reasons.push(`${PROVIDERS[provider].title}: ${known ? e.message : 'failed'}`);
+    }
+  }
+  throw new UserError(redact(`No AI could make the design. ${reasons.join(' ')}`, settings.keys.values()).slice(0, 700));
 }
 
 let nextId = 1;
