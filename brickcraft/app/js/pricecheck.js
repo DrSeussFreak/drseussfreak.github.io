@@ -3,7 +3,7 @@
 // own Google client, traded for a 30-day session; the tracker decides who may use it.
 
 const STORE_KEY = 'brickcraft.priceChecker';
-const CACHE_KEY = 'brickcraft.priceCache';
+const CACHE_KEY = 'brickcraft.priceCache2'; // 2: prices picked by the highest-of-BL3/BL6/BE rule
 const CACHE_MS = 24 * 60 * 60 * 1000;
 
 export class TrackerAuthError extends Error {}
@@ -31,11 +31,27 @@ async function trackerGet(url, params, fetchFn = globalThis.fetch) {
   return o;
 }
 
-/** Unit price in USD: BrickLink 6-month quantity-weighted sold average, then plain average, then last 3 months. */
+/** Shown wherever live prices are: how each part's price was picked. */
+export const PRICE_SOURCE = 'Brick Checker: highest of BL3, BL6, BE';
+
+// A figure a single part could really sell for. Over $100 for one brick means the lookup misfired
+// (a set or lot price); dropping it lets the built-in estimate stand instead of inflating the total.
+function partFigure(v) {
+  const n = typeof v === 'number' ? v : typeof v === 'string' ? parseFloat(v.replace(/[$,\s]/g, '')) : NaN;
+  return Number.isFinite(n) && n > 0 && n < 100 ? n : null;
+}
+
+/**
+ * Unit price in USD, the same rule as the DasBot Discord bot's !price (copied for Brick Checker):
+ * the highest of BrickLink 3-month sold (avg3), BrickLink 6-month sold (avg6) and BrickEconomy new value.
+ * Only when none of those exist (older Brick Checker versions) is BrickLink's own guide average (qtyAvg6) used.
+ */
 export function unitPrice(result) {
-  const n = result?.prices?.bricklink?.new;
-  for (const v of [n?.qtyAvg6, n?.avg6, n?.avg3]) if (typeof v === 'number' && v > 0 && v < 100) return v;
-  return null;
+  const p = result?.prices;
+  const n = p?.bricklink?.new;
+  const recent = [n?.avg3, n?.avg6, p?.brickeconomy?.newValue].map(partFigure).filter((v) => v !== null);
+  if (recent.length) return Math.max(...recent);
+  return partFigure(n?.qtyAvg6);
 }
 
 export function createPriceChecker({ storage, fetchFn = (...a) => globalThis.fetch(...a), now = () => Date.now() }) {

@@ -316,3 +316,5 @@ dialog .btn-row { margin-top: 12px; }
 .crop-foot { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .crop-foot .spacer { flex: 1; }
 @media (max-width: 560px) { .crop-tools .seg .btn { padding: 6px 8px; font-size: .85rem; } }
+
+.row-gap { display: inline-flex; align-items: center; gap: 10px; }

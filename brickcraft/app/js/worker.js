@@ -1,6 +1,6 @@
 // Runs the Kotlin 3D engine off the main thread. Messages carry pixels and settings only, no filenames or keys.
-import * as engine from './engine.js?v=96636e4231';
-import { sanitizeCsv } from './security.js?v=96636e4231';
+import * as engine from './engine.js?v=1f975008dc';
+import { sanitizeCsv } from './security.js?v=1f975008dc';
 
 const SIDES = ['FRONT', 'BACK', 'LEFT', 'RIGHT', 'TOP', 'BOTTOM'];
 const KINDS = ['INSTRUCTIONS_PDF', 'STUDIO_IO', 'LDRAW', 'LDRAW_MPD', 'BRICKLINK_XML', 'PICK_A_BRICK_CSV', 'REBRICKABLE_CSV', 'BRICKLINK_CSV', 'WEBRICK_CSV', 'PARTS_CSV', 'PREVIEW_PNG', 'SUMMARY_TXT'];
@@ -28,6 +28,8 @@ const ALLOWED = {
       Boolean(c.roundCorners), typeof c.roundColors === 'string' ? c.roundColors.slice(0, 20000) : '', Boolean(c.slopes), Boolean(c.curvedSlopes),
     );
   },
+  refinePrompt: ({ text, palette }) => ({ system: engine.refineBuildSystem(), json: engine.refineBuildPrompt(String(text ?? '').slice(0, 400), String(palette)) }),
+  refineApply: ({ reply, palette, edits }) => engine.refineBuildApply(String(reply ?? '').slice(0, 2_000_000), String(palette), typeof edits === 'string' ? edits.slice(0, 400000) : ''),
   export: ({ kind, title }) => {
     if (!KINDS.includes(kind)) throw new Error('kind');
     const label = String(title ?? '').slice(0, 80);

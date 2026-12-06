@@ -1,27 +1,27 @@
 // BrickCraft web UI. All text from files, AI, or the engine is written with textContent.
-import * as helpers from './engine.js?v=96636e4231';
-import { PROVIDERS, PROVIDER_IDS, createTransport } from './ai.js?v=96636e4231';
-import { UserError, redact, validateImageBytes } from './security.js?v=96636e4231';
-import { SCENE_LIMITS, paintScene } from './drawing.js?v=96636e4231';
-import { KeyStore, MIN_PASSPHRASE, clearVault, decryptKeys, encryptKeys, readVault, writeVault } from './vault.js?v=96636e4231';
-import { createViewer, decodeFinish, decodeModel } from './viewer3d.js?v=96636e4231';
-import { createViewFiller, missingSides } from './ai3d.js?v=96636e4231';
-import { CropPaused, createAiCropper } from './aicrop.js?v=96636e4231';
-import { openCropEditor } from './cropeditor.js?v=96636e4231';
-import { LEGACY_DEFAULTS, createModelCatalog, title as modelTitle } from './model-lists.js?v=96636e4231';
-import { SAMPLES } from './samples.js?v=96636e4231';
-import { drawLayerPlan } from './layerplan.js?v=96636e4231';
-import { createEditor } from './editor3d.js?v=96636e4231';
-import { TrackerAuthError, createPriceChecker, renderGoogleButton } from './pricecheck.js?v=96636e4231';
-import { DRIVE_WEB_CLIENT_ID } from './drive-config.js?v=96636e4231';
-import { accountScope, cleanAi, createDeviceKeys } from './device-keys.js?v=96636e4231';
-import { createLibrary, friendly } from './library.js?v=96636e4231';
-import { createAccount, authMessage } from './account.js?v=96636e4231';
-import { createBestKv } from './secure-store.js?v=96636e4231';
-import { fromB64, randomId } from './secure-format.js?v=96636e4231';
-import { entryOf } from './shared-sync.js?v=96636e4231';
-import { FILE_NAME, VaultError, describePayload, openVault, passphraseProblem, sealVault, vaultTheme, webTheme } from './settings-vault.js?v=96636e4231';
-import { StaleBackupError, backupVault, fetchVault, listVaults, markVaultRestored, trashVaults } from './settings-drive.js?v=96636e4231';
+import * as helpers from './engine.js?v=1f975008dc';
+import { PROVIDERS, PROVIDER_IDS, createTransport } from './ai.js?v=1f975008dc';
+import { UserError, redact, validateImageBytes } from './security.js?v=1f975008dc';
+import { SCENE_LIMITS, paintScene } from './drawing.js?v=1f975008dc';
+import { KeyStore, MIN_PASSPHRASE, clearVault, decryptKeys, encryptKeys, readVault, writeVault } from './vault.js?v=1f975008dc';
+import { createViewer, decodeFinish, decodeModel } from './viewer3d.js?v=1f975008dc';
+import { createViewFiller, missingSides } from './ai3d.js?v=1f975008dc';
+import { CropPaused, createAiCropper } from './aicrop.js?v=1f975008dc';
+import { openCropEditor } from './cropeditor.js?v=1f975008dc';
+import { LEGACY_DEFAULTS, createModelCatalog, title as modelTitle } from './model-lists.js?v=1f975008dc';
+import { SAMPLES } from './samples.js?v=1f975008dc';
+import { drawLayerPlan } from './layerplan.js?v=1f975008dc';
+import { createEditor } from './editor3d.js?v=1f975008dc';
+import { PRICE_SOURCE, TrackerAuthError, createPriceChecker, renderGoogleButton } from './pricecheck.js?v=1f975008dc';
+import { DRIVE_WEB_CLIENT_ID } from './drive-config.js?v=1f975008dc';
+import { accountScope, cleanAi, createDeviceKeys } from './device-keys.js?v=1f975008dc';
+import { createLibrary, friendly } from './library.js?v=1f975008dc';
+import { createAccount, authMessage } from './account.js?v=1f975008dc';
+import { createBestKv } from './secure-store.js?v=1f975008dc';
+import { fromB64, randomId } from './secure-format.js?v=1f975008dc';
+import { entryOf } from './shared-sync.js?v=1f975008dc';
+import { FILE_NAME, VaultError, describePayload, openVault, passphraseProblem, sealVault, vaultTheme, webTheme } from './settings-vault.js?v=1f975008dc';
+import { StaleBackupError, backupVault, fetchVault, listVaults, markVaultRestored, trashVaults } from './settings-drive.js?v=1f975008dc';
 
 const $ = (id) => document.getElementById(id);
 function el(tag, props = {}, ...children) {
@@ -56,7 +56,7 @@ function notify(message, isError = false, ms = 9000) {
 }
 
 /* ---------- worker ---------- */
-const worker = new Worker(new URL('./worker.js?v=96636e4231', import.meta.url), { type: 'module' });
+const worker = new Worker(new URL('./worker.js?v=1f975008dc', import.meta.url), { type: 'module' });
 const waiting = new Map();
 let nextCall = 1;
 worker.onmessage = ({ data }) => {
@@ -336,6 +336,7 @@ async function runBuild() {
 function showModel() {
   const m = state.model;
   viewer.setModel(m);
+  updateRefineCard();
   if (!$('tab-edit').hidden) { editor?.render(); editViewer?.setModel(m); }
   $('emptyViewer').hidden = Boolean(m);
   for (const id of ['viewFront', 'viewSide', 'viewTop', 'viewIso']) $(id).disabled = !m;
@@ -566,6 +567,63 @@ async function fillViews() {
   }
 }
 
+/* Refine this build with AI: the AI's boxes become editor changes, so Undo, Redo and Reset work as for hand edits. */
+
+function updateRefineCard() {
+  $('refineCard').hidden = !state.model;
+  $('refineUndo').disabled = !editor?.canUndo;
+  $('refineRedo').disabled = !editor?.canRedo;
+  $('refineReset').disabled = !state.edits;
+  $('refineHistory').textContent = (state.buildHistory ??= []).length ? `Changes so far: ${(state.buildHistory ??= []).join(' → ')}` : '';
+}
+
+function forgetBuildHistory() { (state.buildHistory ??= []).length = 0; $('refineHint').textContent = ''; updateRefineCard(); }
+
+function confirmClaudeForEdit() {
+  const dialog = $('claudeAsk');
+  $('claudeAskText').textContent = `Gemini couldn't make this change${keys.has('gemini') && enabled.has('gemini') ? '' : ' (no Gemini key is on)'}. Send the build (as text) and your request to Claude? This uses your Claude account.`;
+  return new Promise((resolve) => {
+    const done = (answer) => { $('claudeYes').onclick = null; $('claudeNo').onclick = null; dialog.close(); resolve(answer); };
+    $('claudeYes').onclick = () => done(true);
+    $('claudeNo').onclick = () => done(false);
+    dialog.oncancel = () => done(false);
+    dialog.showModal();
+  });
+}
+
+async function refineBuild() {
+  const text = $('refineText').value.trim();
+  if (text.length < 3 || !state.model || $('refineBtn').disabled) return;
+  if (aiOrder().length === 0) { notify('Turn on an AI and add its key in Settings first.', true); showTab('ai'); return; }
+  const palette = $('palette').value;
+  const ready = await callWorker('refinePrompt', { text, palette });
+  const asked = JSON.parse(ready.json);
+  if (asked.error) { notify(asked.error, true); return; }
+  const { system } = ready;
+  const model = state.model;
+  const before = state.edits ?? '';
+  $('refineBtn').disabled = true;
+  $('refineHint').textContent = 'Asking the AI to change the build…';
+  try {
+    const { value } = await filler.askText(system, asked.prompt, settings, aiOrder(), confirmClaudeForEdit, async (reply) => {
+      const out = JSON.parse(await callWorker('refineApply', { reply, palette, edits: before }));
+      if (out.error) throw new Error(out.error);
+      return out;
+    });
+    if (value.changed === 0) { $('refineHint').textContent = 'The AI made no change. Try saying it another way.'; return; }
+    if (state.model !== model || !editor.replace(model, value.edits)) { $('refineHint').textContent = 'The build changed while the AI worked. Try again.'; return; }
+    (state.buildHistory ??= []).push(text);
+    $('refineText').value = '';
+    $('refineHint').textContent = `${value.note} (${value.changed} cells changed)`;
+  } catch (e) {
+    $('refineHint').textContent = '';
+    notify(redact(e.message || 'The AI request failed.', keys.values()).slice(0, 400), true, 14000);
+  } finally {
+    $('refineBtn').disabled = false;
+    updateRefineCard();
+  }
+}
+
 async function createFromDescription() {
   const text = $('describeText').value.trim();
   if (text.length < 3) { notify('Describe what to build first.', true); return; }
@@ -628,6 +686,9 @@ function renderModels(id) {
   $(`modelrefresh-${id}`).disabled = !has;
 }
 
+/** Where the user makes or copies a key. Same pages as Provider.keyPage on the Mac and phone. */
+const KEY_PAGES = { gemini: 'https://aistudio.google.com/apikey', claude: 'https://console.anthropic.com/settings/keys', openai: 'https://platform.openai.com/api-keys' };
+
 /** Catches a key pasted in the wrong box, or a saved password the browser filled in. Same rules as the Mac app. */
 function keyProblem(id, key) {
   const shape = { gemini: /^(AIza[0-9A-Za-z_-]{30,}|AQ\.[0-9A-Za-z_-]{30,})$/, claude: /^sk-ant-[0-9A-Za-z_-]{20,}$/, openai: /^sk-[0-9A-Za-z_-]{20,}$/ }[id];
@@ -676,7 +737,7 @@ function buildProviders() {
       checkBtn.disabled = false;
     } });
     const box = el('div', { class: 'provider' },
-      el('div', { class: 'row-between' }, el('label', { class: 'switch' }, toggle, el('span', { text: PROVIDERS[id].title })), el('span', { id: `keystate-${id}`, class: 'pill', text: 'No key' })),
+      el('div', { class: 'row-between' }, el('label', { class: 'switch' }, toggle, el('span', { text: PROVIDERS[id].title })), el('span', { class: 'row-gap' }, el('a', { href: KEY_PAGES[id], target: '_blank', rel: 'noopener noreferrer', class: 'hint', text: `Get a ${PROVIDERS[id].title} key` }), el('span', { id: `keystate-${id}`, class: 'pill', text: 'No key' }))),
       el('div', { class: 'key-row' }, input, checkBtn));
     const select = el('select', { id: `model-${id}`, 'aria-label': `${PROVIDERS[id].title} model`, onchange: (e) => { catalog.choose(id, e.target.value); persistAi(); } });
     const refresh = el('button', { type: 'button', class: 'btn ghost', id: `modelrefresh-${id}`, text: 'Refresh list', onclick: async () => {
@@ -758,7 +819,7 @@ async function loadSample(sample) {
     await decodeToView(new Uint8Array(await blob.arrayBuffer()), side);
   }
   state.sample = sample.id;
-  state.edits = '';
+  state.edits = ''; forgetBuildHistory();
   library?.detach();
   $('exportTitle').value = sample.title;
   $('modelTitle').textContent = sample.title;
@@ -794,7 +855,7 @@ async function applyProject(data) {
     $('longest').value = String(c.longest); $('unit').value = c.unit; $('palette').value = c.palette; $('hollow').checked = c.hollow;
     $('tolerance').value = String(c.tolerance); $('depth').value = String(c.depth); $('clean').checked = c.clean; $('guess').value = c.guess ?? 'SOFT';
     $('shape').value = String(c.shape ?? 0); $('snot').checked = Boolean(c.snot); $('tileTop').checked = Boolean(c.tileTop); $('roundCorners').checked = Boolean(c.roundCorners); $('slopes').checked = Boolean(c.slopes); $('curvedSlopes').checked = Boolean(c.curvedSlopes);
-    state.edits = c.edits ?? '';
+    state.edits = c.edits ?? ''; forgetBuildHistory();
     for (const id of ['longest', 'tolerance', 'depth', 'shape']) $(id).dispatchEvent(new Event('input'));
     state.sample = null;
     state.quietBuild = true;
@@ -838,7 +899,7 @@ function newModel() {
   state.views.clear();
   state.sample = null;
   library.detach();
-  state.edits = '';
+  state.edits = ''; forgetBuildHistory();
   applySettings(readDefaults());
   $('modelTitle').textContent = '3D model';
   $('exportTitle').value = 'BrickCraft Model';
@@ -1147,7 +1208,7 @@ async function checkPrices(cheaper) {
     await runBuild();
     const after = state.model.bl;
     const miss = failed.length ? ` ${failed.length} part/color combinations have no recent sales, so estimates were used.` : '';
-    priceMessage(cheaper ? `Rebuilt with the cheapest parts per stud: ${money(after)} on BrickLink at live prices.${miss}` : `Live BrickLink total: ${money(after)} (the estimate was ${money(before)}).${miss}`);
+    priceMessage(`${cheaper ? `Rebuilt with the cheapest parts per stud: ${money(after)} on BrickLink at live prices.` : `Live BrickLink total: ${money(after)} (the estimate was ${money(before)}).`}${miss} Prices from ${PRICE_SOURCE}.`);
     $('useEstimates').hidden = false;
     showTab('parts');
   } catch (e) {
@@ -1280,6 +1341,11 @@ async function start() {
   $('viewFile').addEventListener('change', (e) => addFile(e.target.files?.[0], state.pickSide ?? 'FRONT'));
   $('fillViews').addEventListener('click', fillViews);
   $('describeBtn').addEventListener('click', createFromDescription);
+  $('refineBtn').addEventListener('click', refineBuild);
+  $('refineText').addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); refineBuild(); } });
+  $('refineUndo').addEventListener('click', () => { editor.undo(); updateRefineCard(); });
+  $('refineRedo').addEventListener('click', () => { editor.redo(); updateRefineCard(); });
+  $('refineReset').addEventListener('click', () => { editor.reset(); $('refineHint').textContent = 'Back to the original build. Undo brings the changes back.'; updateRefineCard(); });
   $('viewFront').addEventListener('click', () => viewer.preset('front'));
   $('viewSide').addEventListener('click', () => viewer.preset('side'));
   $('viewTop').addEventListener('click', () => viewer.preset('top'));

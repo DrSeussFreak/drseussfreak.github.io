@@ -1,7 +1,7 @@
 // Asks an AI to picture the object from a side the user has no photo of.
 // Gemini returns a picture; Claude and OpenAI describe one as drawing commands that BrickCraft paints.
-import { decodeBase64Image, LIMITS } from './security.js?v=96636e4231';
-import { parseDrawing } from './drawing.js?v=96636e4231';
+import { decodeBase64Image, LIMITS } from './security.js?v=1f975008dc';
+import { parseDrawing } from './drawing.js?v=1f975008dc';
 
 export /** Picture models that refused on a daily or free-tier quota; skipped until the page reloads. */
 const quotaRefused = new Set();
@@ -259,6 +259,47 @@ export function createViewFiller({ call, helpers, renderScene }) {
     return renderScene(parseDrawing(typeof text === 'string' ? text : ''));
   }
 
+  /** Plain text answers (Refine this build). Gemini tries the picked model, then the newest Flash models. */
+  async function geminiText(system, user, settings) {
+    const list = await call('gemini', '/v1beta/models?pageSize=200', { timeout: 10_000 });
+    if (!list.ok) throw new Error(detail(list.text) ? `Gemini HTTP ${list.code}: ${detail(list.text)}` : `Gemini couldn't list models (HTTP ${list.code}).`);
+    const ids = (parse(list.text).models ?? [])
+      .filter((m) => Array.isArray(m?.supportedGenerationMethods) && m.supportedGenerationMethods.includes('generateContent') && typeof m.name === 'string')
+      .map((m) => m.name.replace(/^models\//, '')).filter((id) => /^[a-zA-Z0-9._-]{1,80}$/.test(id));
+    const gone = settings.models.gone('gemini');
+    const models = Array.from(helpers.orderTextModels(ids.filter((id) => !gone.has(id)), settings.models.model('gemini')));
+    const body = { system_instruction: { parts: [{ text: system }] }, contents: [{ role: 'user', parts: [{ text: user }] }], generationConfig: { responseMimeType: 'application/json' } };
+    let last = 'no text model';
+    for (const model of models.slice(0, 4)) {
+      let res;
+      try { res = await sendGemini(call, model, body, 150_000); } catch (e) { last = e.message; continue; }
+      if (res.code === 404) settings.models.drop('gemini', model);
+      if (!res.ok) { const q = quotaReason(res.code, res.text); if (q) throw new Error(`Gemini: ${q}`); last = res.code === 429 ? 'limit reached' : `HTTP ${res.code}`; if (!helpers.canTryNextModel(res.code, res.text)) break; continue; }
+      const parts = parse(res.text)?.candidates?.[0]?.content?.parts ?? [];
+      const text = parts.filter((p) => p?.thought !== true && typeof p?.text === 'string').map((p) => p.text).join('');
+      if (text.trim()) return text;
+      last = 'empty answer';
+    }
+    throw new Error(`Gemini: ${last}.`);
+  }
+
+  async function claudeText(system, user, settings) {
+    const res = await withModel(settings, 'claude', (model) => call('claude', '/v1/messages', { method: 'POST', body: { model, max_tokens: 12_000, system, messages: [{ role: 'user', content: user }] }, timeout: 150_000 }));
+    if (res.code === 401) throw new Error("Claude didn't accept your API key. Check it in Settings › AI keys.");
+    if (!res.ok) throw new Error(detail(res.text) ? `Claude HTTP ${res.code}: ${detail(res.text)}` : `Claude rejected the request (HTTP ${res.code}).`);
+    return (parse(res.text).content ?? []).filter((b) => b?.type === 'text').map((b) => b.text).join('');
+  }
+
+  async function openaiText(system, user, settings) {
+    const res = await withModel(settings, 'openai', (model) => call('openai', '/v1/chat/completions', { method: 'POST', body: { model, max_completion_tokens: 12_000, messages: [{ role: 'system', content: system }, { role: 'user', content: user }] }, timeout: 150_000 }));
+    if (res.code === 401) throw new Error("OpenAI didn't accept your API key. Check it in Settings › AI keys.");
+    if (!res.ok) throw new Error(detail(res.text) ? `OpenAI HTTP ${res.code}: ${detail(res.text)}` : `OpenAI rejected the request (HTTP ${res.code}).`);
+    const text = parse(res.text)?.choices?.[0]?.message?.content;
+    return typeof text === 'string' ? text : '';
+  }
+
+  const TEXT = { gemini: geminiText, claude: claudeText, openai: openaiText };
+
   const RUN = { gemini, claude, openai };
 
   /** A free request that only proves the key works. */
@@ -276,6 +317,24 @@ export function createViewFiller({ call, helpers, renderScene }) {
      * Tries each AI in `order` that has a key. `confirmClaude()` must resolve true before Claude is used.
      * Returns { bytes, provider } or throws with every AI's reason.
      */
+    /**
+     * Tries each AI in `order` that has a key until `accept(text)` returns a value (it throws for an answer it can't use).
+     * `confirmClaude()` must resolve true before Claude is used.
+     */
+    async askText(system, user, settings, order, confirmClaude, accept) {
+      const reasons = [];
+      for (const provider of order) {
+        if (!settings.keys.has(provider)) continue;
+        if (provider === 'claude' && !(await confirmClaude())) { reasons.push('Claude: skipped (you said no)'); continue; }
+        try {
+          return { value: await accept(await TEXT[provider](system, user, settings)), provider };
+        } catch (e) {
+          reasons.push(`${provider}: ${e.message}`);
+        }
+      }
+      if (reasons.length === 0) throw new Error('Add a Gemini, Claude, or OpenAI key in Settings first.');
+      throw new Error(`No AI could make that change. ${reasons.join(' ')}`);
+    },
     async fill(side, photos, settings, order, confirmClaude, description = '') {
       if (photos.length === 0 && !description.trim()) throw new Error('Add at least one photo first.');
       if (photos.reduce((n, p) => n + p.b64.length, 0) > LIMITS.maxAiResponseBytes / 2) throw new Error('The photos are too large to send.');

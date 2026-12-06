@@ -173,5 +173,22 @@ export function createEditor({ el, host, getModel, getEdits = () => '', colors, 
     /** Called with the saved edits text when a project opens, and with '' for a new model. */
     load(model, text) { load(model, text); },
     get text() { return dims && changes.size ? encodeEdits(dims, changes) : ''; },
+    /** Replaces all edits at once (an AI edit) as one Undo step. Returns false when the size doesn't match. */
+    replace(model, text) {
+      const parsed = decodeEdits(text);
+      if (!model || !parsed || parsed.width !== model.width || parsed.layers !== model.layers || parsed.depth !== model.depth) return false;
+      if (!sameDims(model)) load(model, getEdits());
+      const batch = new Map();
+      for (const i of new Set([...changes.keys(), ...parsed.changes.keys()])) batch.set(i, changes.has(i) ? changes.get(i) : undefined);
+      changes = parsed.changes; undo.push(batch); redo.length = 0;
+      onChange(encodeEdits(dims, changes));
+      return true;
+    },
+    undo() { step(undo, redo); },
+    redo() { step(redo, undo); },
+    reset() { if (!changes.size) return; undo.push(new Map([...changes.keys()].map((i) => [i, changes.get(i)]))); changes = new Map(); redo.length = 0; onChange(encodeEdits(dims, changes)); },
+    get canUndo() { return undo.length > 0; },
+    get canRedo() { return redo.length > 0; },
+
   };
 }

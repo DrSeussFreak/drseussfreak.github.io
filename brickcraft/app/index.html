@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; manifest-src 'self'; script-src 'self' https://apis.google.com/js/api.js https://apis.google.com/_/scs/ https://accounts.google.com/gsi/client; style-src 'self' https://accounts.google.com/gsi/style; img-src 'self' blob: data:; worker-src 'self'; connect-src 'self' https://api.anthropic.com https://api.openai.com https://generativelanguage.googleapis.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://www.googleapis.com https://accounts.google.com/gsi/ https://script.google.com https://script.googleusercontent.com; frame-src https://brickcraft-a0770.firebaseapp.com https://accounts.google.com/gsi/; base-uri 'none'; form-action 'none'; object-src 'none'">
-<meta name="brickcraft-version" content="96636e4231">
+<meta name="brickcraft-version" content="1f975008dc">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
@@ -13,9 +13,9 @@
 <link rel="apple-touch-icon" href="assets/favicon-180.png">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#14213D">
-<link rel="stylesheet" href="styles.css?v=96636e4231">
-<script src="js/guard.js?v=96636e4231"></script>
-<script type="module" src="js/boot.js?v=96636e4231"></script>
+<link rel="stylesheet" href="styles.css?v=1f975008dc">
+<script src="js/guard.js?v=1f975008dc"></script>
+<script type="module" src="js/boot.js?v=1f975008dc"></script>
 </head>
 <body>
 <header class="topbar">
@@ -65,6 +65,19 @@
       <button id="describeBtn" class="btn full" type="button">Create with AI</button>
       <p id="describeHint" class="hint"></p>
       
+    </div>
+    <div class="card" id="refineCard" hidden>
+      <h2>Refine this build with AI</h2>
+      <p class="hint">Tell the AI what to change in this build, like "make the eyes bigger", "remove the floor bits" or "add a stand". Each change builds on the last. Gemini is tried first; BrickCraft asks before using Claude.</p>
+      <label class="field">What should change?<textarea id="refineText" rows="2" maxlength="400"></textarea></label>
+      <button id="refineBtn" class="btn full" type="button">Change it with AI</button>
+      <div class="btn-row">
+        <button id="refineUndo" class="btn ghost" type="button" disabled>Undo</button>
+        <button id="refineRedo" class="btn ghost" type="button" disabled>Redo</button>
+        <button id="refineReset" class="btn ghost" type="button" disabled>Original build</button>
+      </div>
+      <p id="refineHint" class="hint" role="status"></p>
+      <p id="refineHistory" class="hint"></p>
     </div>
     <div class="card">
       <h2>Build settings</h2>
