@@ -1,27 +1,27 @@
 // BrickCraft web UI. All text from files, AI, or the engine is written with textContent.
-import * as helpers from './engine.js?v=1f975008dc';
-import { PROVIDERS, PROVIDER_IDS, createTransport } from './ai.js?v=1f975008dc';
-import { UserError, redact, validateImageBytes } from './security.js?v=1f975008dc';
-import { SCENE_LIMITS, paintScene } from './drawing.js?v=1f975008dc';
-import { KeyStore, MIN_PASSPHRASE, clearVault, decryptKeys, encryptKeys, readVault, writeVault } from './vault.js?v=1f975008dc';
-import { createViewer, decodeFinish, decodeModel } from './viewer3d.js?v=1f975008dc';
-import { createViewFiller, missingSides } from './ai3d.js?v=1f975008dc';
-import { CropPaused, createAiCropper } from './aicrop.js?v=1f975008dc';
-import { openCropEditor } from './cropeditor.js?v=1f975008dc';
-import { LEGACY_DEFAULTS, createModelCatalog, title as modelTitle } from './model-lists.js?v=1f975008dc';
-import { SAMPLES } from './samples.js?v=1f975008dc';
-import { drawLayerPlan } from './layerplan.js?v=1f975008dc';
-import { createEditor } from './editor3d.js?v=1f975008dc';
-import { PRICE_SOURCE, TrackerAuthError, createPriceChecker, renderGoogleButton } from './pricecheck.js?v=1f975008dc';
-import { DRIVE_WEB_CLIENT_ID } from './drive-config.js?v=1f975008dc';
-import { accountScope, cleanAi, createDeviceKeys } from './device-keys.js?v=1f975008dc';
-import { createLibrary, friendly } from './library.js?v=1f975008dc';
-import { createAccount, authMessage } from './account.js?v=1f975008dc';
-import { createBestKv } from './secure-store.js?v=1f975008dc';
-import { fromB64, randomId } from './secure-format.js?v=1f975008dc';
-import { entryOf } from './shared-sync.js?v=1f975008dc';
-import { FILE_NAME, VaultError, describePayload, openVault, passphraseProblem, sealVault, vaultTheme, webTheme } from './settings-vault.js?v=1f975008dc';
-import { StaleBackupError, backupVault, fetchVault, listVaults, markVaultRestored, trashVaults } from './settings-drive.js?v=1f975008dc';
+import * as helpers from './engine.js?v=3157469fe9';
+import { PROVIDERS, PROVIDER_IDS, createTransport } from './ai.js?v=3157469fe9';
+import { UserError, redact, validateImageBytes } from './security.js?v=3157469fe9';
+import { SCENE_LIMITS, paintScene } from './drawing.js?v=3157469fe9';
+import { KeyStore, MIN_PASSPHRASE, clearVault, decryptKeys, encryptKeys, readVault, writeVault } from './vault.js?v=3157469fe9';
+import { createViewer, decodeFinish, decodeModel } from './viewer3d.js?v=3157469fe9';
+import { createViewFiller, missingSides } from './ai3d.js?v=3157469fe9';
+import { CropPaused, createAiCropper } from './aicrop.js?v=3157469fe9';
+import { openCropEditor } from './cropeditor.js?v=3157469fe9';
+import { LEGACY_DEFAULTS, createModelCatalog, title as modelTitle } from './model-lists.js?v=3157469fe9';
+import { SAMPLES } from './samples.js?v=3157469fe9';
+import { drawLayerPlan } from './layerplan.js?v=3157469fe9';
+import { createEditor } from './editor3d.js?v=3157469fe9';
+import { PRICE_SOURCE, TrackerAuthError, createPriceChecker, renderGoogleButton } from './pricecheck.js?v=3157469fe9';
+import { DRIVE_WEB_CLIENT_ID } from './drive-config.js?v=3157469fe9';
+import { accountScope, cleanAi, createDeviceKeys } from './device-keys.js?v=3157469fe9';
+import { createLibrary, friendly } from './library.js?v=3157469fe9';
+import { createAccount, authMessage } from './account.js?v=3157469fe9';
+import { createBestKv } from './secure-store.js?v=3157469fe9';
+import { fromB64, randomId } from './secure-format.js?v=3157469fe9';
+import { entryOf } from './shared-sync.js?v=3157469fe9';
+import { FILE_NAME, VaultError, describePayload, openVault, passphraseProblem, sealVault, vaultTheme, webTheme } from './settings-vault.js?v=3157469fe9';
+import { StaleBackupError, backupVault, fetchVault, listVaults, markVaultRestored, trashVaults } from './settings-drive.js?v=3157469fe9';
 
 const $ = (id) => document.getElementById(id);
 function el(tag, props = {}, ...children) {
@@ -56,7 +56,7 @@ function notify(message, isError = false, ms = 9000) {
 }
 
 /* ---------- worker ---------- */
-const worker = new Worker(new URL('./worker.js?v=1f975008dc', import.meta.url), { type: 'module' });
+const worker = new Worker(new URL('./worker.js?v=3157469fe9', import.meta.url), { type: 'module' });
 const waiting = new Map();
 let nextCall = 1;
 worker.onmessage = ({ data }) => {
@@ -285,6 +285,7 @@ function pick(side) {
 
 /* ---------- build ---------- */
 function readConfig() {
+  syncBricksOnly();
   return {
     longest: Number($('longest').value), unit: $('unit').value, palette: $('palette').value, hollow: $('hollow').checked,
     tolerance: Number($('tolerance').value), depth: Number($('depth').value), clean: $('clean').checked, guess: $('guess').value,
@@ -296,8 +297,16 @@ function readConfig() {
   };
 }
 
+/** Side studs and slopes work with bricks only: grey them out for other layers. */
+function syncBricksOnly() {
+  const bricks = $('unit').value === 'BRICK';
+  for (const id of ['snot', 'slopes', 'curvedSlopes']) { $(id).disabled = !bricks; $(id).closest('label').classList.toggle('off', !bricks); }
+  $('bricksOnlyHint').hidden = bricks;
+}
+
 let rebuildTimer;
 function rebuild() {
+  syncBricksOnly();
   clearTimeout(rebuildTimer);
   rebuildTimer = setTimeout(runBuild, 120);
 }

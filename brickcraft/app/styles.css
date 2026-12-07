@@ -318,3 +318,5 @@ dialog .btn-row { margin-top: 12px; }
 @media (max-width: 560px) { .crop-tools .seg .btn { padding: 6px 8px; font-size: .85rem; } }
 
 .row-gap { display: inline-flex; align-items: center; gap: 10px; }
+
+.switch.off { opacity: .45; }
