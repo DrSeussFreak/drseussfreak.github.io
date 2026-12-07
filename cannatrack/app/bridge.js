@@ -2,6 +2,8 @@
 window.ctWeb = (() => {
   // Public OAuth "Web application" client id (not a secret); only works from the GitHub Pages origin.
   const CLIENT_ID = '759520526790-bd4mtclilpfrugeb8lpg267kb068lc51.apps.googleusercontent.com';
+  // Google Picker API key (restricted to the Picker API); the build puts it in from a git-ignored file.
+  const PICKER_KEY = 'AIzaSyD-cRLXKZdQB4xBv0qCgruqBP2FpdASV70';
   const SCOPES = 'https://www.googleapis.com/auth/drive.file https://www.googleapis.com/auth/userinfo.email https://www.googleapis.com/auth/userinfo.profile';
   let unsaved = false;
   let wantWake = false;
@@ -87,6 +89,35 @@ window.ctWeb = (() => {
         });
         client.requestAccessToken({ prompt: hint ? '' : 'select_account' });
       });
+    },
+
+    canPickFolder() { return !!PICKER_KEY && !PICKER_KEY.startsWith('__'); },
+
+    // Google's Drive folder picker. Picking a folder gives CannaTrack access to it (drive.file), even one another
+    // app made. Resolves to the folder's id, or null if cancelled.
+    pickDriveFolder(token, appId) {
+      const load = () => new Promise((resolve, reject) => {
+        if (window.google?.picker) return resolve();
+        const go = () => gapi.load('picker', { callback: resolve, onerror: () => reject(new Error("Couldn't load Google's folder picker")) });
+        if (window.gapi) return go();
+        const s = document.createElement('script');
+        s.src = 'https://apis.google.com/js/api.js';
+        s.onload = go;
+        s.onerror = () => reject(new Error("Couldn't load Google's folder picker. Check for a blocker and try again."));
+        document.head.appendChild(s);
+      });
+      return load().then(() => new Promise(resolve => {
+        const view = new google.picker.DocsView(google.picker.ViewId.FOLDERS)
+          .setIncludeFolders(true).setSelectFolderEnabled(true)
+          .setMimeTypes('application/vnd.google-apps.folder').setParent('root');
+        new google.picker.PickerBuilder()
+          .addView(view).setOAuthToken(token).setDeveloperKey(PICKER_KEY).setAppId(appId)
+          .setOrigin(location.origin).setTitle('Pick App Backups, or App Backups › CannaTrack')
+          .setCallback(d => {
+            if (d.action === google.picker.Action.PICKED && d.docs && d.docs[0]) resolve(d.docs[0].id);
+            else if (d.action === google.picker.Action.CANCEL) resolve(null);
+          }).build().setVisible(true);
+      }));
     },
 
     async http(method, url, headersJson, body) {
