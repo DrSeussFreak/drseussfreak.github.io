@@ -1,6 +1,7 @@
 import { GOOGLE_CLIENT_ID } from "./config.js";
 import { NeedsUnlock, b64decode, b64encode, canon, decodeFile, drainInbox, emptyData, encodeFile, merge, normalize, rebaseBases, recordBases, sameContent, unlockKey, verifyOff } from "./sync.js";
 import { forgetAccount, getSession, loadAccount, saveAccount, setSession } from "./local.js";
+import { FOLDER_MIME, ensureAppFolder, settle } from "./drivefolder.js";
 
 const LOGIN_SCOPES = "openid email profile";
 const DRIVE_SCOPE = "https://www.googleapis.com/auth/drive.file";
@@ -182,19 +183,37 @@ async function turnOffBackup() {
 }
 
 // ---------- sync ----------
-async function findFile() {
-  const q = `name = '${FILE_NAME}' and mimeType = 'application/json' and trashed = false`;
-  const r = await (await api(`${DRIVE}?${new URLSearchParams({ q, spaces: "drive", orderBy: "modifiedTime desc", fields: "files(id,version)" })}`)).json();
-  return r.files?.[0] || null;
+async function search(q, fields) {
+  const r = await (await api(`${DRIVE}?${new URLSearchParams({ q: `${q} and trashed = false`, spaces: "drive", orderBy: "modifiedTime desc", fields: `files(${fields})` })}`)).json();
+  return r.files || [];
 }
+const findFile = async () => (await search(`name = '${FILE_NAME}' and mimeType = 'application/json'`, "id,name,version,parents"))[0] || null;
+// The Drive calls drivefolder.js needs (the backup lives in App Backups › RecipeBox).
+const driveOps = {
+  search: (q) => search(q, "id,name,parents"),
+  async get(id) {
+    try {
+      const f = await (await api(`${DRIVE}/${encodeURIComponent(id)}?fields=id,name,parents,trashed`)).json();
+      return f.trashed ? null : f;
+    } catch (e) { if (/ 404\b/.test(e.message)) return null; throw e; }
+  },
+  async createFolder(name, parent) {
+    const body = JSON.stringify({ name, mimeType: FOLDER_MIME, parents: [parent] });
+    return (await (await api(`${DRIVE}?fields=id`, { method: "POST", headers: { "Content-Type": "application/json" }, body })).json()).id;
+  },
+  async move(id, addParent, removeParents, newName) {
+    const p = new URLSearchParams({ addParents: addParent, fields: "id" });
+    if (removeParents.length) p.set("removeParents", removeParents.join(","));
+    await api(`${DRIVE}/${encodeURIComponent(id)}?${p}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(newName ? { name: newName } : {}) });
+  },
+};
+let folderChecked = false; // a backup in an older folder (like "Recipe Box") is moved in once per page load
 async function createBackup() {
   if (!confirm("Create a new backup from this browser? If you already use Recipe Box on a phone or Mac, cancel: this account's existing backup wasn't found, and a new file could separate your devices.")) return;
   S.error = "";
   try {
     if (await findFile()) { S.noFile = false; return sync(); } // never start a second file next to a real one
-    const q = "name = 'Recipe Box' and mimeType = 'application/vnd.google-apps.folder' and trashed = false";
-    const found = await (await api(`${DRIVE}?${new URLSearchParams({ q, spaces: "drive", fields: "files(id)" })}`)).json();
-    const folder = found.files?.[0]?.id || (await (await api(`${DRIVE}?fields=id`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: "Recipe Box", mimeType: "application/vnd.google-apps.folder" }) })).json()).id;
+    const folder = await ensureAppFolder(driveOps);
     const boundary = "recipebox" + uid().replaceAll("-", "");
     const meta = JSON.stringify({ name: FILE_NAME, mimeType: "application/json", parents: [folder], description: "Recipe Box backup" });
     const content = await encodeFile({ ...S.data, updatedAt: now() }, S.vault);
@@ -214,7 +233,8 @@ async function sync() {
     const startKeys = Object.keys(S.bases);
     let used = S.bases;
     for (let attempt = 0; ; attempt++) {
-      const meta = await findFile();
+      let meta = await findFile();
+      if (meta && !folderChecked) { folderChecked = true; if (await settle(driveOps, meta)) meta = await findFile(); }
       // No backup yet: creating one is the user's choice (Settings), so an empty search can't start a second copy.
       if (!meta) { S.noFile = true; return; }
       S.fileId = meta.id; S.noFile = false;
@@ -652,7 +672,7 @@ function backupPanel() {
   if (!S.driveOn) return h("section", { class: "panel" }, h("h2", {}, "Google Drive backup"), status,
     h("p", { class: "muted" }, "Optional. Connect it to back up your recipes and share them with the Android and Mac apps. Recipe Box can only see the files it creates."),
     h("button", { class: "primary", onclick: connectDrive }, "Connect Google Drive"));
-  return h("section", { class: "panel" }, h("h2", {}, "Google Drive backup"), status, h("p", { class: "muted" }, "Google Drive › Recipe Box › " + FILE_NAME),
+  return h("section", { class: "panel" }, h("h2", {}, "Google Drive backup"), status, h("p", { class: "muted" }, "Google Drive › App Backups › RecipeBox › " + FILE_NAME),
     h("div", { class: "row" },
       S.noFile && hasDrive() ? h("button", { class: "primary", onclick: createBackup }, "Create backup") : h("button", { class: "primary", disabled: S.running, onclick: backupNow }, hasDrive() ? "Back up now" : "Reconnect and back up"),
       S.locked && h("button", { onclick: unlockBackup }, "Unlock backup"),
