@@ -52,7 +52,8 @@ export function createDriveRest({ getToken, fetchFn = (...a) => globalThis.fetch
   }
 
   async function findFolder(name, parent) {
-    const q = `name='${name}' and mimeType='${FOLDER}' and '${parent}' in parents and trashed=false`;
+    const inParent = parent ? ` and '${parent}' in parents` : '';
+    const q = `name='${name}' and mimeType='${FOLDER}'${inParent} and trashed=false`;
     const out = await json(`${API}?q=${encodeURIComponent(q)}&pageSize=1&orderBy=createdTime&fields=files(id)`);
     const id = out.files?.[0]?.id;
     if (id !== undefined && !SAFE_ID.test(id)) throw new DriveError('fatal');
@@ -74,6 +75,9 @@ export function createDriveRest({ getToken, fetchFn = (...a) => globalThis.fetch
     if (folder) return folder;
     const sibling = await siblingFolder();
     if (sibling) { folder = sibling; return folder; }
+    // drive.file hides an "App Backups" folder that another app made, so first reuse StudCraft's own folder.
+    const own = await findFolder('StudCraft', null);
+    if (own) { folder = own; return folder; }
     const top = (await findFolder('App Backups', 'root')) ?? await makeFolder('App Backups', 'root');
     folder = (await findFolder('StudCraft', top)) ?? await makeFolder('StudCraft', top);
     return folder;
