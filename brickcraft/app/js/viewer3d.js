@@ -43,10 +43,11 @@ export function decodeModel(model) {
       // 45° slope: turn 0 +x, 1 -x, 2 +z, 3 -z is the way the sloped (studless) cell points.
       // The studless cells: the sloped row, or every cell of a curved slope; drawn with a profile instead of cubes.
       const [dx, dz] = [[1, 0], [-1, 0], [0, 1], [0, -1]][br.turn];
-      const c = curved.has(br.part);
+      // A curved inverted slope curves only its outer cell, like a 45° one.
+      const c = curved.has(br.part) && !inverted.has(br.part);
       const x = c || dx <= 0 ? br.x : br.x + br.sx - 1, z = c || dz <= 0 ? br.z : br.z + br.sz - 1;
       // Inverted slopes: the same wedge upside down (studded flat top, sloped underneath).
-      br.wedge = { x, z, sx: c || dx === 0 ? br.sx : 1, sz: c || dz === 0 ? br.sz : 1, dx, dz, curved: c, inv: inverted.has(br.part) };
+      br.wedge = { x, z, sx: c || dx === 0 ? br.sx : 1, sz: c || dz === 0 ? br.sz : 1, dx, dz, curved: curved.has(br.part), inv: inverted.has(br.part) };
     }
   }
   return list;
@@ -251,7 +252,7 @@ export function createViewer(canvas, { colorOf, background = () => '#e3dec9' }) 
       polys.push([[P(L, 0, y0), P(L, V, y0), P(L, V, yl), P(L, 0, yl)], [wg.dx, 0, wg.dz]]);
       const side = (v) => [P(0, v, y0), P(L, v, y0), ...prof.slice().reverse().map(([u, h]) => P(u, v, h))];
       polys.push([side(0), across.map((q) => -q)], [side(V), across]);
-      if (wg.curved) polys.push([[P(0, 0, y0), P(0, V, y0), P(0, V, y1), P(0, 0, y1)], [-wg.dx, 0, -wg.dz]]);
+      if (wg.curved && !wg.inv) polys.push([[P(0, 0, y0), P(0, V, y0), P(0, V, y1), P(0, 0, y1)], [-wg.dx, 0, -wg.dz]]);
       for (const [pts, n] of polys) {
         const nr = rot(n[0], wg.inv ? -n[1] : n[1], n[2]);
         if (nr[2] > 1e-6) continue;
