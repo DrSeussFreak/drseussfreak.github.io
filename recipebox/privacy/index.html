@@ -15,7 +15,7 @@ footer{margin-top:48px;color:var(--muted);font-size:.9rem}</style></head><body><
 <p>Recipe Box stores what you enter or import: recipes and their photos, cookbooks and categories, planned meals, grocery items and freezer leftovers. It keeps this information:</p>
 <ul>
 <li><strong>On your device</strong>, so the app works offline.</li>
-<li><strong>In your own Google Drive</strong>, only if you turn on Drive backup. Your data is saved in a file named <code>recipebox-data.json</code> in an "App Backups" folder, inside a "RecipeBox" folder, which keeps your phone and computer in sync.</li>
+<li><strong>In your own Google Drive</strong>, only if you turn on Drive backup. Your data is saved in a file named <code>recipebox-data.json</code> in an "App Backups" folder, inside a "RecipeBox" folder, which keeps your phone and computer in sync. If Recipe Box can't see your App Backups folder (another app may have made it), it asks you to pick it with Google's folder picker, or to make a new one; it never makes one without asking. Picking a folder lets Recipe Box open only that folder.</li>
 </ul>
 <p>The web version at drseussfreak.github.io/recipebox/app uses Google only to sign you in (your email address and basic profile). It keeps your recipes in that browser, sealed with a key stored on that device, until you sign out. Google Drive backup is optional: Drive access is requested only if you turn it on, and your data then goes directly between your browser and your Drive.</p>
 <p>You can also use the app without an account. Your data then stays on that device only.</p>
