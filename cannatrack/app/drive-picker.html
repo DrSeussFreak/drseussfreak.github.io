@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>CannaTrack: pick your App Backups folder</title>
+<style>
+  body { font: 16px system-ui, -apple-system, sans-serif; margin: 2em auto; max-width: 34em; padding: 0 16px; color: #1c1c1c; background: #fff; }
+  @media (prefers-color-scheme: dark) { body { color: #eee; background: #161616; } }
+  a.button { display: inline-block; margin-top: 1em; padding: 12px 22px; border-radius: 24px; background: #8fd6a0; color: #10301c; font-weight: 600; text-decoration: none; }
+  #again { display: none; }
+</style>
+</head>
+<body>
+<!--
+  Google's Drive folder picker for the CannaTrack apps (drive.file: picking a folder gives the app access to it).
+  The Mac app serves this page from 127.0.0.1 with window.PICKER_CONFIG set and the result reported to `done`.
+  The Android app opens the copy hosted with the web app, passing its settings in the #fragment (never sent to a server),
+  and gets the folder back through its own URL scheme (`ret`).
+-->
+<p id="msg">Opening Google's folder picker…</p>
+<p>Pick <b>App Backups › CannaTrack</b> if it's there. Otherwise pick <b>App Backups</b>, and CannaTrack makes its folder inside it.</p>
+<p><a id="again" class="button" href="#">Open the picker again</a></p>
+<script>
+(() => {
+  const msg = t => { document.getElementById('msg').textContent = t; };
+  let cfg = window.PICKER_CONFIG;
+  if (!cfg) {
+    const h = new URLSearchParams(location.hash.slice(1));
+    cfg = { token: h.get('token'), key: h.get('key'), app: h.get('app'), state: h.get('state'), ret: h.get('ret') };
+    // Keep the access token out of the browser's history and address bar.
+    history.replaceState(null, '', location.pathname);
+  }
+  const ret = cfg.ret && /^com\.drseussfreakinc\.cannatrack(\.debug)?$/.test(cfg.ret) ? cfg.ret : null;
+  if (!cfg.token || !cfg.key || !cfg.app || !(cfg.done || ret)) { msg('Open this page from the CannaTrack app.'); return; }
+
+  function finish(id) {
+    if (cfg.done) { location.replace(cfg.done + (id ? '/done?id=' + encodeURIComponent(id) : '/cancel')); return; }
+    const back = ret + '://drive-folder?' + (id ? 'id=' + encodeURIComponent(id) + '&' : '') + 'state=' + encodeURIComponent(cfg.state || '');
+    const a = document.getElementById('again');
+    a.textContent = 'Back to CannaTrack'; a.href = back; a.style.display = 'inline-block'; a.onclick = null;
+    msg(id ? 'Got it. Tap "Back to CannaTrack".' : 'No folder was picked.');
+    location.href = back;   // Chrome may want a tap first; the button is there for that
+  }
+
+  function open() {
+    const view = new google.picker.DocsView(google.picker.ViewId.FOLDERS)
+      .setIncludeFolders(true).setSelectFolderEnabled(true)
+      .setMimeTypes('application/vnd.google-apps.folder').setParent('root');
+    new google.picker.PickerBuilder()
+      .addView(view).setOAuthToken(cfg.token).setDeveloperKey(cfg.key).setAppId(cfg.app)
+      .setOrigin(location.origin).setTitle('Pick App Backups, or App Backups › CannaTrack')
+      .setCallback(d => {
+        if (d.action === google.picker.Action.PICKED && d.docs && d.docs[0]) finish(d.docs[0].id);
+        else if (d.action === google.picker.Action.CANCEL) finish(null);
+      }).build().setVisible(true);
+    msg('');
+  }
+
+  const s = document.createElement('script');
+  s.src = 'https://apis.google.com/js/api.js';
+  s.onload = () => gapi.load('picker', open);
+  s.onerror = () => msg("Couldn't load Google's folder picker. Check your connection and try again.");
+  document.head.appendChild(s);
+})();
+</script>
+</body>
+</html>
