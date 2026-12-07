@@ -63,6 +63,32 @@ window.SpiceWeb = {
       db.close();
     }).catch(() => {});
   },
+  /** Google Picker API key (Picker API only), from picker-key.js; empty when this build has none. */
+  pickerKey() { return typeof window.SPICE_PICKER_KEY === "string" ? window.SPICE_PICKER_KEY : ""; },
+  /**
+   * Google's Drive folder picker in this page. Picking a folder gives SpiceTracker (drive.file) access to it.
+   * Resolves to the folder id, "" when the picker was closed, or "!" + a message on an error.
+   */
+  pickFolder(token, key, appId) {
+    return new Promise((resolve) => {
+      if (!window.gapi) return resolve("!Google's folder picker is still loading. Try again in a moment.");
+      gapi.load("picker", {
+        callback: () => {
+          const view = new google.picker.DocsView(google.picker.ViewId.FOLDERS)
+            .setIncludeFolders(true).setSelectFolderEnabled(true)
+            .setMimeTypes("application/vnd.google-apps.folder").setParent("root");
+          new google.picker.PickerBuilder()
+            .addView(view).setOAuthToken(token).setDeveloperKey(key).setAppId(appId)
+            .setOrigin(location.origin).setTitle("Pick App Backups, or App Backups › SpiceTracker")
+            .setCallback((d) => {
+              if (d.action === google.picker.Action.PICKED && d.docs && d.docs[0]) resolve(String(d.docs[0].id));
+              else if (d.action === google.picker.Action.CANCEL) resolve("");
+            }).build().setVisible(true);
+        },
+        onerror: () => resolve("!Couldn't load Google's folder picker"),
+      });
+    });
+  },
   revoke(token) { try { google.accounts.oauth2.revoke(token, () => {}); } catch (_) {} },
   async http(method, url, headers, body) {
     const res = await fetch(url, { method, headers: JSON.parse(headers), body: body || undefined, cache: "no-store" });
