@@ -1,6 +1,7 @@
 // Where the backup lives in Google Drive: My Drive › App Backups › RecipeBox (the same as the Android and Mac apps,
 // core/.../sync/DriveFolders.kt). Never deletes or trashes anything.
-// `drive` is { search(q) → [{id,name,parents}], get(id) → item or null, createFolder(name, parent) → id, move(id, addParent, removeParents, newName) }.
+// `drive` is { search(q) → [{id,name,parents}], get(id) → item or null, createFolder(name, parent) → id,
+// move(id, addParent, removeParents, newName), rename(id, name) }.
 export const APP_BACKUPS_FOLDER = "App Backups";
 export const APP_FOLDER = "RecipeBox";
 export const FOLDER_MIME = "application/vnd.google-apps.folder";
@@ -29,29 +30,30 @@ export async function ensureAppFolder(drive) {
   return (await findAppFolder(drive)) || drive.createFolder(APP_FOLDER, await appBackups(drive));
 }
 
-/** True if the file is in App Backups/RecipeBox, or Drive won't show enough to tell (then it stays where it is). */
-export async function isInAppFolder(drive, file) {
-  const parent = file.parents?.[0] && await drive.get(file.parents[0]);
-  if (!parent) return true;
-  if (parent.name !== APP_FOLDER || await isTop(drive, parent)) return false;
-  // An App Backups this app can't see was made by another app; RecipeBox was moved in there on purpose.
-  const grand = parent.parents?.[0] && await drive.get(parent.parents[0]);
-  if (!grand) return true;
-  return grand.name === APP_BACKUPS_FOLDER && await isTop(drive, grand);
-}
-
 /**
- * Moves the sync file into App Backups/RecipeBox if it's somewhere else: a top-level "Recipe Box" folder moves in
- * whole (renamed) when there's no RecipeBox yet; otherwise only the file moves and the old folder stays.
- * Best effort: true if something moved; false if nothing needed to or a move failed (sync carries on).
+ * Puts the sync file in App Backups/RecipeBox, best effort; true if something moved or was renamed.
+ * - A folder inside App Backups, or inside a folder this app can't see (drive.file: an App Backups made by another app,
+ *   or one the user moved it into by hand), is never moved out; an old name ("Recipe Box") is renamed where it is.
+ * - A top-level "Recipe Box"/RecipeBox folder moves into App Backups whole (renamed) when there's no RecipeBox there
+ *   yet; otherwise, or when the file is somewhere else, only the file moves and the old folder stays.
+ * - A file in a folder this app can't see is left alone. A failed call leaves things as they are; sync carries on.
  */
 export async function settle(drive, file) {
   try {
-    if (await isInAppFolder(drive, file)) return false;
-    const old = file.parents?.[0] ? await drive.get(file.parents[0]) : null;
+    const parent = file.parents?.[0] ? await drive.get(file.parents[0]) : null;
+    if (!parent) return false;
+    const atTop = await isTop(drive, parent);
+    if (!atTop) {
+      const grand = parent.parents?.[0] ? await drive.get(parent.parents[0]) : null;
+      if (!grand || (grand.name === APP_BACKUPS_FOLDER && await isTop(drive, grand))) {
+        if (parent.name === APP_FOLDER || !OLD_FOLDER_NAMES.includes(parent.name)) return false;
+        await drive.rename(parent.id, APP_FOLDER);
+        return true;
+      }
+    }
     const existing = await findAppFolder(drive);
-    if (!existing && old && OLD_FOLDER_NAMES.includes(old.name) && await isTop(drive, old)) {
-      await drive.move(old.id, await appBackups(drive), old.parents || [], old.name === APP_FOLDER ? null : APP_FOLDER);
+    if (!existing && atTop && OLD_FOLDER_NAMES.includes(parent.name)) {
+      await drive.move(parent.id, await appBackups(drive), parent.parents || [], parent.name === APP_FOLDER ? null : APP_FOLDER);
     } else {
       await drive.move(file.id, existing || await ensureAppFolder(drive), file.parents || [], null);
     }

@@ -206,6 +206,9 @@ const driveOps = {
     if (removeParents.length) p.set("removeParents", removeParents.join(","));
     await api(`${DRIVE}/${encodeURIComponent(id)}?${p}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(newName ? { name: newName } : {}) });
   },
+  async rename(id, name) {
+    await api(`${DRIVE}/${encodeURIComponent(id)}?fields=id`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name }) });
+  },
 };
 let folderChecked = false; // a backup in an older folder (like "Recipe Box") is moved in once per page load
 async function createBackup() {
