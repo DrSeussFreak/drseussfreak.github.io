@@ -17,11 +17,14 @@ export function decodeModel(model) {
   const corner = new Set(model.corner ?? []);
   const slope = new Set(model.slope ?? []);
   const curved = new Set(model.curved ?? []);
+  const inverted = new Set(model.inverted ?? []);
+  const cone = new Set(model.cone ?? []);
   const list = [];
   for (let i = 0; i < b.length; i += STRIDE) {
     list.push({ id: i / STRIDE, x: b[i], y: b[i + 1], z: b[i + 2], sx: b[i + 3], sz: b[i + 4], color: b[i + 5], floating: (b[i + 6] & 1) === 1, facing: (b[i + 6] >> 1) & 15, h: ((b[i + 6] >> 5) & 7) + 1, part: b[i + 7], round: round.has(b[i + 7]), turn: (b[i + 6] >> 8) & 3 });
     const br = list[list.length - 1];
     if (round.has(br.part)) br.column = [br.x, br.z];
+    br.cone = cone.has(br.part);
     if (corner.has(br.part) && br.sx === 2) {
       // 2x2 round corner: an empty inner cell, and a rounded outer cell drawn as a column.
       const rx = br.turn & 1 ? 1 : -1, rz = br.turn & 2 ? 1 : -1;
@@ -42,7 +45,8 @@ export function decodeModel(model) {
       const [dx, dz] = [[1, 0], [-1, 0], [0, 1], [0, -1]][br.turn];
       const c = curved.has(br.part);
       const x = c || dx <= 0 ? br.x : br.x + br.sx - 1, z = c || dz <= 0 ? br.z : br.z + br.sz - 1;
-      br.wedge = { x, z, sx: c || dx === 0 ? br.sx : 1, sz: c || dz === 0 ? br.sz : 1, dx, dz, curved: c };
+      // Inverted slopes: the same wedge upside down (studded flat top, sloped underneath).
+      br.wedge = { x, z, sx: c || dx === 0 ? br.sx : 1, sz: c || dz === 0 ? br.sz : 1, dx, dz, curved: c, inv: inverted.has(br.part) };
     }
   }
   return list;
@@ -73,9 +77,12 @@ function buildFaces(model, bricks, maxLayer) {
     const col = bricks[id]?.column;
     if (id < 0 || (col && col[0] === x && col[1] === z)) continue; // round cells are drawn as columns
     const wg = bricks[id]?.wedge;
-    if (wg && x >= wg.x && x < wg.x + wg.sx && z >= wg.z && z < wg.z + wg.sz) continue; // sloped cells are drawn as wedges
+    const inWedge = wg && x >= wg.x && x < wg.x + wg.sx && z >= wg.z && z < wg.z + wg.sz;
+    if (inWedge && !wg.inv) continue; // sloped cells are drawn as wedges
     const quarter = !!bricks[id]?.quarter;
     for (let d = 0; d < 6; d++) {
+      // An inverted slope's sloped cell keeps only its flat studded top as a grid face.
+      if (inWedge && d !== 2) continue;
       // Quarter discs are drawn whole as curves; only their bottom stays a grid face.
       if (quarter && d !== 3) continue;
       const { n, a, b } = DIRS[d];
@@ -175,7 +182,8 @@ export function createViewer(canvas, { colorOf, background = () => '#e3dec9' }) 
     for (const br of byId) {
       if (!br.column || br.y > layerLimit) continue;
       const cx = br.column[0] + 0.5, cz = br.column[1] + 0.5, y0 = br.y, y1 = br.y + br.h;
-      const pt = (a, y) => toScreen(cx + 0.48 * Math.cos(a), y, cz + 0.48 * Math.sin(a));
+      // A cone narrows from the full stud width to its small top stud.
+      const pt = (a, y) => { const r = br.cone && y > y0 ? 0.2 : 0.48; return toScreen(cx + r * Math.cos(a), y, cz + r * Math.sin(a)); };
       for (let k = 0; k < 8; k++) {
         const mid = (ang[k] + ang[k + 1]) / 2;
         const nr = rot(Math.cos(mid), 0, Math.sin(mid));
@@ -228,7 +236,7 @@ export function createViewer(canvas, { colorOf, background = () => '#e3dec9' }) 
       const P = (u, v, y) => {
         const x = wg.dx > 0 ? wg.x + u : wg.dx < 0 ? wg.x + L - u : wg.x + v;
         const z = wg.dz > 0 ? wg.z + u : wg.dz < 0 ? wg.z + L - u : wg.z + v;
-        return toScreen(x, y, z);
+        return toScreen(x, wg.inv ? y0 + y1 - y : y, z);
       };
       const across = wg.dx !== 0 ? [0, 0, 1] : [1, 0, 0];
       // Profile: straight for 45° slopes, a quarter curve for curved ones.
@@ -245,13 +253,14 @@ export function createViewer(canvas, { colorOf, background = () => '#e3dec9' }) 
       polys.push([side(0), across.map((q) => -q)], [side(V), across]);
       if (wg.curved) polys.push([[P(0, 0, y0), P(0, V, y0), P(0, V, y1), P(0, 0, y1)], [-wg.dx, 0, -wg.dz]]);
       for (const [pts, n] of polys) {
-        const nr = rot(n[0], n[1], n[2]);
+        const nr = rot(n[0], wg.inv ? -n[1] : n[1], n[2]);
         if (nr[2] > 1e-6) continue;
         list.push({ f: null, wedge: true, pts, depth: pts.reduce((s, p) => s + p[2], 0) / pts.length, nr, brick: br });
       }
     }
     list.sort((p, q) => q.depth - p.depth);
     const studR = scale * 0.3;
+    const studR0 = studR;
     const bgRgb = (() => { const m = /#(..)(..)(..)/.exec(background()); return m ? [1, 2, 3].map((i) => parseInt(m[i], 16)) : [227, 222, 201]; })();
     ctx.lineJoin = 'round';
     for (const { f, pts, nr, brick, top, wedge, studs } of list) {
@@ -290,6 +299,7 @@ export function createViewer(canvas, { colorOf, background = () => '#e3dec9' }) 
         }
         const [kx, kz] = brick.column;
         if (studR > 2.2 && nr[2] < -0.15 && brick.round && !tiled.has(`${kx},${ty},${kz}`)) {
+          const studR = brick.cone ? studR0 * 0.55 : studR0;
           const c = toScreen(kx + 0.5, ty + 1, kz + 0.5);
           const upc = toScreen(kx + 0.5, ty + 1 + 0.21 / hs, kz + 0.5);
           ctx.fillStyle = shade(hex, 0.7, fade, bgRgb);

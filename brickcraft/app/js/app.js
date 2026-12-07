@@ -1,28 +1,28 @@
 // BrickCraft web UI. All text from files, AI, or the engine is written with textContent.
-import * as helpers from './engine.js?v=be738bc28d';
-import { PROVIDERS, PROVIDER_IDS, createTransport } from './ai.js?v=be738bc28d';
-import { UserError, redact, validateImageBytes } from './security.js?v=be738bc28d';
-import { SCENE_LIMITS, paintScene } from './drawing.js?v=be738bc28d';
-import { KeyStore, MIN_PASSPHRASE, clearVault, decryptKeys, encryptKeys, readVault, writeVault } from './vault.js?v=be738bc28d';
-import { createViewer, decodeFinish, decodeModel } from './viewer3d.js?v=be738bc28d';
-import { createViewFiller, missingSides } from './ai3d.js?v=be738bc28d';
-import { CropPaused, createAiCropper } from './aicrop.js?v=be738bc28d';
-import { openCropEditor } from './cropeditor.js?v=be738bc28d';
-import { LEGACY_DEFAULTS, createModelCatalog, title as modelTitle } from './model-lists.js?v=be738bc28d';
-import { SAMPLES } from './samples.js?v=be738bc28d';
-import { drawLayerPlan } from './layerplan.js?v=be738bc28d';
-import { createEditor } from './editor3d.js?v=be738bc28d';
-import { PRICE_SOURCE, TrackerAuthError, createPriceChecker, renderGoogleButton } from './pricecheck.js?v=be738bc28d';
-import { DRIVE_WEB_CLIENT_ID } from './drive-config.js?v=be738bc28d';
-import { createKeyFinder, requestKeyToken, bearerGet } from './gemini-key.js?v=be738bc28d';
-import { accountScope, cleanAi, createDeviceKeys } from './device-keys.js?v=be738bc28d';
-import { createLibrary, friendly } from './library.js?v=be738bc28d';
-import { createAccount, authMessage } from './account.js?v=be738bc28d';
-import { createBestKv } from './secure-store.js?v=be738bc28d';
-import { fromB64, randomId } from './secure-format.js?v=be738bc28d';
-import { entryOf } from './shared-sync.js?v=be738bc28d';
-import { FILE_NAME, VaultError, describePayload, openVault, passphraseProblem, sealVault, vaultTheme, webTheme } from './settings-vault.js?v=be738bc28d';
-import { StaleBackupError, backupVault, fetchVault, listVaults, markVaultRestored, trashVaults } from './settings-drive.js?v=be738bc28d';
+import * as helpers from './engine.js?v=7866f65cda';
+import { PROVIDERS, PROVIDER_IDS, createTransport } from './ai.js?v=7866f65cda';
+import { UserError, redact, validateImageBytes } from './security.js?v=7866f65cda';
+import { SCENE_LIMITS, paintScene } from './drawing.js?v=7866f65cda';
+import { KeyStore, MIN_PASSPHRASE, clearVault, decryptKeys, encryptKeys, readVault, writeVault } from './vault.js?v=7866f65cda';
+import { createViewer, decodeFinish, decodeModel } from './viewer3d.js?v=7866f65cda';
+import { createViewFiller, missingSides } from './ai3d.js?v=7866f65cda';
+import { CropPaused, createAiCropper } from './aicrop.js?v=7866f65cda';
+import { openCropEditor } from './cropeditor.js?v=7866f65cda';
+import { LEGACY_DEFAULTS, createModelCatalog, title as modelTitle } from './model-lists.js?v=7866f65cda';
+import { SAMPLES } from './samples.js?v=7866f65cda';
+import { drawLayerPlan } from './layerplan.js?v=7866f65cda';
+import { createEditor } from './editor3d.js?v=7866f65cda';
+import { PRICE_SOURCE, TrackerAuthError, createPriceChecker, renderGoogleButton } from './pricecheck.js?v=7866f65cda';
+import { DRIVE_WEB_CLIENT_ID } from './drive-config.js?v=7866f65cda';
+import { createKeyFinder, requestKeyToken, bearerGet } from './gemini-key.js?v=7866f65cda';
+import { accountScope, cleanAi, createDeviceKeys } from './device-keys.js?v=7866f65cda';
+import { createLibrary, friendly } from './library.js?v=7866f65cda';
+import { createAccount, authMessage } from './account.js?v=7866f65cda';
+import { createBestKv } from './secure-store.js?v=7866f65cda';
+import { fromB64, randomId } from './secure-format.js?v=7866f65cda';
+import { entryOf } from './shared-sync.js?v=7866f65cda';
+import { FILE_NAME, VaultError, describePayload, openVault, passphraseProblem, sealVault, vaultTheme, webTheme } from './settings-vault.js?v=7866f65cda';
+import { StaleBackupError, backupVault, fetchVault, listVaults, markVaultRestored, trashVaults } from './settings-drive.js?v=7866f65cda';
 
 const $ = (id) => document.getElementById(id);
 function el(tag, props = {}, ...children) {
@@ -57,7 +57,7 @@ function notify(message, isError = false, ms = 9000) {
 }
 
 /* ---------- worker ---------- */
-const worker = new Worker(new URL('./worker.js?v=be738bc28d', import.meta.url), { type: 'module' });
+const worker = new Worker(new URL('./worker.js?v=7866f65cda', import.meta.url), { type: 'module' });
 const waiting = new Map();
 let nextCall = 1;
 worker.onmessage = ({ data }) => {
@@ -397,9 +397,9 @@ function renderParts() {
 }
 
 /* ---------- guide ---------- */
-// Part3D order in the engine.
-const PART_IDS = ['3001', '3002', '3003', '3008', '3009', '3010', '3622', '3004', '3005', '3020', '3021', '3022', '3460', '3666', '3710', '3623', '3023', '3024', '87087', '4733', '3070b', '3069b', '3068b', '3062b', '4073', '98138', '3063b', '79491', '25269', '3040', '3039', '11477'];
-const PART_TITLES = ['Brick 2x4', 'Brick 2x3', 'Brick 2x2', 'Brick 1x8', 'Brick 1x6', 'Brick 1x4', 'Brick 1x3', 'Brick 1x2', 'Brick 1x1', 'Plate 2x4', 'Plate 2x3', 'Plate 2x2', 'Plate 1x8', 'Plate 1x6', 'Plate 1x4', 'Plate 1x3', 'Plate 1x2', 'Plate 1x1', 'Brick 1x1 with Stud on 1 Side', 'Brick 1x1 with Studs on 4 Sides', 'Tile 1x1', 'Tile 1x2', 'Tile 2x2', 'Brick Round 1x1', 'Plate Round 1x1', 'Tile Round 1x1', 'Brick Round Corner 2x2 Macaroni', 'Plate Round Corner 2x2', 'Tile Round 1x1 Quarter', 'Slope 45 2x1', 'Slope 45 2x2', 'Slope Curved 2x1'];
+// Part number and title by engine part ordinal, as the engine reports them with each model.
+const partIdOf = (i) => state.model?.partInfo?.[i]?.id ?? String(i);
+const partTitleOf = (i) => state.model?.partInfo?.[i]?.title ?? 'Part';
 
 function renderStep() {
   const m = state.model;
@@ -410,7 +410,7 @@ function renderStep() {
     const tiles = new Map();
   for (const t of finish.filter((f) => f.y === layer)) {
     const key = `${t.part}-${t.color}-${t.facing === 0 ? 'top' : 'side'}`;
-    if (!tiles.has(key)) tiles.set(key, { part: PART_IDS[t.part], title: PART_TITLES[t.part], color: t.color, qty: 0, where: t.facing === 16 ? 'under each curved slope (lay it first)' : t.facing === 0 ? 'on top (smooth finish)' : 'clipped onto side studs' });
+    if (!tiles.has(key)) tiles.set(key, { part: partIdOf(t.part), title: partTitleOf(t.part), color: t.color, qty: 0, where: t.facing === 16 ? 'under each curved slope (lay it first)' : t.facing === 0 ? 'on top (smooth finish)' : 'clipped onto side studs' });
     tiles.get(key).qty++;
   }
   $('stepParts').replaceChildren(el('p', { class: 'hint', text: 'Build a model first.' }));
@@ -432,7 +432,7 @@ function renderStep() {
   const groups = new Map();
   list.forEach((b, i) => {
     const key = `${b.part}-${b.color}`;
-    if (!groups.has(key)) groups.set(key, { part: PART_IDS[b.part], title: PART_TITLES[b.part], color: b.color, qty: 0, nums: [] });
+    if (!groups.has(key)) groups.set(key, { part: partIdOf(b.part), title: partTitleOf(b.part), color: b.color, qty: 0, nums: [] });
     const g = groups.get(key); g.qty++; g.nums.push(i + 1);
   });
   $('stepIntro').textContent = layer === 0
@@ -441,7 +441,7 @@ function renderStep() {
   const tiles = new Map();
   for (const t of finish.filter((f) => f.y === layer)) {
     const key = `${t.part}-${t.color}-${t.facing === 0 ? 'top' : 'side'}`;
-    if (!tiles.has(key)) tiles.set(key, { part: PART_IDS[t.part], title: PART_TITLES[t.part], color: t.color, qty: 0, where: t.facing === 16 ? 'under each curved slope (lay it first)' : t.facing === 0 ? 'on top (smooth finish)' : 'clipped onto side studs' });
+    if (!tiles.has(key)) tiles.set(key, { part: partIdOf(t.part), title: partTitleOf(t.part), color: t.color, qty: 0, where: t.facing === 16 ? 'under each curved slope (lay it first)' : t.facing === 0 ? 'on top (smooth finish)' : 'clipped onto side studs' });
     tiles.get(key).qty++;
   }
   $('stepParts').replaceChildren(
