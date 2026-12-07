@@ -1,27 +1,28 @@
 // BrickCraft web UI. All text from files, AI, or the engine is written with textContent.
-import * as helpers from './engine.js?v=3157469fe9';
-import { PROVIDERS, PROVIDER_IDS, createTransport } from './ai.js?v=3157469fe9';
-import { UserError, redact, validateImageBytes } from './security.js?v=3157469fe9';
-import { SCENE_LIMITS, paintScene } from './drawing.js?v=3157469fe9';
-import { KeyStore, MIN_PASSPHRASE, clearVault, decryptKeys, encryptKeys, readVault, writeVault } from './vault.js?v=3157469fe9';
-import { createViewer, decodeFinish, decodeModel } from './viewer3d.js?v=3157469fe9';
-import { createViewFiller, missingSides } from './ai3d.js?v=3157469fe9';
-import { CropPaused, createAiCropper } from './aicrop.js?v=3157469fe9';
-import { openCropEditor } from './cropeditor.js?v=3157469fe9';
-import { LEGACY_DEFAULTS, createModelCatalog, title as modelTitle } from './model-lists.js?v=3157469fe9';
-import { SAMPLES } from './samples.js?v=3157469fe9';
-import { drawLayerPlan } from './layerplan.js?v=3157469fe9';
-import { createEditor } from './editor3d.js?v=3157469fe9';
-import { PRICE_SOURCE, TrackerAuthError, createPriceChecker, renderGoogleButton } from './pricecheck.js?v=3157469fe9';
-import { DRIVE_WEB_CLIENT_ID } from './drive-config.js?v=3157469fe9';
-import { accountScope, cleanAi, createDeviceKeys } from './device-keys.js?v=3157469fe9';
-import { createLibrary, friendly } from './library.js?v=3157469fe9';
-import { createAccount, authMessage } from './account.js?v=3157469fe9';
-import { createBestKv } from './secure-store.js?v=3157469fe9';
-import { fromB64, randomId } from './secure-format.js?v=3157469fe9';
-import { entryOf } from './shared-sync.js?v=3157469fe9';
-import { FILE_NAME, VaultError, describePayload, openVault, passphraseProblem, sealVault, vaultTheme, webTheme } from './settings-vault.js?v=3157469fe9';
-import { StaleBackupError, backupVault, fetchVault, listVaults, markVaultRestored, trashVaults } from './settings-drive.js?v=3157469fe9';
+import * as helpers from './engine.js?v=5464458c8d';
+import { PROVIDERS, PROVIDER_IDS, createTransport } from './ai.js?v=5464458c8d';
+import { UserError, redact, validateImageBytes } from './security.js?v=5464458c8d';
+import { SCENE_LIMITS, paintScene } from './drawing.js?v=5464458c8d';
+import { KeyStore, MIN_PASSPHRASE, clearVault, decryptKeys, encryptKeys, readVault, writeVault } from './vault.js?v=5464458c8d';
+import { createViewer, decodeFinish, decodeModel } from './viewer3d.js?v=5464458c8d';
+import { createViewFiller, missingSides } from './ai3d.js?v=5464458c8d';
+import { CropPaused, createAiCropper } from './aicrop.js?v=5464458c8d';
+import { openCropEditor } from './cropeditor.js?v=5464458c8d';
+import { LEGACY_DEFAULTS, createModelCatalog, title as modelTitle } from './model-lists.js?v=5464458c8d';
+import { SAMPLES } from './samples.js?v=5464458c8d';
+import { drawLayerPlan } from './layerplan.js?v=5464458c8d';
+import { createEditor } from './editor3d.js?v=5464458c8d';
+import { PRICE_SOURCE, TrackerAuthError, createPriceChecker, renderGoogleButton } from './pricecheck.js?v=5464458c8d';
+import { DRIVE_WEB_CLIENT_ID } from './drive-config.js?v=5464458c8d';
+import { createKeyFinder, requestKeyToken, bearerGet } from './gemini-key.js?v=5464458c8d';
+import { accountScope, cleanAi, createDeviceKeys } from './device-keys.js?v=5464458c8d';
+import { createLibrary, friendly } from './library.js?v=5464458c8d';
+import { createAccount, authMessage } from './account.js?v=5464458c8d';
+import { createBestKv } from './secure-store.js?v=5464458c8d';
+import { fromB64, randomId } from './secure-format.js?v=5464458c8d';
+import { entryOf } from './shared-sync.js?v=5464458c8d';
+import { FILE_NAME, VaultError, describePayload, openVault, passphraseProblem, sealVault, vaultTheme, webTheme } from './settings-vault.js?v=5464458c8d';
+import { StaleBackupError, backupVault, fetchVault, listVaults, markVaultRestored, trashVaults } from './settings-drive.js?v=5464458c8d';
 
 const $ = (id) => document.getElementById(id);
 function el(tag, props = {}, ...children) {
@@ -56,7 +57,7 @@ function notify(message, isError = false, ms = 9000) {
 }
 
 /* ---------- worker ---------- */
-const worker = new Worker(new URL('./worker.js?v=3157469fe9', import.meta.url), { type: 'module' });
+const worker = new Worker(new URL('./worker.js?v=5464458c8d', import.meta.url), { type: 'module' });
 const waiting = new Map();
 let nextCall = 1;
 worker.onmessage = ({ data }) => {
@@ -757,6 +758,34 @@ function buildProviders() {
     } });
     box.append(el('label', { class: 'field' }, 'Model', el('div', { class: 'key-row' }, select, refresh)),
       el('p', { class: 'hint', id: `modelstate-${id}`, role: 'status' }));
+    if (id === 'gemini') {
+      // Get my key from Google: one-off read-only Google Cloud access, never stored.
+      const state = (t, cls = 'pill') => { $(`keystate-${id}`).textContent = t; $(`keystate-${id}`).className = cls; };
+      const pick = el('select', { id: 'cloudkeys', 'aria-label': 'Your Google Cloud API keys', hidden: true });
+      const use = el('button', { type: 'button', class: 'btn ghost', text: 'Use this key', hidden: true });
+      let finder = null; let found = [];
+      const save = async (k) => {
+        state('Reading the key…');
+        try { input.value = await finder.read(k); commit(); pick.hidden = true; use.hidden = true; }
+        catch (e) { state(e.message || "Couldn't read the key.", 'pill fail'); }
+      };
+      use.addEventListener('click', () => { const k = found[Number(pick.value)]; if (k) save(k); });
+      const fetchBtn = el('button', { type: 'button', class: 'btn ghost', text: 'Get my key from Google', onclick: async () => {
+        fetchBtn.disabled = true; state('Waiting for Google…');
+        try {
+          finder = createKeyFinder(bearerGet(await requestKeyToken(DRIVE_WEB_CLIENT_ID)));
+          found = await finder.list();
+          const gemini = found.filter((k) => k.gemini);
+          if (gemini.length === 1) await save(gemini[0]);
+          else {
+            pick.replaceChildren(...found.map((k, i) => el('option', { value: String(i), text: `${k.label} — ${k.project}${k.gemini ? ' (Gemini)' : ''}` })));
+            pick.hidden = false; use.hidden = false; state('Pick a key');
+          }
+        } catch (e) { state(e.message || "Couldn't get the key.", 'pill fail'); }
+        fetchBtn.disabled = false;
+      } });
+      box.append(el('div', { class: 'key-row' }, fetchBtn, pick, use));
+    }
     if (id === 'gemini') box.append(el('p', { class: 'hint', text: "Used when Gemini describes a drawing. For pictures, BrickCraft picks Gemini's newest image model itself." }));
     return box;
   }));
