@@ -1,28 +1,28 @@
 // BrickCraft web UI. All text from files, AI, or the engine is written with textContent.
-import * as helpers from './engine.js?v=5464458c8d';
-import { PROVIDERS, PROVIDER_IDS, createTransport } from './ai.js?v=5464458c8d';
-import { UserError, redact, validateImageBytes } from './security.js?v=5464458c8d';
-import { SCENE_LIMITS, paintScene } from './drawing.js?v=5464458c8d';
-import { KeyStore, MIN_PASSPHRASE, clearVault, decryptKeys, encryptKeys, readVault, writeVault } from './vault.js?v=5464458c8d';
-import { createViewer, decodeFinish, decodeModel } from './viewer3d.js?v=5464458c8d';
-import { createViewFiller, missingSides } from './ai3d.js?v=5464458c8d';
-import { CropPaused, createAiCropper } from './aicrop.js?v=5464458c8d';
-import { openCropEditor } from './cropeditor.js?v=5464458c8d';
-import { LEGACY_DEFAULTS, createModelCatalog, title as modelTitle } from './model-lists.js?v=5464458c8d';
-import { SAMPLES } from './samples.js?v=5464458c8d';
-import { drawLayerPlan } from './layerplan.js?v=5464458c8d';
-import { createEditor } from './editor3d.js?v=5464458c8d';
-import { PRICE_SOURCE, TrackerAuthError, createPriceChecker, renderGoogleButton } from './pricecheck.js?v=5464458c8d';
-import { DRIVE_WEB_CLIENT_ID } from './drive-config.js?v=5464458c8d';
-import { createKeyFinder, requestKeyToken, bearerGet } from './gemini-key.js?v=5464458c8d';
-import { accountScope, cleanAi, createDeviceKeys } from './device-keys.js?v=5464458c8d';
-import { createLibrary, friendly } from './library.js?v=5464458c8d';
-import { createAccount, authMessage } from './account.js?v=5464458c8d';
-import { createBestKv } from './secure-store.js?v=5464458c8d';
-import { fromB64, randomId } from './secure-format.js?v=5464458c8d';
-import { entryOf } from './shared-sync.js?v=5464458c8d';
-import { FILE_NAME, VaultError, describePayload, openVault, passphraseProblem, sealVault, vaultTheme, webTheme } from './settings-vault.js?v=5464458c8d';
-import { StaleBackupError, backupVault, fetchVault, listVaults, markVaultRestored, trashVaults } from './settings-drive.js?v=5464458c8d';
+import * as helpers from './engine.js?v=be738bc28d';
+import { PROVIDERS, PROVIDER_IDS, createTransport } from './ai.js?v=be738bc28d';
+import { UserError, redact, validateImageBytes } from './security.js?v=be738bc28d';
+import { SCENE_LIMITS, paintScene } from './drawing.js?v=be738bc28d';
+import { KeyStore, MIN_PASSPHRASE, clearVault, decryptKeys, encryptKeys, readVault, writeVault } from './vault.js?v=be738bc28d';
+import { createViewer, decodeFinish, decodeModel } from './viewer3d.js?v=be738bc28d';
+import { createViewFiller, missingSides } from './ai3d.js?v=be738bc28d';
+import { CropPaused, createAiCropper } from './aicrop.js?v=be738bc28d';
+import { openCropEditor } from './cropeditor.js?v=be738bc28d';
+import { LEGACY_DEFAULTS, createModelCatalog, title as modelTitle } from './model-lists.js?v=be738bc28d';
+import { SAMPLES } from './samples.js?v=be738bc28d';
+import { drawLayerPlan } from './layerplan.js?v=be738bc28d';
+import { createEditor } from './editor3d.js?v=be738bc28d';
+import { PRICE_SOURCE, TrackerAuthError, createPriceChecker, renderGoogleButton } from './pricecheck.js?v=be738bc28d';
+import { DRIVE_WEB_CLIENT_ID } from './drive-config.js?v=be738bc28d';
+import { createKeyFinder, requestKeyToken, bearerGet } from './gemini-key.js?v=be738bc28d';
+import { accountScope, cleanAi, createDeviceKeys } from './device-keys.js?v=be738bc28d';
+import { createLibrary, friendly } from './library.js?v=be738bc28d';
+import { createAccount, authMessage } from './account.js?v=be738bc28d';
+import { createBestKv } from './secure-store.js?v=be738bc28d';
+import { fromB64, randomId } from './secure-format.js?v=be738bc28d';
+import { entryOf } from './shared-sync.js?v=be738bc28d';
+import { FILE_NAME, VaultError, describePayload, openVault, passphraseProblem, sealVault, vaultTheme, webTheme } from './settings-vault.js?v=be738bc28d';
+import { StaleBackupError, backupVault, fetchVault, listVaults, markVaultRestored, trashVaults } from './settings-drive.js?v=be738bc28d';
 
 const $ = (id) => document.getElementById(id);
 function el(tag, props = {}, ...children) {
@@ -57,7 +57,7 @@ function notify(message, isError = false, ms = 9000) {
 }
 
 /* ---------- worker ---------- */
-const worker = new Worker(new URL('./worker.js?v=5464458c8d', import.meta.url), { type: 'module' });
+const worker = new Worker(new URL('./worker.js?v=be738bc28d', import.meta.url), { type: 'module' });
 const waiting = new Map();
 let nextCall = 1;
 worker.onmessage = ({ data }) => {
@@ -747,7 +747,7 @@ function buildProviders() {
       checkBtn.disabled = false;
     } });
     const box = el('div', { class: 'provider' },
-      el('div', { class: 'row-between' }, el('label', { class: 'switch' }, toggle, el('span', { text: PROVIDERS[id].title })), el('span', { class: 'row-gap' }, el('a', { href: KEY_PAGES[id], target: '_blank', rel: 'noopener noreferrer', class: 'hint', text: `Get a ${PROVIDERS[id].title} key` }), el('span', { id: `keystate-${id}`, class: 'pill', text: 'No key' }))),
+      el('div', { class: 'row-between' }, el('label', { class: 'switch' }, toggle, el('span', { text: PROVIDERS[id].title })), el('span', { class: 'row-gap' }, el('a', { href: KEY_PAGES[id], target: '_blank', rel: 'noopener noreferrer', class: 'hint', text: `Get ${/^[AEIOU]/.test(PROVIDERS[id].title) ? "an" : "a"} ${PROVIDERS[id].title} key` }), el('span', { id: `keystate-${id}`, class: 'pill', text: 'No key' }))),
       el('div', { class: 'key-row' }, input, checkBtn));
     const select = el('select', { id: `model-${id}`, 'aria-label': `${PROVIDERS[id].title} model`, onchange: (e) => { catalog.choose(id, e.target.value); persistAi(); } });
     const refresh = el('button', { type: 'button', class: 'btn ghost', id: `modelrefresh-${id}`, text: 'Refresh list', onclick: async () => {

@@ -20,7 +20,9 @@ function problem(what, status, body) {
 
 export function isGeminiKey(projectId, label, key) {
   const targets = (key?.restrictions?.apiTargets ?? []).map((t) => t?.service);
-  return targets.includes(GEMINI_SERVICE) || String(projectId).startsWith('gen-lang-client') || /gemini|generative language/i.test(label);
+  // A key limited to certain APIs is a Gemini key only if Gemini is one of them (Firebase's auto-made keys sit in Gemini projects too).
+  if (targets.length) return targets.includes(GEMINI_SERVICE);
+  return String(projectId).startsWith('gen-lang-client') || /gemini|generative language/i.test(label);
 }
 
 /** [get](url) resolves { status, text } for an authorised GET. */
