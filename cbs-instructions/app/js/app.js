@@ -1,16 +1,17 @@
 // CBS Instructions — web app. Everything runs in this browser; files never leave the device.
-import { loadColors, Library, key } from './ldraw.js?v=20261208095906';
-import { ModelBuild, STYLES } from './model.js?v=20261208095906';
-import { Pictures, docFromModel, renderPDF, fileName, piecesLabel, pieceCount } from './guide.js?v=20261208095906';
-import { docFromPDF, pagePNG, loadPDF } from './pdfin.js?v=20261208095906';
-import { saveModel } from './writer.js?v=20261208095906';
+import { loadColors, Library, key } from './ldraw.js?v=20261208100824';
+import { ModelBuild, STYLES } from './model.js?v=20261208100824';
+import { Pictures, docFromModel, renderPDF, fileName, piecesLabel, pieceCount } from './guide.js?v=20261208100824';
+import { docFromPDF, pagePNG, loadPDF } from './pdfin.js?v=20261208100824';
+import { saveModel } from './writer.js?v=20261208100824';
+import { sendToBrickLink, sendToRebrickable, rebrickableSignIn, rebrickableSignOut, rbState, openExternal, RB_MOCS } from './share.js?v=20261208100824';
 // CBS Instructions or MOC Instructions (the plain-only edition): set by edition.js
 const MOC = window.EDITION === 'moc';
 const isPlain = () => MOC || !!S.doc?.plain;
 const guidePDF = (d) => (isPlain() ? renderRebrickablePDF(d, S.pics, S.pdfBytes) : renderPDF(d, S.pics, S.pdfBytes));
 const guideName = (d) => (isPlain() ? `${rbSlug(d.title)}-v${rbMajor(d.version)}-instructions.pdf` : fileName(d));
-import { rebrickablePack, renderRebrickablePDF, cbsPackage, slug as rbSlug, major as rbMajor } from './rebrickable.js?v=20261208095906';
-import { createModelCatalog, title as modelTitle } from './modellists.js?v=20261208095906';
+import { rebrickablePack, renderRebrickablePDF, cbsPackage, slug as rbSlug, major as rbMajor } from './rebrickable.js?v=20261208100824';
+import { createModelCatalog, title as modelTitle } from './modellists.js?v=20261208100824';
 
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -304,6 +305,14 @@ function renderAll() {
     <label>About this build<textarea data-f="about" rows="4">${esc(d.about.join('\n\n'))}</textarea></label>
     <label>Finished line<input data-f="finishedTagline" value="${esc(d.finishedTagline)}" placeholder="Press it, pop it, press it again."></label>
     <div class="chks"><label class="chk"><input type="checkbox" data-b="includeAbout" ${d.includeAbout ? 'checked' : ''}>About page</label><label class="chk"><input type="checkbox" data-b="includeParts" ${d.includeParts ? 'checked' : ''}>Parts list</label><label class="chk"><input type="checkbox" data-b="includeFinished" ${d.includeFinished ? 'checked' : ''}>Finished page</label></div></section>`);
+  if (d.parts.length) {
+    const rbs = rbState();
+    h.push(`<section class="card"><h3>Send</h3>
+      <div class="btns col"><button data-act="toBL">🛒 Parts to a BrickLink wanted list</button>
+      <button data-act="toRB">🧱 Parts to a Rebrickable part list</button>
+      <button data-act="mocRB">📤 Put the instructions on Rebrickable</button></div>
+      <p class="sub">BrickLink: the list is copied and BrickLink's upload page opens; paste it there. Rebrickable part lists are made in your account directly${rbs.token ? ` (signed in as ${esc(rbs.user)})` : ' once you sign in under Settings'}. Rebrickable has no upload API for instructions, so the Rebrickable pack downloads and your MOCs page opens.</p></section>`);
+  }
   h.push(`<section class="card"><h3>AI (optional)</h3><label class="chk"><input type="checkbox" id="aiOnConvert" ${localStorage.getItem('ai.onConvert') === '1' ? 'checked' : ''}> Use AI when opening a new file</label>
     <input id="aiNote" placeholder='What should AI fix? (optional, e.g. "shorter step text")'><div class="row"><button data-act="aiall">✨ Reword the whole guide with AI</button><button class="link" data-act="settings">AI settings…</button></div></section>`);
   h.push(`<section class="card"><div class="row"><h3>Steps (${d.steps.length})</h3>${S.build ? `<select id="restep"><option value="">Step size…</option>${Object.entries(STYLES).map(([k, s]) => `<option value="${k}">${s.name}: up to ${s.maxParts} pieces</option>`).join('')}</select>` : ''}</div>`);
@@ -357,6 +366,14 @@ document.addEventListener('click', (e) => {
   if (a === 'unignore') ops.unignore();
   if (a === 'aiall') aiFix(null);
   if (a === 'settings') openSettings();
+  if (a === 'toBL') sendToBrickLink(S.doc).then((ok) => status(ok ? 'Wanted list copied. On BrickLink\u2019s upload page, paste it into the box and choose a wanted list.' : 'BrickLink\u2019s page is open. Copy didn\u2019t work here, so use the BrickLink XML from the CBS package or Rebrickable pack.'));
+  if (a === 'toRB') { busy(true); status('Sending the parts to Rebrickable…'); sendToRebrickable(S.doc).then((r) => { status(`Made a Rebrickable part list (#${r.id}) with ${r.count - r.failed.length} of ${r.count} lots` + (r.failed.length ? `; Rebrickable didn\u2019t know: ${r.failed.slice(0, 4).join(', ')}.` : '.')); openExternal(r.url); }).catch((e) => status(e.message)).finally(() => busy(false)); }
+  if (a === 'mocRB') { $('#exportRB').click(); setTimeout(() => openExternal(RB_MOCS), 1500); }
+  if (a === 'rbSignIn') {
+    const f = b.closest('form'); const key = f.querySelector('[name="rb.key"]').value.trim(), u = f.querySelector('#rbUser').value.trim(), pw = f.querySelector('#rbPass').value;
+    rebrickableSignIn(key, u, pw).then(() => { f.querySelector('#rbPass').value = ''; f.querySelector('#rbStatus').textContent = `Signed in as ${u}.`; renderAll(); }).catch((e) => { f.querySelector('#rbStatus').textContent = e.message; });
+  }
+  if (a === 'rbSignOut') { rebrickableSignOut(); b.closest('form').querySelector('#rbStatus').textContent = 'Signed out of Rebrickable.'; renderAll(); }
   if (a === 'startover' && S.file) { localStorage.removeItem(runKey()); openFile(S.file, S.handle); }
 });
 
@@ -386,6 +403,9 @@ function openSettings() {
     <label>Gemini API key<input type="password" name="ai.gemini" value="${esc(get('ai.gemini'))}"></label>${modelField('gemini', 'Gemini model')}
     <label>Claude API key<input type="password" name="ai.claude" value="${esc(get('ai.claude'))}"></label>${modelField('claude', 'Claude model')}
     <p class="sub">Claude is never used without asking you first. Keys stay in this browser.</p>
+    <h3>Rebrickable</h3><label>API key (rebrickable.com → Settings → API)<input name="rb.key" value="${esc(get('rb.key'))}"></label>
+    ${localStorage.getItem('rb.token') ? `<p class="sub" id="rbStatus">Signed in as ${esc(get('rb.user'))}.</p><button type="button" data-act="rbSignOut">Sign out of Rebrickable</button>` :
+      `<input id="rbUser" placeholder="Rebrickable username or email" autocomplete="username"><input id="rbPass" type="password" placeholder="Password (not stored)" autocomplete="current-password" style="margin-top:6px"><button type="button" data-act="rbSignIn">Sign in to Rebrickable</button><p class="sub" id="rbStatus">Only Rebrickable's login token is kept, on this device.</p>`}
     <h3>Branding</h3><label>Tagline<input name="brand.tagline" value="${esc(get('brand.tagline', 'Where all builders belong'))}"></label><label>Address<input name="brand.address" value="${esc(get('brand.address', '461 Central Ave, Highland Park, IL'))}"></label><label>Website<input name="brand.website" value="${esc(get('brand.website', 'centralbricksociety.com'))}"></label>
     <div class="row"><span></span><button value="ok" class="gold">Done</button></div>`;
   dlg.querySelector('[name="ai.order"]').value = get('ai.order', 'gemini,claude');

@@ -71,3 +71,4 @@ body.moc header button, body.moc header button.gold { background: rgba(255,255,2
 body.moc button.gold { background: #BF2933; color: #fff; border-color: #9c1f28; }
 body.moc .logo { background: #fff; }
 body.moc header #newProject { background: rgba(255,255,255,.14); }
+.btns.col { display: grid; gap: 6px; } .btns.col button { text-align: left; }
