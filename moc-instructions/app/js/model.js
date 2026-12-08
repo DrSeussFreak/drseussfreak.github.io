@@ -1,5 +1,5 @@
 // Model build: steps, sub-assemblies, clean-up, step sizes, build check. Mirrors the Mac app.
-import { key, M, parse, splitMPD, Library, color, partNumber } from './ldraw.js?v=20261208102652';
+import { key, M, parse, splitMPD, Library, color, partNumber } from './ldraw.js?v=20261208104116';
 
 let uid = 0;
 const newId = () => 'p' + (++uid) + '_' + Math.random().toString(36).slice(2, 7);
@@ -471,6 +471,11 @@ export class ModelBuild {
   }
 
   apply(fix, issue) {
+    if (fix.action === 'recolor') {   // every piece of that part in that colour, anywhere in the model
+      let n = 0;
+      for (const s of this.steps) s.parts = s.parts.map((p) => (key(p.file) === fix.file && p.color === fix.from ? (n++, { ...p, color: fix.color, id: newId(), edited: true, recolored: true }) : p));
+      return n > 0;
+    }
     for (const s of this.steps) {
       if (key(s.owner) !== issue.owner) continue;
       const j = s.parts.findIndex((p) => p.src === issue.src); if (j < 0) continue;

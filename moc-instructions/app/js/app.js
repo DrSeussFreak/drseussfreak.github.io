@@ -1,18 +1,19 @@
 // CBS Instructions — web app. Everything runs in this browser; files never leave the device.
-import { loadColors, Library, key } from './ldraw.js?v=20261208102652';
-import { ModelBuild, STYLES } from './model.js?v=20261208102652';
-import { Pictures, docFromModel, renderPDF, fileName, piecesLabel, pieceCount } from './guide.js?v=20261208102652';
-import { docFromPDF, pagePNG, loadPDF } from './pdfin.js?v=20261208102652';
-import { saveModel } from './writer.js?v=20261208102652';
-import { sendToBrickLink, sendToRebrickable, rebrickableSignIn, rebrickableSignOut, rbState, openExternal, RB_MOCS } from './share.js?v=20261208102652';
+import { loadColors, Library, key } from './ldraw.js?v=20261208104116';
+import { ModelBuild, STYLES } from './model.js?v=20261208104116';
+import { Pictures, docFromModel, renderPDF, fileName, piecesLabel, pieceCount } from './guide.js?v=20261208104116';
+import { docFromPDF, pagePNG, loadPDF } from './pdfin.js?v=20261208104116';
+import { saveModel } from './writer.js?v=20261208104116';
+import { sendToBrickLink, sendToRebrickable, rebrickableSignIn, rebrickableSignOut, rebrickableForgetKey, rbState, openExternal, RB_MOCS, brickLinkXML, rebrickableCSV, RB_IMPORT } from './share.js?v=20261208104116';
+import { fullCheck, loadElements, report as checkReport } from './buildcheck.js?v=20261208104116';
 // CBS Instructions or MOC Instructions (the plain-only edition): set by edition.js
 const MOC = window.EDITION === 'moc';
 const isPlain = () => MOC || !!S.doc?.plain;
 const guidePDF = (d) => (isPlain() ? renderRebrickablePDF(d, S.pics, S.pdfBytes) : renderPDF(d, S.pics, S.pdfBytes));
 const guideName = (d) => (isPlain() ? `${rbSlug(d.title)}-v${rbMajor(d.version)}-instructions.pdf` : fileName(d));
-import { rebrickablePack, renderRebrickablePDF, cbsPackage, slug as rbSlug, major as rbMajor } from './rebrickable.js?v=20261208102652';
-import { createModelCatalog, title as modelTitle } from './modellists.js?v=20261208102652';
-import { createPriceChecker, renderGoogleButton, TrackerAuthError, PRICE_SOURCE, DEFAULT_TRACKER_URL, CBS_WEB_CLIENT_ID } from './pricecheck.js?v=20261208102652';
+import { rebrickablePack, renderRebrickablePDF, cbsPackage, slug as rbSlug, major as rbMajor } from './rebrickable.js?v=20261208104116';
+import { createModelCatalog, title as modelTitle } from './modellists.js?v=20261208104116';
+import { createPriceChecker, renderGoogleButton, TrackerAuthError, PRICE_SOURCE, DEFAULT_TRACKER_URL, CBS_WEB_CLIENT_ID } from './pricecheck.js?v=20261208104116';
 
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -56,6 +57,20 @@ async function connectChecker(form) {
     host.replaceChildren();
     st.textContent = e instanceof TrackerAuthError ? `Brick Checker refused this sign-in (${e.message}).` : e.message;
   }
+}
+
+/** "Check the build": studs and connections, colours, part numbers and steps, with a short report. */
+async function runFullCheck() {
+  if (!S.build) return;
+  busy(true); status('Checking the build…');
+  try {
+    await loadElements();
+    S.doc.issues = fullCheck(S.build, new Set(S.doc.ignoredIssues || []));
+    S.report = checkReport(S.build, S.doc, S.doc.issues);
+    const bad = S.report.filter((r) => !r.ok).length;
+    status(bad ? `Build check: ${bad} area${bad === 1 ? '' : 's'} need a look. Fixes are listed under each problem.` : 'Build check passed: connections, colours, part numbers and steps all look right.');
+  } catch (e) { status('Build check failed: ' + e.message); }
+  busy(false); renderAll();
 }
 
 async function checkPrices() {
@@ -127,7 +142,9 @@ async function openFile(file, handle = null) {
       S.doc = await docFromModel(S.build, S.pics, status);
       const old = loadRun(); restoreInto(S.doc, old); attachChanges();
       const missing = [...S.lib.missing].filter((n) => !/^(48|8)\//.test(n));
-      S.doc.issues = missing.length ? [] : S.build.check(new Set(S.doc.ignoredIssues || []));
+      await loadElements();
+      S.report = null;
+      S.doc.issues = missing.length ? [] : fullCheck(S.build, new Set(S.doc.ignoredIssues || []));
       const errs = S.doc.issues.filter((i) => i.severity === 'error').length;
       status(missing.length
         ? `This file doesn\u2019t include the shapes of ${missing.length} part${missing.length === 1 ? '' : 's'}, so pictures are missing and the build check is off. Choose your LDraw folder in Settings (⚙︎), then open it again.`
@@ -180,7 +197,8 @@ async function redraw(msg) {
   S.doc = await docFromModel(b, S.pics, status);
   for (const k of ['title', 'series', 'version', 'date', 'about', 'finishedTagline', 'includeAbout', 'includeParts', 'includeFinished', 'usedAI', 'ignoredIssues', 'buildAnyway', 'specs', 'changes', 'showChanges', 'plain']) if (old[k] !== undefined) S.doc[k] = old[k];
   attachChanges();
-  S.doc.issues = b.check(new Set(S.doc.ignoredIssues || []));
+  S.doc.issues = fullCheck(b, new Set(S.doc.ignoredIssues || []));
+  if (S.report) S.report = checkReport(b, S.doc, S.doc.issues);
   const warn = b.editWarnings();
   S.notes = [...b.notes, ...warn];
   status(msg || (warn.length ? 'Steps updated — see Build check.' : 'Steps updated. Save to model to keep the change in the file.'));
@@ -224,14 +242,14 @@ const ops = {
     // the step holding the part, so the guide can show the change there
     const st = S.build.steps.find((x) => key(x.owner) === issue.owner && x.parts.some((p) => p.src === issue.src));
     const was = issue.message.replace(/^Step \d+:\s*/, '');
-    const note = `${fix.label}. Before: ${was[0].toLowerCase() + was.slice(1)}`;
+    const note = `${fix.label}. Before: ${/^[A-Z]{2}/.test(was) ? was : was[0].toLowerCase() + was.slice(1)}`;
     if (!S.build.apply(fix, issue)) return;
     S.doc.changes = [...(S.doc.changes || []), { stepId: st?.id || null, note }];
     S.jumpTo = st?.id || null;
-    redraw(fix.action === 'remove' ? 'Removed the part. The change is marked in the guide.' : 'Moved the part. The change is marked in the guide.');
+    redraw(fix.action === 'remove' ? 'Removed the part. The change is marked in the guide.' : fix.action === 'recolor' ? 'Changed the colour everywhere it\u2019s used. The change is marked in the guide; save to the model to keep it.' : 'Moved the part. The change is marked in the guide.');
   },
   ignore(issue) { S.doc.ignoredIssues = [...(S.doc.ignoredIssues || []), issue.id]; S.doc.issues = S.doc.issues.filter((i) => i.id !== issue.id); saveRun(); renderAll(); },
-  unignore() { S.doc.ignoredIssues = []; S.doc.issues = S.build.check(); saveRun(); renderAll(); },
+  unignore() { S.doc.ignoredIssues = []; S.doc.issues = fullCheck(S.build); saveRun(); renderAll(); },
 };
 
 // ---------- AI (optional; Gemini first, Claude only after a yes) ----------
@@ -371,6 +389,8 @@ function renderAll() {
     issues.slice(0, 30).forEach((iss, n) => h.push(`<div class="issue ${iss.severity}"><p>${esc(iss.message)}</p><div class="btns">${iss.fixes.map((f, k) => `<button data-act="fix" data-i="${n}" data-f="${k}">${esc(f.label)}</button>`).join('')}<button class="link" data-act="ignore" data-i="${n}">Ignore, it's meant to be like this</button></div></div>`));
     if ((d.ignoredIssues || []).length) h.push(`<button class="link" data-act="unignore">Show ignored (${d.ignoredIssues.length})</button>`);
     if (errors.length) h.push(`<label class="chk"><input type="checkbox" id="anyway" ${d.buildAnyway ? 'checked' : ''}> Build instructions anyway (export without asking)</label>`);
+    if (S.report) h.push(`<div class="report">${S.report.map((r) => `<div class="rrow ${r.ok ? 'ok' : 'bad'}"><b>${r.ok ? '✅' : '⚠️'} ${esc(r.label)}</b><span>${esc(r.text)}</span></div>`).join('')}</div>`);
+    h.push(`<div class="row"><button data-act="fullcheck">🔍 Check the build</button><span class="sub">Studs, connections, colours, part numbers, steps</span></div>`);
     h.push('</section>');
   }
   if ((d.changes || []).length) {
@@ -447,15 +467,24 @@ document.addEventListener('click', (e) => {
   if (a === 'unignore') ops.unignore();
   if (a === 'aiall') aiFix(null);
   if (a === 'settings') openSettings();
-  if (a === 'toBL') sendToBrickLink(S.doc).then((ok) => status(ok ? 'Wanted list copied. On BrickLink\u2019s upload page, paste it into the box and choose a wanted list.' : 'BrickLink\u2019s page is open. Copy didn\u2019t work here, so use the BrickLink XML from the CBS package or Rebrickable pack.'));
-  if (a === 'toRB') { busy(true); status('Sending the parts to Rebrickable…'); sendToRebrickable(S.doc).then((r) => { status(`Made a Rebrickable part list (#${r.id}) with ${r.count - r.failed.length} of ${r.count} lots` + (r.failed.length ? `; Rebrickable didn\u2019t know: ${r.failed.slice(0, 4).join(', ')}.` : '.')); openExternal(r.url); }).catch((e) => status(e.message)).finally(() => busy(false)); }
+  if (a === 'toBL') {
+    const name = `${rbSlug(S.doc.title)}-v${rbMajor(S.doc.version)}-bricklink.xml`;
+    download(new Blob([brickLinkXML(S.doc)], { type: 'application/xml' }), name);
+    sendToBrickLink(S.doc).then((ok) => status(`Saved ${name}${ok ? ' and copied the list' : ''}. On BrickLink\u2019s upload page, choose a wanted list, then ${ok ? 'paste into the box (or upload the file)' : 'upload that file'} and click Proceed.`));
+  }
+  if (a === 'toRB') {
+    const name = `${rbSlug(S.doc.title)}-v${rbMajor(S.doc.version)}-rebrickable.csv`;
+    download(new Blob([rebrickableCSV(S.doc)], { type: 'text/csv' }), name);
+    if (!rbState().token || !rbState().key) { status(`Saved ${name}. On Rebrickable\u2019s Part Lists page, click Import and choose that file (or sign in under Settings to make the list automatically).`); openExternal(RB_IMPORT); return; }
+    busy(true); status('Sending the parts to Rebrickable…'); sendToRebrickable(S.doc).then((r) => { status(`Made a Rebrickable part list (#${r.id}) with ${r.count - r.failed.length} of ${r.count} lots` + (r.failed.length ? `; Rebrickable didn\u2019t know: ${r.failed.slice(0, 4).join(', ')}.` : '.')); openExternal(r.url); }).catch((e) => status(e.message)).finally(() => busy(false)); }
   if (a === 'mocRB') { $('#exportRB').click(); setTimeout(() => openExternal(RB_MOCS), 1500); }
   if (a === 'rbSignIn') {
     const f = b.closest('form'); const key = f.querySelector('[name="rb.key"]').value.trim(), u = f.querySelector('#rbUser').value.trim(), pw = f.querySelector('#rbPass').value;
     rebrickableSignIn(key, u, pw).then(() => { f.querySelector('#rbPass').value = ''; f.querySelector('#rbStatus').textContent = `Signed in as ${u}.`; renderAll(); }).catch((e) => { f.querySelector('#rbStatus').textContent = e.message; });
   }
-  if (a === 'rbSignOut') { rebrickableSignOut(); b.closest('form').querySelector('#rbStatus').textContent = 'Signed out of Rebrickable.'; renderAll(); }
+  if (a === 'rbSignOut' || a === 'rbForgetKey') { if (a === 'rbForgetKey') b.closest('form').querySelector('[name="rb.key"]').value = ''; (a === 'rbSignOut' ? rebrickableSignOut : rebrickableForgetKey)(); $('#settings').close(); openSettings(); $('#rbStatus').textContent = a === 'rbSignOut' ? 'Signed out of Rebrickable.' : 'API key removed from this device.'; renderAll(); }
   if (a === 'prices') checkPrices();
+  if (a === 'fullcheck') runFullCheck();
   if (a === 'pcConnect') connectChecker(b.closest('form'));
   if (a === 'pcForget') { checker.forget(); S.prices = null; b.closest('form').querySelector('#pcStatus').textContent = 'Disconnected on this device.'; renderAll(); }
   if (a === 'startover' && S.file) { localStorage.removeItem(runKey()); openFile(S.file, S.handle); }
@@ -489,7 +518,8 @@ function openSettings() {
     <p class="sub">Claude is never used without asking you first. Keys stay in this browser.</p>
     <h3>Rebrickable</h3><label>API key (rebrickable.com → Settings → API)<input name="rb.key" value="${esc(get('rb.key'))}"></label>
     ${localStorage.getItem('rb.token') ? `<p class="sub" id="rbStatus">Signed in as ${esc(get('rb.user'))}.</p><button type="button" data-act="rbSignOut">Sign out of Rebrickable</button>` :
-      `<input id="rbUser" placeholder="Rebrickable username or email" autocomplete="username"><input id="rbPass" type="password" placeholder="Password (not stored)" autocomplete="current-password" style="margin-top:6px"><button type="button" data-act="rbSignIn">Sign in to Rebrickable</button><p class="sub" id="rbStatus">Only Rebrickable's login token is kept, on this device.</p>`}
+      `<input id="rbUser" placeholder="Rebrickable username or email" autocomplete="username" value="${esc(get('rb.user'))}"><input id="rbPass" type="password" placeholder="Password (not stored)" autocomplete="current-password" style="margin-top:6px"><button type="button" data-act="rbSignIn">Sign in to Rebrickable</button><p class="sub" id="rbStatus">Only Rebrickable's login token is kept, on this device.</p>`}
+    ${get('rb.key') ? '<button type="button" class="link" data-act="rbForgetKey">Forget API key</button>' : ''}
     ${MOC ? '' : (() => { const st = checker.state(); return `<h3>Prices (Brick Checker)</h3><label>Brick Checker web app URL<input id="pcUrl" value="${esc(st.url)}"></label>
       <p class="sub" id="pcStatus">${st.connected ? `Connected${st.email ? ' as ' + esc(st.email) : ''}.` : 'Not connected. Sign in with Google to use your Brick Checker.'}</p><div id="pcButton"></div>
       <div class="row"><button type="button" data-act="pcConnect">${st.connected ? 'Reconnect' : 'Connect with Google'}</button>${st.url ? '<button type="button" class="link" data-act="pcForget">Disconnect</button>' : ''}</div>`; })()}
