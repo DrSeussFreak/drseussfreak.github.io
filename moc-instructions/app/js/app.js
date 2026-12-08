@@ -1,23 +1,102 @@
 // CBS Instructions — web app. Everything runs in this browser; files never leave the device.
-import { loadColors, Library, key } from './ldraw.js?v=20261208100824';
-import { ModelBuild, STYLES } from './model.js?v=20261208100824';
-import { Pictures, docFromModel, renderPDF, fileName, piecesLabel, pieceCount } from './guide.js?v=20261208100824';
-import { docFromPDF, pagePNG, loadPDF } from './pdfin.js?v=20261208100824';
-import { saveModel } from './writer.js?v=20261208100824';
-import { sendToBrickLink, sendToRebrickable, rebrickableSignIn, rebrickableSignOut, rbState, openExternal, RB_MOCS } from './share.js?v=20261208100824';
+import { loadColors, Library, key } from './ldraw.js?v=20261208102652';
+import { ModelBuild, STYLES } from './model.js?v=20261208102652';
+import { Pictures, docFromModel, renderPDF, fileName, piecesLabel, pieceCount } from './guide.js?v=20261208102652';
+import { docFromPDF, pagePNG, loadPDF } from './pdfin.js?v=20261208102652';
+import { saveModel } from './writer.js?v=20261208102652';
+import { sendToBrickLink, sendToRebrickable, rebrickableSignIn, rebrickableSignOut, rbState, openExternal, RB_MOCS } from './share.js?v=20261208102652';
 // CBS Instructions or MOC Instructions (the plain-only edition): set by edition.js
 const MOC = window.EDITION === 'moc';
 const isPlain = () => MOC || !!S.doc?.plain;
 const guidePDF = (d) => (isPlain() ? renderRebrickablePDF(d, S.pics, S.pdfBytes) : renderPDF(d, S.pics, S.pdfBytes));
 const guideName = (d) => (isPlain() ? `${rbSlug(d.title)}-v${rbMajor(d.version)}-instructions.pdf` : fileName(d));
-import { rebrickablePack, renderRebrickablePDF, cbsPackage, slug as rbSlug, major as rbMajor } from './rebrickable.js?v=20261208100824';
-import { createModelCatalog, title as modelTitle } from './modellists.js?v=20261208100824';
+import { rebrickablePack, renderRebrickablePDF, cbsPackage, slug as rbSlug, major as rbMajor } from './rebrickable.js?v=20261208102652';
+import { createModelCatalog, title as modelTitle } from './modellists.js?v=20261208102652';
+import { createPriceChecker, renderGoogleButton, TrackerAuthError, PRICE_SOURCE, DEFAULT_TRACKER_URL, CBS_WEB_CLIENT_ID } from './pricecheck.js?v=20261208102652';
 
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const S = { file: null, handle: null, kind: null, pdfBytes: null, build: null, doc: null, pics: new Pictures(), lib: new Library(), busy: false, dirty: false, notes: [], lastExport: null };
 
 function status(t) { $('#status').textContent = t; }
+
+// ---------- live prices (Brick Checker), CBS edition only ----------
+const checker = createPriceChecker({ storage: localStorage });
+if (!checker.state().url) { try { checker.setUrl(DEFAULT_TRACKER_URL); } catch { /* fine */ } }
+const money = (n) => '$' + n.toFixed(2);
+const priceLots = (d) => [...d.parts, ...d.extraParts].filter((p) => !/not lego/i.test(p.note || ''));
+const priceKey = (p) => (p.blColor != null ? `${p.blNumber || p.number}:${p.blColor}` : null);
+S.prices = null; // { prices: {key: usd}, failed: [keys], at }
+
+/** A Google identity token: Android signs in natively (WebViews can't show Google's button); elsewhere Google's button. */
+function googleIdToken(host) {
+  if (window.AndroidBridge?.googleSignIn) {
+    return new Promise((resolve, reject) => {
+      window.__cbsGoogle = (tok, err) => (tok ? resolve(tok) : reject(new Error(err || 'Google sign-in did not finish.')));
+      window.AndroidBridge.googleSignIn(CBS_WEB_CLIENT_ID);
+    });
+  }
+  return renderGoogleButton(host, CBS_WEB_CLIENT_ID);
+}
+
+async function connectChecker(form) {
+  const st = form.querySelector('#pcStatus'), host = form.querySelector('#pcButton');
+  try {
+    checker.setUrl(form.querySelector('#pcUrl').value);
+    st.textContent = 'Checking Brick Checker…';
+    const conf = await checker.config();
+    if (!conf.signIn) throw new Error("This Brick Checker isn't set up for Google sign-in.");
+    st.textContent = window.AndroidBridge?.googleSignIn ? 'Choose your Google account…' : 'Sign in with Google below to finish connecting.';
+    const tok = await googleIdToken(host);
+    host.replaceChildren();
+    await checker.signIn(tok);
+    st.textContent = `Connected${checker.state().email ? ' as ' + checker.state().email : ''}.`;
+    renderAll();
+  } catch (e) {
+    host.replaceChildren();
+    st.textContent = e instanceof TrackerAuthError ? `Brick Checker refused this sign-in (${e.message}).` : e.message;
+  }
+}
+
+async function checkPrices() {
+  const d = S.doc; if (!d) return;
+  if (!checker.state().connected) { status('Connect Brick Checker in Settings (⚙︎) first.'); openSettings(); return; }
+  const keys = [...new Set(priceLots(d).map(priceKey).filter(Boolean))];
+  if (!keys.length) { status('These parts have no BrickLink colours to price. Prices work for models opened from .io / .ldr files.'); return; }
+  busy(true);
+  try {
+    const r = await checker.prices(keys, (n, t) => status(`Getting live prices… ${n} of ${t}`));
+    S.prices = { ...r, at: Date.now() };
+    const t = priceTotals(d);
+    status(`Parts cost about ${money(t.total)} on BrickLink (${t.priced} of ${t.lots} lots priced). ${PRICE_SOURCE}.`);
+  } catch (e) {
+    status(e instanceof TrackerAuthError ? 'Brick Checker needs you to sign in again (Settings).' : e.message);
+  } finally { busy(false); renderAll(); }
+}
+
+function priceTotals(d) {
+  const P = S.prices?.prices || {}; let total = 0, priced = 0, pieces = 0; const rows = [], missing = [];
+  for (const p of priceLots(d)) {
+    const k = priceKey(p), u = k ? P[k] : undefined;
+    if (u) { total += u * p.qty; priced++; pieces += p.qty; rows.push({ p, u, sum: u * p.qty }); } else missing.push(p);
+  }
+  rows.sort((a, b) => b.sum - a.sum);
+  return { total, priced, pieces, lots: priceLots(d).length, rows, missing };
+}
+
+function priceCard(d) {
+  const st = checker.state();
+  const h = [`<section class="card"><h3>Parts cost</h3>`];
+  if (S.prices) {
+    const t = priceTotals(d);
+    h.push(`<p><b style="font-size:1.4em">${money(t.total)}</b> <span class="sub">on BrickLink, ${t.priced} of ${t.lots} lots</span></p>
+      <details><summary>Price per lot</summary><table class="prices">${t.rows.map((r) => `<tr><td>${r.p.qty}x ${esc(r.p.name)}<div class="sub">${esc(r.p.color || '')}</div></td><td>${money(r.u)}</td><td><b>${money(r.sum)}</b></td></tr>`).join('')}</table>
+      ${t.missing.length ? `<p class="sub">No recent sales (not in the total): ${t.missing.slice(0, 8).map((p) => esc(`${p.blNumber || p.number} ${p.color || ''}`)).join(', ')}${t.missing.length > 8 ? '…' : ''}</p>` : ''}</details>
+      <p class="sub">${PRICE_SOURCE}. Prices are kept for a day.</p>`);
+  } else h.push(`<p class="sub">${st.connected ? `Live BrickLink prices from Brick Checker${st.email ? ` (${esc(st.email)})` : ''}.` : 'Connect Brick Checker in Settings to see what the parts cost.'}</p>`);
+  h.push(`<div class="row"><button data-act="prices">💲 ${S.prices ? 'Check again' : 'Check prices'}</button>${st.connected ? '' : '<button class="link" data-act="settings">Connect…</button>'}</div></section>`);
+  return h.join('');
+}
 function busy(on) { S.busy = on; document.body.classList.toggle('busy', on); }
 const runKey = () => S.file ? `cbs.run.${S.file.name}.${S.file.size}` : null;
 function saveRun() {
@@ -34,6 +113,7 @@ function restoreInto(d, old) {
 
 // ---------- opening ----------
 async function openFile(file, handle = null) {
+  S.prices = null;
   S.file = file; S.handle = handle; S.pics = new Pictures(); S.dirty = false; S.lastExport = null;
   const ext = file.name.split('.').pop().toLowerCase();
   busy(true);
@@ -313,6 +393,7 @@ function renderAll() {
       <button data-act="mocRB">📤 Put the instructions on Rebrickable</button></div>
       <p class="sub">BrickLink: the list is copied and BrickLink's upload page opens; paste it there. Rebrickable part lists are made in your account directly${rbs.token ? ` (signed in as ${esc(rbs.user)})` : ' once you sign in under Settings'}. Rebrickable has no upload API for instructions, so the Rebrickable pack downloads and your MOCs page opens.</p></section>`);
   }
+  if (!MOC && d.parts.length) h.push(priceCard(d));
   h.push(`<section class="card"><h3>AI (optional)</h3><label class="chk"><input type="checkbox" id="aiOnConvert" ${localStorage.getItem('ai.onConvert') === '1' ? 'checked' : ''}> Use AI when opening a new file</label>
     <input id="aiNote" placeholder='What should AI fix? (optional, e.g. "shorter step text")'><div class="row"><button data-act="aiall">✨ Reword the whole guide with AI</button><button class="link" data-act="settings">AI settings…</button></div></section>`);
   h.push(`<section class="card"><div class="row"><h3>Steps (${d.steps.length})</h3>${S.build ? `<select id="restep"><option value="">Step size…</option>${Object.entries(STYLES).map(([k, s]) => `<option value="${k}">${s.name}: up to ${s.maxParts} pieces</option>`).join('')}</select>` : ''}</div>`);
@@ -374,6 +455,9 @@ document.addEventListener('click', (e) => {
     rebrickableSignIn(key, u, pw).then(() => { f.querySelector('#rbPass').value = ''; f.querySelector('#rbStatus').textContent = `Signed in as ${u}.`; renderAll(); }).catch((e) => { f.querySelector('#rbStatus').textContent = e.message; });
   }
   if (a === 'rbSignOut') { rebrickableSignOut(); b.closest('form').querySelector('#rbStatus').textContent = 'Signed out of Rebrickable.'; renderAll(); }
+  if (a === 'prices') checkPrices();
+  if (a === 'pcConnect') connectChecker(b.closest('form'));
+  if (a === 'pcForget') { checker.forget(); S.prices = null; b.closest('form').querySelector('#pcStatus').textContent = 'Disconnected on this device.'; renderAll(); }
   if (a === 'startover' && S.file) { localStorage.removeItem(runKey()); openFile(S.file, S.handle); }
 });
 
@@ -406,7 +490,10 @@ function openSettings() {
     <h3>Rebrickable</h3><label>API key (rebrickable.com → Settings → API)<input name="rb.key" value="${esc(get('rb.key'))}"></label>
     ${localStorage.getItem('rb.token') ? `<p class="sub" id="rbStatus">Signed in as ${esc(get('rb.user'))}.</p><button type="button" data-act="rbSignOut">Sign out of Rebrickable</button>` :
       `<input id="rbUser" placeholder="Rebrickable username or email" autocomplete="username"><input id="rbPass" type="password" placeholder="Password (not stored)" autocomplete="current-password" style="margin-top:6px"><button type="button" data-act="rbSignIn">Sign in to Rebrickable</button><p class="sub" id="rbStatus">Only Rebrickable's login token is kept, on this device.</p>`}
-    <h3>Branding</h3><label>Tagline<input name="brand.tagline" value="${esc(get('brand.tagline', 'Where all builders belong'))}"></label><label>Address<input name="brand.address" value="${esc(get('brand.address', '461 Central Ave, Highland Park, IL'))}"></label><label>Website<input name="brand.website" value="${esc(get('brand.website', 'centralbricksociety.com'))}"></label>
+    ${MOC ? '' : (() => { const st = checker.state(); return `<h3>Prices (Brick Checker)</h3><label>Brick Checker web app URL<input id="pcUrl" value="${esc(st.url)}"></label>
+      <p class="sub" id="pcStatus">${st.connected ? `Connected${st.email ? ' as ' + esc(st.email) : ''}.` : 'Not connected. Sign in with Google to use your Brick Checker.'}</p><div id="pcButton"></div>
+      <div class="row"><button type="button" data-act="pcConnect">${st.connected ? 'Reconnect' : 'Connect with Google'}</button>${st.url ? '<button type="button" class="link" data-act="pcForget">Disconnect</button>' : ''}</div>`; })()}
+    ${MOC ? '' : `<h3>Branding</h3><label>Tagline<input name="brand.tagline" value="${esc(get('brand.tagline', 'Where all builders belong'))}"></label><label>Address<input name="brand.address" value="${esc(get('brand.address', '461 Central Ave, Highland Park, IL'))}"></label><label>Website<input name="brand.website" value="${esc(get('brand.website', 'centralbricksociety.com'))}"></label>`}
     <div class="row"><span></span><button value="ok" class="gold">Done</button></div>`;
   dlg.querySelector('[name="ai.order"]').value = get('ai.order', 'gemini,claude');
   dlg.querySelector('#ldrawFolder').onchange = (e) => { S.lib.addFolder(e.target.files); status(`LDraw library: ${S.lib.folder.size} files ready. Reopen the .ldr to use it.`); };
