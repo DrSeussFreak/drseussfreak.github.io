@@ -1,16 +1,16 @@
 // CBS Instructions — web app. Everything runs in this browser; files never leave the device.
-import { loadColors, Library, key } from './ldraw.js?v=20261208095655';
-import { ModelBuild, STYLES } from './model.js?v=20261208095655';
-import { Pictures, docFromModel, renderPDF, fileName, piecesLabel, pieceCount } from './guide.js?v=20261208095655';
-import { docFromPDF, pagePNG, loadPDF } from './pdfin.js?v=20261208095655';
-import { saveModel } from './writer.js?v=20261208095655';
+import { loadColors, Library, key } from './ldraw.js?v=20261208095906';
+import { ModelBuild, STYLES } from './model.js?v=20261208095906';
+import { Pictures, docFromModel, renderPDF, fileName, piecesLabel, pieceCount } from './guide.js?v=20261208095906';
+import { docFromPDF, pagePNG, loadPDF } from './pdfin.js?v=20261208095906';
+import { saveModel } from './writer.js?v=20261208095906';
 // CBS Instructions or MOC Instructions (the plain-only edition): set by edition.js
 const MOC = window.EDITION === 'moc';
 const isPlain = () => MOC || !!S.doc?.plain;
 const guidePDF = (d) => (isPlain() ? renderRebrickablePDF(d, S.pics, S.pdfBytes) : renderPDF(d, S.pics, S.pdfBytes));
 const guideName = (d) => (isPlain() ? `${rbSlug(d.title)}-v${rbMajor(d.version)}-instructions.pdf` : fileName(d));
-import { rebrickablePack, renderRebrickablePDF, cbsPackage, slug as rbSlug, major as rbMajor } from './rebrickable.js?v=20261208095655';
-import { createModelCatalog, title as modelTitle } from './modellists.js?v=20261208095655';
+import { rebrickablePack, renderRebrickablePDF, cbsPackage, slug as rbSlug, major as rbMajor } from './rebrickable.js?v=20261208095906';
+import { createModelCatalog, title as modelTitle } from './modellists.js?v=20261208095906';
 
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -276,6 +276,8 @@ async function saveToModel(asNew = false) {
 // ---------- UI ----------
 function renderAll() {
   const d = S.doc; const side = $('#side');
+  $('#exportBig').textContent = isPlain() ? '⬇ Export PDF…' : '⬇ Export CBS PDF…';
+  $('#exportBig').classList.toggle('plain', isPlain());
   if (!d) { side.innerHTML = '<p class="empty">Open an instructions PDF, or a Stud.io (.io) / LDraw (.ldr) model.</p><button class="gold big" onclick="document.getElementById(\'open\').click()">📂 Choose a file…</button>'; $('#saveModel').hidden = true; $('#done').innerHTML = ''; return; }
   $('#saveModel').hidden = !S.build;
   $('#saveModel').textContent = S.dirty ? 'Save Steps to Model •' : 'Save Steps to Model';

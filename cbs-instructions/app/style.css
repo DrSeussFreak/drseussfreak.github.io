@@ -65,4 +65,9 @@ ul { margin: 0; padding-left: 18px; }
 
 .seg { display: flex; gap: 12px; margin-bottom: 6px; } .seg label { display: flex; align-items: center; gap: 6px; color: var(--ink); font-size: 13px; margin: 0; } .seg input { width: auto; }
 button.gold.plain { background: #BF2933; color: #fff; border-color: #9c1f28; }
-body.moc header button.gold { background: #BF2933; color: #fff; border-color: #9c1f28; }
+body.moc header { background: #BF2933; }
+body.moc header .brand span { color: #ffe3e5; }
+body.moc header button, body.moc header button.gold { background: rgba(255,255,255,.14); color: #fff; border-color: rgba(255,255,255,.4); }
+body.moc button.gold { background: #BF2933; color: #fff; border-color: #9c1f28; }
+body.moc .logo { background: #fff; }
+body.moc header #newProject { background: rgba(255,255,255,.14); }
