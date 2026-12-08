@@ -1,6 +1,6 @@
 // The Rebrickable upload pack (same shape as the Mac app and the hand-made Rebrickable/v1 folders):
 // plain instructions PDF, Rebrickable CSV, BrickLink wanted list, 5:4 picture, README, model copy.
-import { pieceCount } from './guide.js?v=20261208093925';
+import { pieceCount } from './guide.js?v=20261208094738';
 
 const { PDFDocument, StandardFonts, rgb } = window.PDFLib;
 const W = 792, H = 612;
@@ -137,4 +137,27 @@ export async function rebrickablePack(d, pics, srcBytes, modelFile) {
   zip.file('README.txt', `${d.title} - v${major(d.version)}\n\nSuggested title: ${d.title}\nPieces: ${pieces}\n\nSuggested description:\n${desc || `${d.title}, built from ${pieces} pieces in ${d.steps.length} steps.`}\n\nSuggested tags: ${tags.join(', ')}\n\nFiles\n` +
     files.map(([n, t]) => `- ${n.padEnd(wdt)}${t}`).join('\n') + '\n\nLEGO(R) is a trademark of the LEGO Group, which does not sponsor, authorize, or endorse this model.\n');
   return { blob: await zip.generateAsync({ type: 'blob', compression: 'DEFLATE' }), name: `${base}-rebrickable.zip` };
+}
+
+/** The CBS package: CBS guide + parts CSV + BrickLink list + 1600 x 1400 picture + model, like the design folders. */
+export async function cbsPackage(d, pics, cbsPdfBytes, modelFile, guideName) {
+  const zip = new JSZip(); let sl = slug(d.title); if (sl.startsWith('cbs-')) sl = sl.slice(4);
+  const base = `cbs-${sl}-v${major(d.version)}`;
+  zip.file(guideName, cbsPdfBytes);
+  const lego = [...d.parts, ...d.extraParts].filter((p) => !/not lego/i.test(p.note || '')).sort((a, b) => b.qty - a.qty);
+  if (lego.length) {
+    const q = (s) => (/[",]/.test(String(s)) ? '"' + String(s).replace(/"/g, '""') + '"' : String(s ?? ''));
+    zip.file(`${base}-parts.csv`, 'BrickLink ID,Part,Color,BrickLink color ID,Qty\n' + lego.map((p) => [p.blNumber || p.number, p.name, p.color, p.blColor ?? '', p.qty].map(q).join(',')).join('\n') + '\n');
+    const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;');
+    zip.file(`${base}-bricklink.xml`, '<INVENTORY>\n' + lego.map((p) => `  <ITEM><ITEMTYPE>P</ITEMTYPE><ITEMID>${esc(p.blNumber || p.number)}</ITEMID>${p.blColor != null ? `<COLOR>${p.blColor}</COLOR>` : ''}<MINQTY>${p.qty}</MINQTY><CONDITION>N</CONDITION></ITEM>`).join('\n') + '\n</INVENTORY>\n');
+  }
+  const src = d.hero?.kind === 'img' ? pics.map.get(d.hero.id)?.canvas : null;
+  if (src) {
+    const c = document.createElement('canvas'); c.width = 1600; c.height = 1400; const x = c.getContext('2d');
+    x.fillStyle = '#fff'; x.fillRect(0, 0, 1600, 1400);
+    const s = Math.min(1480 / src.width, 1280 / src.height); x.drawImage(src, (1600 - src.width * s) / 2, (1400 - src.height * s) / 2, src.width * s, src.height * s);
+    zip.file(`${base}-screenshot.png`, await new Promise((r) => c.toBlob(r, 'image/png')));
+  }
+  if (modelFile) zip.file(`${base}.${modelFile.name.split('.').pop().toLowerCase()}`, await modelFile.arrayBuffer());
+  return { blob: await zip.generateAsync({ type: 'blob', compression: 'DEFLATE' }), name: `${base}-cbs-package.zip` };
 }

@@ -1,11 +1,11 @@
 // CBS Instructions — web app. Everything runs in this browser; files never leave the device.
-import { loadColors, Library, key } from './ldraw.js?v=20261208093925';
-import { ModelBuild, STYLES } from './model.js?v=20261208093925';
-import { Pictures, docFromModel, renderPDF, fileName, piecesLabel, pieceCount } from './guide.js?v=20261208093925';
-import { docFromPDF, pagePNG, loadPDF } from './pdfin.js?v=20261208093925';
-import { saveModel } from './writer.js?v=20261208093925';
-import { rebrickablePack } from './rebrickable.js?v=20261208093925';
-import { createModelCatalog, title as modelTitle } from './modellists.js?v=20261208093925';
+import { loadColors, Library, key } from './ldraw.js?v=20261208094738';
+import { ModelBuild, STYLES } from './model.js?v=20261208094738';
+import { Pictures, docFromModel, renderPDF, fileName, piecesLabel, pieceCount } from './guide.js?v=20261208094738';
+import { docFromPDF, pagePNG, loadPDF } from './pdfin.js?v=20261208094738';
+import { saveModel } from './writer.js?v=20261208094738';
+import { rebrickablePack, renderRebrickablePDF, cbsPackage, slug as rbSlug, major as rbMajor } from './rebrickable.js?v=20261208094738';
+import { createModelCatalog, title as modelTitle } from './modellists.js?v=20261208094738';
 
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -405,6 +405,28 @@ $('#newProject').onclick = newProject;
 $('#fileInput').onchange = (e) => { const f = e.target.files[0]; if (f) openFile(f); e.target.value = ''; };
 $('#export').onclick = () => exportPDF();
 $('#exportBig').onclick = () => exportPDF();
+$('#exportPkg').onclick = async () => {
+  if (!S.doc || S.busy) return;
+  const errs = (S.doc.issues || []).filter((i) => i.severity === 'error').length;
+  if (S.build && errs && !S.doc.buildAnyway && !confirm(`This model has ${errs} build problem${errs === 1 ? '' : 's'}.\n\nExport the CBS package anyway?`)) return;
+  busy(true); status('Making the CBS package…');
+  try {
+    const pdf = await renderPDF(S.doc, S.pics, S.pdfBytes);
+    const { blob, name } = await cbsPackage(S.doc, S.pics, pdf, S.build ? S.file : null, fileName(S.doc));
+    download(blob, name); S.lastExport = name; status(`Exported ${name} (CBS guide, parts lists, picture, model).`);
+  } catch (e) { console.error(e); status('CBS package failed: ' + e.message); }
+  busy(false); renderAll();
+};
+$('#exportRBpdf').onclick = async () => {
+  if (!S.doc || S.busy) return;
+  busy(true); status('Making the Rebrickable PDF…');
+  try {
+    const name = `${rbSlug(S.doc.title)}-v${rbMajor(S.doc.version)}-instructions.pdf`;
+    download(new Blob([await renderRebrickablePDF(S.doc, S.pics, S.pdfBytes)], { type: 'application/pdf' }), name);
+    S.lastExport = name; status(`Exported ${name}.`);
+  } catch (e) { console.error(e); status('Rebrickable PDF failed: ' + e.message); }
+  busy(false); renderAll();
+};
 $('#exportRB').onclick = async () => {
   if (!S.doc || S.busy) return;
   busy(true); status('Making the Rebrickable pack…');
