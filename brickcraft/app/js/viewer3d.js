@@ -19,12 +19,14 @@ export function decodeModel(model) {
   const curved = new Set(model.curved ?? []);
   const inverted = new Set(model.inverted ?? []);
   const cone = new Set(model.cone ?? []);
+  const round2 = new Set(model.round2 ?? []);
   const list = [];
   for (let i = 0; i < b.length; i += STRIDE) {
     list.push({ id: i / STRIDE, x: b[i], y: b[i + 1], z: b[i + 2], sx: b[i + 3], sz: b[i + 4], color: b[i + 5], floating: (b[i + 6] & 1) === 1, facing: (b[i + 6] >> 1) & 15, h: ((b[i + 6] >> 5) & 7) + 1, part: b[i + 7], round: round.has(b[i + 7]), turn: (b[i + 6] >> 8) & 3 });
     const br = list[list.length - 1];
     if (round.has(br.part)) br.column = [br.x, br.z];
     br.cone = cone.has(br.part);
+    br.cs = round2.has(br.part) ? 2 : 1; // a 2x2 round part is one column across its footprint
     if (corner.has(br.part) && br.sx === 2) {
       // 2x2 round corner: an empty inner cell, and a rounded outer cell drawn as a column.
       const rx = br.turn & 1 ? 1 : -1, rz = br.turn & 2 ? 1 : -1;
@@ -76,7 +78,7 @@ function buildFaces(model, bricks, maxLayer) {
   for (let y = 0; y <= Math.min(maxLayer, H - 1); y++) for (let z = 0; z < D; z++) for (let x = 0; x < W; x++) {
     const id = owner[idx(x, y, z)];
     const col = bricks[id]?.column;
-    if (id < 0 || (col && col[0] === x && col[1] === z)) continue; // round cells are drawn as columns
+    if (id < 0 || (col && x >= col[0] && x < col[0] + bricks[id].cs && z >= col[1] && z < col[1] + bricks[id].cs)) continue; // round cells are drawn as columns
     const wg = bricks[id]?.wedge;
     const inWedge = wg && x >= wg.x && x < wg.x + wg.sx && z >= wg.z && z < wg.z + wg.sz;
     if (inWedge && !wg.inv) continue; // sloped cells are drawn as wedges
@@ -179,13 +181,14 @@ export function createViewer(canvas, { colorOf, background = () => '#e3dec9' }) 
       list.push({ f, pts, depth, nr, brick: byId[f.id] });
     }
     // Round parts: an eight-sided column instead of a cube.
-    const ang = Array.from({ length: 9 }, (_, k) => (k + 0.5) * Math.PI / 4);
     for (const br of byId) {
       if (!br.column || br.y > layerLimit) continue;
-      const cx = br.column[0] + 0.5, cz = br.column[1] + 0.5, y0 = br.y, y1 = br.y + br.h;
+      const cs = br.cs, sides = 8 * cs, r0 = cs * 0.5 - 0.02;
+      const ang = Array.from({ length: sides + 1 }, (_, k) => (k + 0.5) * 2 * Math.PI / sides);
+      const cx = br.column[0] + cs * 0.5, cz = br.column[1] + cs * 0.5, y0 = br.y, y1 = br.y + br.h;
       // A cone narrows from the full stud width to its small top stud.
-      const pt = (a, y) => { const r = br.cone && y > y0 ? 0.2 : 0.48; return toScreen(cx + r * Math.cos(a), y, cz + r * Math.sin(a)); };
-      for (let k = 0; k < 8; k++) {
+      const pt = (a, y) => { const r = br.cone && y > y0 ? 0.2 : r0; return toScreen(cx + r * Math.cos(a), y, cz + r * Math.sin(a)); };
+      for (let k = 0; k < sides; k++) {
         const mid = (ang[k] + ang[k + 1]) / 2;
         const nr = rot(Math.cos(mid), 0, Math.sin(mid));
         if (nr[2] > 1e-6) continue;
@@ -194,8 +197,10 @@ export function createViewer(canvas, { colorOf, background = () => '#e3dec9' }) 
       }
       const up = normals[2];
       if (up[2] <= 1e-6) {
-        const pts = ang.slice(0, 8).map((a) => pt(a, y1));
-        list.push({ f: null, top: true, pts, depth: pts.reduce((s, p) => s + p[2], 0) / 8 - 1e-3, nr: up, brick: br });
+        const pts = ang.slice(0, sides).map((a) => pt(a, y1));
+        // A 2x2 round part has four studs; a 1x1's single stud is drawn with the top.
+        const studs = cs === 2 ? [0, 1, 2, 3].map((k) => [br.column[0] + (k % 2), br.column[1] + (k >> 1)]) : undefined;
+        list.push({ f: null, top: true, pts, studs, depth: pts.reduce((s, p) => s + p[2], 0) / sides - 1e-3, nr: up, brick: br });
       }
     }
     // Round-corner plates and bricks: a quarter disc of radius k around its square inner corner.
