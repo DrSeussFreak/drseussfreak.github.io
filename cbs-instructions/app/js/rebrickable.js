@@ -1,6 +1,6 @@
 // The Rebrickable upload pack (same shape as the Mac app and the hand-made Rebrickable/v1 folders):
 // plain instructions PDF, Rebrickable CSV, BrickLink wanted list, 5:4 picture, README, model copy.
-import { pieceCount } from './guide.js?v=20261208094738';
+import { pieceCount } from './guide.js?v=20261208095655';
 
 const { PDFDocument, StandardFonts, rgb } = window.PDFLib;
 const W = 792, H = 612;
@@ -77,8 +77,10 @@ export async function renderRebrickablePDF(d, pics, srcBytes) {
   }
   const info = async (p) => { begin(); text(p.heading || 'Notes', 40, 34, 600, B, 20, INK); text(p.subtitle, 40, 60, 700, F, 9, MUTED); if (!p.text) await pic(p.pic, 40, 90, 712, 480); else { text(p.text, 40, 94, p.pic ? 260 : 600, F, 9, INK, { gap: 3 }); await pic(p.pic, 320, 90, 432, 480); } end(); };
   for (const p of d.infoPages.filter((x) => x.afterStep <= 0)) await info(p);
+  d.stepPages = {};
   for (const s of d.steps) {
     begin();
+    if (s.modelStep) d.stepPages[s.modelStep] = n;
     text(String(s.number), 36, 26, 200, B, 40, INK);
     text(s.title, 36 + B.widthOfTextAtSize(String(s.number), 40) + 8, 40, 400, F, 12, MUTED);
     y = 90;
@@ -91,6 +93,13 @@ export async function renderRebrickablePDF(d, pics, srcBytes) {
       y += h + 14;
     }
     if (s.text) y += text(s.text, 36, y, 196, F, 8.4, INK, { gap: 3 }) + 12;
+    if (d.showChanges !== false && (s.changes || []).length) {   // a fix accepted from the build check
+      const notes = s.changes.slice(0, 3); const lines = notes.reduce((k, t) => k + wrap(t, F, 7.4, 176).length, 0);
+      const h = 20 + lines * 10 + (notes.length - 1) * 4; box(32, y, 196, h, 6);
+      text('CHANGED', 42, y + 6, 160, B, 7, RED); let ny = y + 17;
+      for (const t of notes) ny += text(t, 42, ny, 176, F, 7.4, INK) + 4;
+      y += h + 12;
+    }
     const co = (s.callouts || [])[0];
     if (co && y < 420) { if (co.caption) text(co.caption, 36, 432, 196, F, 7, MUTED); box(32, 446, 196, 128, 8); await pic(co.pic, 40, 454, 180, 112, 4); }
     await pic(s.pic, 250, 70, 506, 500); end();

@@ -1,11 +1,16 @@
 // CBS Instructions — web app. Everything runs in this browser; files never leave the device.
-import { loadColors, Library, key } from './ldraw.js?v=20261208094738';
-import { ModelBuild, STYLES } from './model.js?v=20261208094738';
-import { Pictures, docFromModel, renderPDF, fileName, piecesLabel, pieceCount } from './guide.js?v=20261208094738';
-import { docFromPDF, pagePNG, loadPDF } from './pdfin.js?v=20261208094738';
-import { saveModel } from './writer.js?v=20261208094738';
-import { rebrickablePack, renderRebrickablePDF, cbsPackage, slug as rbSlug, major as rbMajor } from './rebrickable.js?v=20261208094738';
-import { createModelCatalog, title as modelTitle } from './modellists.js?v=20261208094738';
+import { loadColors, Library, key } from './ldraw.js?v=20261208095655';
+import { ModelBuild, STYLES } from './model.js?v=20261208095655';
+import { Pictures, docFromModel, renderPDF, fileName, piecesLabel, pieceCount } from './guide.js?v=20261208095655';
+import { docFromPDF, pagePNG, loadPDF } from './pdfin.js?v=20261208095655';
+import { saveModel } from './writer.js?v=20261208095655';
+// CBS Instructions or MOC Instructions (the plain-only edition): set by edition.js
+const MOC = window.EDITION === 'moc';
+const isPlain = () => MOC || !!S.doc?.plain;
+const guidePDF = (d) => (isPlain() ? renderRebrickablePDF(d, S.pics, S.pdfBytes) : renderPDF(d, S.pics, S.pdfBytes));
+const guideName = (d) => (isPlain() ? `${rbSlug(d.title)}-v${rbMajor(d.version)}-instructions.pdf` : fileName(d));
+import { rebrickablePack, renderRebrickablePDF, cbsPackage, slug as rbSlug, major as rbMajor } from './rebrickable.js?v=20261208095655';
+import { createModelCatalog, title as modelTitle } from './modellists.js?v=20261208095655';
 
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -22,7 +27,7 @@ function saveRun() {
 function loadRun() { try { return JSON.parse(localStorage.getItem(runKey()) || 'null'); } catch { return null; } }
 function restoreInto(d, old) {
   if (!old) return;
-  for (const k of ['title', 'series', 'version', 'date', 'about', 'finishedTagline', 'includeAbout', 'includeParts', 'includeFinished', 'usedAI', 'ignoredIssues', 'buildAnyway', 'changes', 'showChanges']) if (old[k] !== undefined) d[k] = old[k];
+  for (const k of ['title', 'series', 'version', 'date', 'about', 'finishedTagline', 'includeAbout', 'includeParts', 'includeFinished', 'usedAI', 'ignoredIssues', 'buildAnyway', 'changes', 'showChanges', 'plain']) if (old[k] !== undefined) d[k] = old[k];
   if (old.steps && old.steps.length === d.steps.length) d.steps.forEach((s, i) => { Object.assign(s, { title: old.steps[i].title, text: old.steps[i].text, badge: old.steps[i].badge, aiFixed: old.steps[i].aiFixed }); });
 }
 
@@ -71,7 +76,7 @@ async function pickFile() {
 }
 
 // ---------- new project ----------
-const DROP = '<div class="drop"><div>📄🧱</div><h2>Drop an instructions PDF or a Stud.io / LDraw model here</h2><p>It\u2019s rebuilt in the Central Brick Society style. Files stay on this device. AI is optional and can be added after a run.</p></div>';
+const DROP = '<div class="drop"><div>📄🧱</div><h2>Drop an instructions PDF or a Stud.io / LDraw model here</h2><p>' + (window.EDITION === 'moc' ? 'It\u2019s rebuilt as a clean, Rebrickable-ready guide.' : 'It\u2019s rebuilt in the Central Brick Society style.') + ' Files stay on this device. AI is optional and can be added after a run.</p></div>';
 function newProject() {
   if (S.busy) return;
   if (S.dirty && !confirm('Your step changes aren\u2019t saved into the model file yet. Start a new project anyway?')) return;
@@ -92,7 +97,7 @@ async function redraw(msg) {
   const old = S.doc;
   S.pics = new Pictures();
   S.doc = await docFromModel(b, S.pics, status);
-  for (const k of ['title', 'series', 'version', 'date', 'about', 'finishedTagline', 'includeAbout', 'includeParts', 'includeFinished', 'usedAI', 'ignoredIssues', 'buildAnyway', 'specs', 'changes', 'showChanges']) if (old[k] !== undefined) S.doc[k] = old[k];
+  for (const k of ['title', 'series', 'version', 'date', 'about', 'finishedTagline', 'includeAbout', 'includeParts', 'includeFinished', 'usedAI', 'ignoredIssues', 'buildAnyway', 'specs', 'changes', 'showChanges', 'plain']) if (old[k] !== undefined) S.doc[k] = old[k];
   attachChanges();
   S.doc.issues = b.check(new Set(S.doc.ignoredIssues || []));
   const warn = b.editWarnings();
@@ -216,7 +221,7 @@ let previewTimer = null;
 function schedulePreview() { clearTimeout(previewTimer); previewTimer = setTimeout(preview, 700); }
 async function preview() {
   if (!S.doc) return;
-  const bytes = await renderPDF(S.doc, S.pics, S.pdfBytes);
+  const bytes = await guidePDF(S.doc);
   S.lastPDF = bytes;
   const pdf = await loadPDF(bytes);
   const box = $('#pages'); const frag = document.createDocumentFragment();
@@ -246,9 +251,9 @@ async function exportPDF(force = false) {
   const errs = (S.doc.issues || []).filter((i) => i.severity === 'error').length;
   if (!force && S.build && errs && !S.doc.buildAnyway && !confirm(`This model has ${errs} build problem${errs === 1 ? '' : 's'} (parts that don't lock onto studs or aren't attached).\n\nExport the guide anyway?`)) return;
   busy(true); status('Making the PDF…');
-  const bytes = await renderPDF(S.doc, S.pics, S.pdfBytes);
-  download(new Blob([bytes], { type: 'application/pdf' }), fileName(S.doc));
-  S.lastExport = fileName(S.doc); status(`Exported ${S.lastExport}.`); busy(false); renderAll();
+  const bytes = await guidePDF(S.doc);
+  download(new Blob([bytes], { type: 'application/pdf' }), guideName(S.doc));
+  S.lastExport = guideName(S.doc); status(`Exported ${S.lastExport}.`); busy(false); renderAll();
 }
 async function saveToModel(asNew = false) {
   if (!S.build) return;
@@ -290,7 +295,7 @@ function renderAll() {
       <label class="chk"><input type="checkbox" id="showChanges" ${d.showChanges !== false ? 'checked' : ''}> Show changes in the guide (marked "Changed" on the step page)</label></section>`);
   }
   if (S.notes.length) h.push(`<section class="card"><h3>Build check</h3><ul>${S.notes.map((n) => `<li>${esc(n)}</li>`).join('')}</ul></section>`);
-  h.push(`<section class="card"><h3>Guide</h3>
+  h.push(`<section class="card"><h3>Guide</h3>${MOC ? '' : `<div class="seg"><label><input type="radio" name="style" value="cbs" ${d.plain ? '' : 'checked'}> CBS branded</label><label><input type="radio" name="style" value="plain" ${d.plain ? 'checked' : ''}> Non-CBS (plain)</label></div>`}
     <label>Title<input data-f="title" value="${esc(d.title)}"></label>
     <label>Series<input data-f="series" value="${esc(d.series)}" placeholder="e.g. Fidget series"></label>
     <div class="row2"><label>Version<input data-f="version" value="${esc(d.version)}"></label><label>Date<input data-f="date" value="${esc(d.date)}"></label></div>
@@ -316,6 +321,8 @@ function renderAll() {
   });
   h.push('</section>');
   side.innerHTML = h.join('');
+  $('#exportBig').textContent = isPlain() ? '⬇ Export PDF…' : '⬇ Export CBS PDF…';
+  $('#exportBig').classList.toggle('plain', isPlain());
   $('#done').innerHTML = S.lastExport ? `✓ ${esc(S.lastExport)} saved to your downloads` : '';
 }
 
@@ -328,6 +335,7 @@ document.addEventListener('change', (e) => {
   const t = e.target; if (!S.doc || S.busy) return;
   if (t.dataset.b) { S.doc[t.dataset.b] = t.checked; saveRun(); schedulePreview(); }
   if (t.id === 'anyway') { S.doc.buildAnyway = t.checked; saveRun(); }
+  if (t.name === 'style') { S.doc.plain = t.value === 'plain'; saveRun(); renderAll(); status('Redrawing the preview…'); preview().then(() => status(S.doc.plain ? 'Showing the non-CBS (plain) guide.' : 'Showing the CBS branded guide.')); }
   if (t.id === 'showChanges') { S.doc.showChanges = t.checked; saveRun(); schedulePreview(); }
   if (t.id === 'aiOnConvert') localStorage.setItem('ai.onConvert', t.checked ? '1' : '0');
   if (t.id === 'restep' && t.value) ops.restep(t.value);
@@ -449,6 +457,15 @@ window.CBS = { openFile, state: S, renderAll };   // handy for testing from the 
 models.refreshStale();
 setInterval(() => models.refreshStale(), 3600000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) models.refreshStale(); });
+if (MOC) {
+  document.title = 'MOC Instructions';
+  $('#appName').textContent = 'MOC Instructions'; $('#appTag').textContent = 'Rebrickable-ready build guides';
+  $('#logo').src = 'assets/moc-icon-192.png'; document.querySelector('link[rel=icon]').href = 'assets/moc-icon-192.png';
+  document.body.classList.add('moc');
+  $('#exportPkg').parentElement.remove();
+  $('#export').textContent = '⬇ Export PDF';
+  $('#pages').innerHTML = DROP;
+}
 await loadColors();
 renderAll();
 status('Open an instructions PDF or a Stud.io / LDraw model to start.');

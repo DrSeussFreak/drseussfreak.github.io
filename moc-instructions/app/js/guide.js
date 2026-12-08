@@ -1,0 +1,410 @@
+// Builds the guide (doc) from a model, and draws it as a CBS-branded PDF (US Letter landscape),
+// matching CBS-Button-Build-v1.0.pdf.
+import { key, color, partNumber } from './ldraw.js?v=20261208095656';
+import { Renderer3D } from './render3d.js?v=20261208095656';
+
+const { PDFDocument, rgb } = window.PDFLib;
+
+export const BRAND = () => ({
+  org: 'Central Brick Society',
+  tagline: localStorage.getItem('brand.tagline') || 'Where all builders belong',
+  address: localStorage.getItem('brand.address') || '461 Central Ave, Highland Park, IL',
+  website: localStorage.getItem('brand.website') || 'centralbricksociety.com',
+  disclaimer: 'LEGO® is a trademark of the LEGO Group, which does not sponsor, authorize or endorse this guide.',
+});
+
+export const today = () => new Date().toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
+
+export function newDoc() {
+  return { title: 'Untitled Build', series: '', version: '1.0', date: today(), about: [], specs: [], hero: null,
+    finishedTagline: '', parts: [], extraParts: [], steps: [], infoPages: [],
+    includeAbout: true, includeParts: true, includeFinished: true, usedAI: '' };
+}
+
+export const pieceCount = (d) => d.parts.reduce((s, p) => s + p.qty, 0);
+export function piecesLabel(d) {
+  const n = pieceCount(d), e = d.extraParts.reduce((s, p) => s + p.qty, 0);
+  return `${n} piece${n === 1 ? '' : 's'}` + (e ? ` + ${e} extra${e === 1 ? '' : 's'}` : '');
+}
+export const fileName = (d) => `CBS-${(d.title.match(/[A-Za-z0-9]+/g) || ['Build']).join('-')}-Build-v${d.version}.pdf`;
+
+// ---------- pictures: canvases kept as PNG bytes ----------
+export class Pictures {
+  constructor() { this.map = new Map(); this.n = 0; }
+  /** Trims white space off a canvas and stores it. */
+  add(canvas, pad = 8) {
+    const t = trim(canvas, pad);
+    const id = 'img' + (++this.n);
+    this.map.set(id, { canvas: t });
+    return { kind: 'img', id };
+  }
+  async png(id) {
+    const e = this.map.get(id); if (!e) return null;
+    if (!e.png) e.png = new Uint8Array(await (await new Promise((r) => e.canvas.toBlob(r, 'image/png'))).arrayBuffer());
+    return e.png;
+  }
+  url(id) { const e = this.map.get(id); return e ? e.canvas.toDataURL('image/png') : ''; }
+}
+
+export function trim(c, pad = 8) {
+  const ctx = c.getContext('2d'); const { width: w, height: h } = c;
+  const d = ctx.getImageData(0, 0, w, h).data;
+  let x0 = w, y0 = h, x1 = -1, y1 = -1;
+  for (let y = 0; y < h; y += 2) for (let x = 0; x < w; x += 2) {
+    const i = (y * w + x) * 4;
+    if (d[i] < 245 || d[i + 1] < 245 || d[i + 2] < 245) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+  }
+  if (x1 < 0) return c;
+  x0 = Math.max(0, x0 - pad); y0 = Math.max(0, y0 - pad); x1 = Math.min(w - 1, x1 + pad); y1 = Math.min(h - 1, y1 + pad);
+  const o = document.createElement('canvas'); o.width = x1 - x0 + 1; o.height = y1 - y0 + 1;
+  o.getContext('2d').drawImage(c, x0, y0, o.width, o.height, 0, 0, o.width, o.height);
+  return o;
+}
+
+// ---------- model -> doc ----------
+const WORDS = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'];
+export function prettyName(s) {
+  let n = s.replace(/\.(ldr|dat|mpd|io)$/i, '').replace(/^cbs[\s_-]+/i, '').replace(/[\s_-]+v\d+(\.\d+)?$/i, '');
+  n = n.replace(/[_-]/g, ' ').replace(/\s+/g, ' ').trim();
+  if (n === n.toLowerCase()) n = n.replace(/\b\w/g, (c) => c.toUpperCase());
+  return n || s;
+}
+function simpleName(name) {
+  let n = name.toLowerCase().replace(/\s+(with|without|w\/)\b.*$/, '').replace(/\s*\(.*?\)/g, '').replace('macaroni', '');
+  let noun, desc;
+  const c = n.indexOf(',');
+  if (c >= 0) { noun = n.slice(0, c); desc = n.slice(c + 1); } else { const w = n.split(' '); noun = w[0]; desc = w.slice(1).join(' '); }
+  return { desc: desc.replace(/\s+/g, ' ').trim(), noun: noun.trim() };
+}
+const plural = (w) => /(s|x|ch)$/.test(w) ? w + 'es' : /[^e]y$/.test(w) ? w.slice(0, -1) + 'ies' : w + 's';
+export function stepText(parts, sub, count) {
+  if (!parts.length) return '';
+  const bits = parts.slice(0, 4).map((p) => {
+    const n = WORDS[p.qty] || String(p.qty);
+    if (p.color === 'Sub-assembly') return p.qty === 1 ? `the ${p.name.toLowerCase()} you just built` : `the ${n} ${p.name.toLowerCase()} pieces you just built`;
+    const { desc, noun } = simpleName(p.name);
+    const thing = [desc, p.qty === 1 ? noun : plural(noun)].filter(Boolean).join(' ');
+    return p.qty === 1 ? `the ${p.color.toLowerCase()} ${thing}` : `${n} ${p.color.toLowerCase()} ${thing}`;
+  });
+  let s = 'Add ' + (bits.length === 1 ? bits[0] : bits.slice(0, -1).join(', ') + ' and ' + bits[bits.length - 1]);
+  if (parts.length > 4) s += ', plus the other new pieces shown';
+  s += '.';
+  if (sub && count > 1) s += ` Build ${WORDS[count] || count} of these.`;
+  return s[0].toUpperCase() + s.slice(1);
+}
+
+function stepTitle(b, s, index) {
+  const isWrapper = b.wrapper && key(b.wrapper) === key(s.owner);
+  if (key(s.owner) !== key(b.mainName) && !isWrapper) return prettyName(s.owner);
+  if (s.addsSub.length && !s.parts.length) return `Add the ${prettyName(s.addsSub[0].name).toLowerCase()}`;
+  if (index === 0) return 'Base';
+  const R = b.rotation(s.owner);
+  const scope = isWrapper ? (b.subParts.get(key(s.owner)) || []) : b.allParts;
+  const levels = [...new Set(scope.map((p) => b.level(p, R)))].sort((x, y) => y - x);
+  const lv = new Set(s.parts.map((p) => b.level(p, R)));
+  if (lv.size === 1) {
+    const l = [...lv][0]; let t = `Layer ${levels.indexOf(l) + 1}`;
+    if (s.label) return t + ': ' + s.label;
+    const layer = scope.filter((p) => b.level(p, R) === l);
+    if (s.parts.length < layer.length && layer.length > 1) {
+      const centre = (ps) => { let x = 0, z = 0; for (const p of ps) { const bb = b.rbox(p, R); x += (bb.lo[0] + bb.hi[0]) / 2; z += (bb.lo[2] + bb.hi[2]) / 2; } return [x / ps.length, z / ps.length]; };
+      const a = centre(s.parts), c = centre(layer), d = [a[0] - c[0], a[1] - c[1]];
+      if (Math.max(Math.abs(d[0]), Math.abs(d[1])) > 3) t += Math.abs(d[1]) >= Math.abs(d[0]) ? (d[1] < 0 ? ': front' : ': back') : (d[0] < 0 ? ': left' : ': right');
+    }
+    return t;
+  }
+  const kinds = new Set(s.parts.map((p) => b.lib.partName(p.file).split(' ')[0]));
+  if (kinds.size === 1) { const k = [...kinds][0]; return k.endsWith('s') ? k : k + 's'; }
+  return 'Build up';
+}
+
+/** Draws every picture and assembles the guide for a model build. */
+export async function docFromModel(b, pics, progress = () => {}) {
+  const r = new Renderer3D(b);
+  const d = newDoc();
+  d.fromModel = true;
+  d.title = prettyName(b.title);
+  const vm = b.file.name.match(/v(\d+(\.\d+)?)/i); if (vm) d.version = vm[1].includes('.') ? vm[1] : vm[1] + '.0';
+  const tick = () => new Promise((res) => setTimeout(res, 0));
+  const all = b.allParts;
+  progress('Drawing the finished model…'); await tick();
+  d.hero = pics.add(r.render(all.map((p) => ({ part: p, faded: false, highlight: false })), all, 1300, 1300));
+  const iconCache = new Map();
+  const icon = (p) => {
+    const k = `${p.file.toLowerCase()}|${p.color}`;
+    if (!iconCache.has(k)) {
+      const q = { ...p, id: 'icon:' + k, m: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1] };
+      iconCache.set(k, pics.add(r.render([{ part: q, faded: false, highlight: false }], [q], 300, 300)));
+    }
+    return iconCache.get(k);
+  };
+  const lot = (p, qty) => { const c = color(p.color); return { qty, name: b.lib.partName(p.file), color: c.name, number: partNumber(p.file), pic: icon(p), note: '', ldrawColor: p.color === 16 ? 71 : p.color, blNumber: b.lib.blNumber(p.file), blColor: c.bl }; };
+  const count = (list) => { const m = new Map(); for (const p of list) { const k = `${p.file.toLowerCase()}|${p.color}`; if (m.has(k)) m.get(k)[1]++; else m.set(k, [p, 1]); } return [...m.values()]; };
+  d.parts = count(all).map(([p, n]) => lot(p, n)).sort((x, y) => (x.color + x.name).localeCompare(y.color + y.name));
+  const built = new Map(), subIcon = new Map();
+  for (let n = 0; n < b.steps.length; n++) {
+    const s = b.steps[n];
+    progress(`Drawing step ${n + 1} of ${b.steps.length}…`); await tick();
+    const ok = key(s.owner), isMain = ok === key(b.mainName);
+    const before = built.get(ok) || [];
+    const subParts = s.addsSub.flatMap((x) => b.placedSubParts(s.owner, x.name));
+    const nw = [...s.parts, ...subParts];
+    const frame = isMain ? all : (b.subParts.get(ok) || [...before, ...nw]);
+    const R = b.rotation(s.owner);
+    const up = (ps) => ps.map((p) => ({ ...p, id: p.id + ':u', m: mul(R, p.m) }));
+    const img = r.render([...up(before).map((p) => ({ part: p, faded: true, highlight: false })), ...up(nw).map((p) => ({ part: p, faded: false, highlight: true }))], up(frame), 1200, 1200, true);
+    built.set(ok, [...before, ...nw]);
+    const card = count(s.parts).map(([p, q]) => lot(p, q));
+    for (const x of s.addsSub) {
+      const k = key(x.name);
+      if (!subIcon.has(k) && b.subParts.get(k)) { const ps = b.subParts.get(k).map((p) => ({ ...p, color: p.color === 16 ? 71 : p.color })); subIcon.set(k, pics.add(r.render(ps.map((p) => ({ part: p, faded: false, highlight: false })), ps, 400, 400))); }
+      card.push({ qty: x.count, name: prettyName(x.name), color: 'Sub-assembly', number: '', pic: subIcon.get(k) || null, note: '' });
+    }
+    const autoTitle = stepTitle(b, s, n), autoText = stepText(card, !isMain, s.subCount);
+    d.steps.push({ number: n + 1, title: s.savedTitle || autoTitle, text: s.savedText || autoText, autoTitle, autoText,
+      parts: card, pic: pics.add(img), callouts: [], badge: !isMain && s.subCount > 1 ? `Build ${s.subCount}x` : '', modelStep: s.id });
+  }
+  const sb = r.sceneBounds(all.map((p) => ({ ...p, id: p.id + ':s', m: mul(b.rotation(b.wrapper || b.mainName), p.m) })));
+  const w = (sb.hi[0] - sb.lo[0]) / 20, dd = (sb.hi[2] - sb.lo[2]) / 20, h = (sb.hi[1] - sb.lo[1]) * 0.04;
+  d.specs = [{ label: 'Base', value: `${Math.round(w)} x ${Math.round(dd)} studs (${(w * 0.8).toFixed(1)} x ${(dd * 0.8).toFixed(1)} cm)` }, { label: 'Height', value: `${h.toFixed(1)} cm` }];
+  const cols = [...new Set(d.parts.map((p) => p.color))];
+  if (cols.length) d.specs.push({ label: 'Colours', value: cols.slice(0, 8).join(', ') });
+  d.about = [`${d.title} is built from ${pieceCount(d)} pieces in ${d.steps.length} steps.`, 'In each step, the new pieces are outlined in gold and everything you have already built is shown faded.'];
+  return d;
+}
+
+function mul(a, b) {
+  const o = new Array(16);
+  for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) o[c * 4 + r] = a[r] * b[c * 4] + a[4 + r] * b[c * 4 + 1] + a[8 + r] * b[c * 4 + 2] + a[12 + r] * b[c * 4 + 3];
+  return o;
+}
+
+// ---------- PDF ----------
+const W = 792, H = 612;
+const C = { ink: rgb(0x15 / 255, 0x19 / 255, 0x22 / 255), gold: rgb(0xd4 / 255, 0xad / 255, 0x5a / 255), blue: rgb(0x92 / 255, 0xad / 255, 0xbe / 255),
+  muted: rgb(0x83 / 255, 0x8c / 255, 0x99 / 255), stepGray: rgb(0x8c / 255, 0x91 / 255, 0x99 / 255), line: rgb(0xda / 255, 0xdd / 255, 0xe1 / 255),
+  dotOff: rgb(0xe3 / 255, 0xe5 / 255, 0xe8 / 255), body: rgb(0x1e / 255, 0x25 / 255, 0x30 / 255), white: rgb(1, 1, 1), off: rgb(0.94, 0.94, 0.94) };
+
+let FONTBYTES = null, LOGO = null;
+async function assets() {
+  if (!FONTBYTES) {
+    const names = { display: 'BarlowCondensed-ExtraBold', demi: 'BarlowCondensed-Bold', text: 'Barlow-Regular', medium: 'Barlow-Medium', bold: 'Barlow-SemiBold' };
+    FONTBYTES = {};
+    for (const [k, n] of Object.entries(names)) FONTBYTES[k] = await (await fetch(`fonts/${n}.ttf`)).arrayBuffer();
+  }
+  if (!LOGO) {
+    // the dark roundel turned into dark ink on white, like the printed guides
+    const img = new Image(); img.src = 'assets/cbs-logo-primary.png'; await img.decode();
+    const c = document.createElement('canvas'); c.width = img.width; c.height = img.height;
+    const x = c.getContext('2d'); x.drawImage(img, 0, 0);
+    const id = x.getImageData(0, 0, c.width, c.height); const d = id.data;
+    for (let i = 0; i < d.length; i += 4) {
+      const a = d[i + 3] / 255; if (!a) continue;
+      const lum = (0.3 * d[i] + 0.59 * d[i + 1] + 0.11 * d[i + 2]) / 255 / a;
+      const ink = Math.min(1, Math.max(0, (lum - 0.2) / 0.35)) * a;
+      d[i] = 21; d[i + 1] = 25; d[i + 2] = 34; d[i + 3] = 255 * ink;
+    }
+    x.putImageData(id, 0, 0);
+    LOGO = new Uint8Array(await (await new Promise((r) => c.toBlob(r, 'image/png'))).arrayBuffer());
+  }
+}
+
+/** Renders the guide. `sourcePdfBytes` is set for PDF-made guides (pictures are cropped from it). */
+export async function renderPDF(d, pics, sourcePdfBytes = null) {
+  await assets();
+  const pdf = await PDFDocument.create();
+  pdf.registerFontkit(window.fontkit);
+  const F = {};
+  for (const [k, v] of Object.entries(FONTBYTES)) F[k] = await pdf.embedFont(v, { subset: true });
+  const logo = await pdf.embedPng(LOGO);
+  const brand = BRAND();
+  pdf.setTitle(`${d.title} - Build Instructions`); pdf.setAuthor(brand.org); pdf.setCreator('CBS Instructions');
+  const src = sourcePdfBytes ? await PDFDocument.load(sourcePdfBytes) : null;
+  const imgCache = new Map();
+  let page = null, pageNo = 0;
+
+  const Y = (y, h = 0) => H - y - h;
+  const fill = (x, y, w, h, c) => page.drawRectangle({ x, y: Y(y, h), width: w, height: h, color: c });
+  const wrap = (s, font, size, width) => {
+    const out = [];
+    for (const para of String(s).split('\n')) {
+      let line = '';
+      for (const word of para.split(/\s+/)) {
+        const t = line ? line + ' ' + word : word;
+        if (font.widthOfTextAtSize(t, size) > width && line) { out.push(line); line = word; } else line = t;
+      }
+      out.push(line);
+    }
+    return out;
+  };
+  const text = (s, x, y, w, font, size, c, { align = 'left', gap = 0, kern = 0, maxLines = 99 } = {}) => {
+    if (!s) return 0;
+    const lines = wrap(s, font, size, w).slice(0, maxLines);
+    const lh = size * 1.22 + gap;
+    lines.forEach((l, i) => {
+      const tw = font.widthOfTextAtSize(l, size) + kern * Math.max(0, l.length - 1);
+      const tx = align === 'right' ? x + w - tw : align === 'center' ? x + (w - tw) / 2 : x;
+      if (kern) { let cx = tx; for (const ch of l) { page.drawText(ch, { x: cx, y: Y(y + size * 0.95 + i * lh), size, font, color: c }); cx += font.widthOfTextAtSize(ch, size) + kern; } }
+      else page.drawText(l, { x: tx, y: Y(y + size * 0.95 + i * lh), size, font, color: c });
+    });
+    return lines.length * lh;
+  };
+  const round = (x, y, w, h, r, fillC, stroke, bw = 0.75) => {
+    const p = `M ${x + r} ${y} L ${x + w - r} ${y} Q ${x + w} ${y} ${x + w} ${y + r} L ${x + w} ${y + h - r} Q ${x + w} ${y + h} ${x + w - r} ${y + h} L ${x + r} ${y + h} Q ${x} ${y + h} ${x} ${y + h - r} L ${x} ${y + r} Q ${x} ${y} ${x + r} ${y} Z`;
+    page.drawSvgPath(p, { x: 0, y: H, color: fillC || undefined, borderColor: stroke || undefined, borderWidth: stroke ? bw : 0 });
+  };
+  /** Draws a picture fitted into a box (top-left coords). */
+  const picture = async (pic, x, y, w, h, { bottom = false, maxScale = 6 } = {}) => {
+    if (!pic) return;
+    if (pic.kind === 'img') {
+      let im = imgCache.get(pic.id);
+      if (!im) { const bytes = await pics.png(pic.id); if (!bytes) return; im = await pdf.embedPng(bytes); imgCache.set(pic.id, im); }
+      const s = Math.min(w / im.width, h / im.height, maxScale);
+      const iw = im.width * s, ih = im.height * s;
+      page.drawImage(im, { x: x + (w - iw) / 2, y: Y(bottom ? y + h - ih : y + (h - ih) / 2, ih), width: iw, height: ih });
+    } else if (pic.kind === 'page' && src) {
+      const sp = src.getPage(pic.page); const { width: pw, height: ph } = sp.getSize();
+      const bb = { left: pic.box.x * pw, right: (pic.box.x + pic.box.w) * pw, top: (1 - pic.box.y) * ph, bottom: (1 - pic.box.y - pic.box.h) * ph };
+      const ep = await pdf.embedPage(sp, bb);
+      const s = Math.min(w / ep.width, h / ep.height, maxScale);
+      const iw = ep.width * s, ih = ep.height * s;
+      page.drawPage(ep, { x: x + (w - iw) / 2, y: Y(bottom ? y + h - ih : y + (h - ih) / 2, ih), width: iw, height: ih });
+    }
+  };
+  const begin = (dark = false) => { page = pdf.addPage([W, H]); pageNo++; fill(0, 0, W, H, dark ? C.ink : C.white); };
+  const footer = () => {
+    fill(0, 588, W, 24, C.ink); fill(0, 587, W, 1.3, C.gold);
+    text(brand.org.toUpperCase(), 36, 596, 300, F.demi, 6.6, C.white, { kern: 0.15 });
+    text(`${d.title}  ·  v${d.version}  ·  ${d.date}  ·  ${pageNo}`, 300, 595.5, 456, F.text, 6.8, C.off, { align: 'right' });
+  };
+  const heading = (t, sub) => { text(t.toUpperCase(), 40, 34, 650, F.display, 26, C.ink); fill(40, 64.5, 46, 3.4, C.gold); text(sub, 40, 75, 650, F.text, 8, C.muted); };
+  const logoAt = (cx, cy, r) => {
+    page.drawCircle({ x: cx, y: Y(cy), size: r, color: rgb(0.98, 0.98, 0.98) });
+    const s = (r * 2) / logo.width; page.drawImage(logo, { x: cx - r, y: Y(cy) - (logo.height * s) / 2, width: r * 2, height: logo.height * s });
+  };
+  const partIcon = async (p, x, y, w, h) => {
+    if (p.pic) return picture(p.pic, x, y, w, h, { maxScale: 3 });
+    const c = colorRGB(p.color); const s = Math.min(w, h) * 0.8;
+    round(x + (w - s) / 2, y + h / 2 - s * 0.35, s, s * 0.7, 3, rgb(...c), rgb(...c.map((v) => v * 0.65)), 0.6);
+  };
+  const steps = d.steps;
+  const plabel = piecesLabel(d), slabel = `${steps.length} step${steps.length === 1 ? '' : 's'}`;
+
+  // cover
+  begin(); fill(0, 0, 250, H, C.ink); logoAt(125, 108, 62);
+  const th = text(d.title.toUpperCase(), 40, 205, 190, F.display, d.title.length > 14 ? 34 : 46, C.white, { gap: -6 });
+  const ry = 205 + th + 8; fill(40, ry, 46, 3.6, C.gold);
+  let y = ry + 18;
+  text('BUILD INSTRUCTIONS', 40, y, 200, F.demi, 10.5, C.blue, { kern: 0.2 }); y += 17;
+  text(`${plabel} · ${slabel}`, 40, y, 200, F.text, 8, C.off);
+  if (d.series) { y += 13; text(d.series, 40, y, 200, F.text, 8, C.off); }
+  text(`v${d.version}  ·  ${d.date}`, 40, 565, 200, F.text, 6.8, C.muted);
+  await picture(d.hero, 290, 40, 470, 530);
+
+  // about
+  if (d.includeAbout && (d.about.length || d.specs.length)) {
+    begin(); heading('About this build', [`Version ${d.version.split('.')[0]}`, plabel, slabel].join('  ·  '));
+    y = 133;
+    for (const s of d.specs.slice(0, 8)) { text(s.label.toUpperCase(), 40, y + 1.5, 68, F.text, 5.8, C.muted, { kern: 1.6 }); const h = text(s.value, 111, y, 210, F.text, 8.3, C.body); y += Math.max(16, h + 5); }
+    y += d.specs.length ? 14 : 0;
+    for (const p of d.about) { y += text(p, 40, y, 280, F.text, 8.6, C.body, { gap: 2.5 }) + 7; if (y > 560) break; }
+    await picture(d.hero, 390, 100, 366, 450); footer();
+  }
+  // parts list
+  const all = [...d.parts, ...d.extraParts];
+  if (d.includeParts && all.length) {
+    for (let i = 0; i < all.length; i += 18) {
+      begin(); heading(i ? 'Parts list (continued)' : 'Parts list', `${plabel}  ·  BrickLink part numbers  ·  all parts New`);
+      for (const [n, p] of all.slice(i, i + 18).entries()) {
+        const x = 40 + (n % 6) * 118.5, yy = 118 + Math.floor(n / 6) * 150;
+        await partIcon(p, x, yy, 90, 62);
+        let ty = yy + 70;
+        ty += text(`${p.qty}x`, x, ty, 110, F.bold, 10.5, C.ink) + 1;
+        ty += text(p.name, x, ty, 112, F.medium, 6.6, C.ink, { maxLines: 2 }) + 1;
+        if (p.color) ty += text(p.color, x, ty, 112, F.text, 6.1, C.muted);
+        if (p.number) ty += text('#' + p.number, x, ty, 112, F.text, 6.1, C.muted);
+        if (p.note) text(p.note, x, ty, 112, F.text, 6.1, C.muted, { maxLines: 4 });
+      }
+      footer();
+    }
+  }
+  const infoAt = async (after) => { for (const p of d.infoPages.filter((x) => (after === -1 ? x.afterStep <= 0 : x.afterStep === after))) await infoPage(p); };
+  const infoPage = async (p) => {
+    begin(); heading(p.heading || 'Notes', p.subtitle || '');
+    if (!p.text) await picture(p.pic, 40, 100, 716, 475);
+    else { text(p.text, 40, 104, p.pic ? 260 : 600, F.text, 8.8, C.body, { gap: 2.5 }); if (p.pic) await picture(p.pic, 330, 100, 426, 475); }
+    footer();
+  };
+  await infoAt(-1);
+  // steps
+  d.stepPages = {};
+  for (const [i, s] of steps.entries()) {
+    begin();
+    if (s.modelStep) d.stepPages[s.modelStep] = pageNo;
+    const n = steps.length;
+    if (n > 32) {
+      text(`STEP ${i + 1} OF ${n}`, 556, 36, 200, F.demi, 8, C.stepGray, { align: 'right', kern: 0.6 });
+      round(636, 50, 120, 3.5, 1.75, C.dotOff); round(636, 50, Math.max(3.5, 120 * (i + 1) / n), 3.5, 1.75, C.gold);
+    } else if (n > 1) {
+      const dd = 6.4, gap = 12.2, sx = 756 - dd - (n - 1) * gap;
+      for (let k = 0; k < n; k++) page.drawCircle({ x: sx + k * gap + dd / 2, y: Y(36.6 + dd / 2), size: dd / 2, color: k <= i ? C.gold : C.dotOff });
+    }
+    text(String(s.number), 37, 38, 300, F.display, 66, C.ink);
+    text((s.title || '').toUpperCase(), 40, 111, 230, F.demi, 10.5, C.stepGray, { kern: 0.15 });
+    y = 134;
+    if (s.parts.length) {
+      const cols = s.parts.length > 3 ? 2 : 1, list = s.parts.slice(0, 12);
+      const rows = Math.ceil(list.length / cols), rowH = cols === 1 ? (list.length === 1 ? 58 : 46) : 42, ch = rows * rowH + 8;
+      round(40, y, 235, ch, 7, C.white, C.line, 0.7);
+      fill(41, y, 233, 3.2, C.gold);
+      for (const [k, p] of list.entries()) {
+        const cx = 48 + (k % cols) * 114, cy = y + 7 + Math.floor(k / cols) * rowH, iw = cols === 1 ? 58 : 36;
+        await partIcon(p, cx + 3, cy + 4, iw, rowH - 10);
+        const tx = cx + iw + (cols === 1 ? 21 : 8), tw = cols === 1 ? 140 : 66;
+        let ty = cy + (cols === 1 && list.length === 1 ? 13 : 6);
+        ty += text(`${p.qty}x`, tx, ty, tw, F.bold, cols === 1 ? 10.5 : 9, C.ink);
+        ty += text(p.name, tx, ty, tw, F.medium, 6.4, C.ink, { maxLines: 2 });
+        if (p.color) text(p.color, tx, ty + 0.5, tw, F.text, 6, C.muted);
+      }
+      y += ch + 16;
+    }
+    if (s.text) y += text(s.text, 40, y, 235, F.text, 9.4, C.body, { gap: 3 }) + 14;
+    if (s.badge) { round(40, y, 150, 19.5, 9.75, C.blue); text(s.badge.toUpperCase(), 52, y + 6.3, 140, F.medium, 5.6, C.ink, { kern: 0.2 }); y += 32; }
+    // a fix accepted from the build check: say what changed, right on the page
+    if (d.showChanges !== false && (s.changes || []).length) {
+      const notes = s.changes.slice(0, 3);
+      const lines = notes.reduce((n, t) => n + wrap(t, F.text, 7.6, 211).length, 0);
+      const h = 22 + lines * 10.5 + (notes.length - 1) * 4;
+      round(40, y, 235, h, 6, rgb(0.99, 0.965, 0.89), C.gold, 1);
+      text('CHANGED', 52, y + 7, 200, F.demi, 7.5, rgb(0.6, 0.45, 0.12), { kern: 0.6 });
+      let ny = y + 18;
+      for (const t of notes) ny += text(t, 52, ny, 211, F.text, 7.6, C.body) + 4;
+      y += h + 12;
+    }
+    const co = (s.callouts || [])[0];
+    if (co && y < 400) { if (co.caption) text(co.caption, 40, 413, 200, F.text, 6.1, C.muted); round(40, 427, 206, 150, 8, C.white, C.gold, 1.2); await picture(co.pic, 50, 437, 186, 130, { maxScale: 4 }); }
+    await picture(s.pic, 305, 62, 451, 512);
+    footer();
+    await infoAt(s.number);
+  }
+  // finished + back
+  if (d.includeFinished) {
+    begin(); heading('Finished', d.finishedTagline || 'Nice work. Time to show it off.');
+    await picture(d.hero, 40, 100, 716, 445);
+    text(`${brand.org}  ·  ${brand.address}  ·  ${brand.tagline.toLowerCase()}`, 40, 557, 716, F.text, 6.4, C.muted, { align: 'center' });
+    footer();
+  }
+  begin(true); logoAt(396, 246, 80);
+  text(brand.tagline.toUpperCase(), 96, 342, 600, F.display, 13.5, C.gold, { align: 'center' });
+  text(`${brand.address}  ·  ${brand.website}`, 96, 367, 600, F.text, 7.6, C.off, { align: 'center' });
+  text(brand.disclaimer, 96, 576, 600, F.text, 5.4, C.muted, { align: 'center' });
+  return pdf.save();
+}
+
+const SWATCH = { black: '#1B2A34', white: '#F4F4F4', red: '#C91A09', blue: '#0055BF', yellow: '#F2CD37', green: '#237841', orange: '#FE8A18', tan: '#E4CD9E',
+  'light bluish gray': '#A0A5A9', 'dark bluish gray': '#6C6E68', 'dark blue': '#0A3463', 'dark red': '#720E0F', 'reddish brown': '#582A12', 'pearl gold': '#AA7F2E' };
+function colorRGB(name) {
+  const k = (name || '').toLowerCase();
+  const h = SWATCH[k] || Object.entries(SWATCH).sort((a, b) => b[0].length - a[0].length).find(([n]) => k.includes(n))?.[1] || '#C9CED4';
+  const v = parseInt(h.slice(1), 16); return [((v >> 16) & 255) / 255, ((v >> 8) & 255) / 255, (v & 255) / 255];
+}

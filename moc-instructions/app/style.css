@@ -1,0 +1,68 @@
+@font-face { font-family: "Barlow Condensed"; src: url(fonts/BarlowCondensed-ExtraBold.ttf); font-weight: 800; }
+@font-face { font-family: "Barlow"; src: url(fonts/Barlow-Regular.ttf); font-weight: 400; }
+@font-face { font-family: "Barlow"; src: url(fonts/Barlow-SemiBold.ttf); font-weight: 600; }
+:root { --ink: #151922; --gold: #D4AD5A; --blue: #92ADBE; --muted: #6b7380; --line: #dadde1; --bg: #f4f6f7; }
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; font: 14px/1.45 Barlow, system-ui, sans-serif; color: var(--ink); background: var(--bg); }
+header { display: flex; align-items: center; gap: 8px; padding: 8px 14px; padding-top: max(8px, env(safe-area-inset-top)); background: var(--ink); color: #fff; }
+header .logo { width: 36px; height: 36px; border-radius: 50%; }
+.brand { display: flex; flex-direction: column; line-height: 1.1; }
+.brand b { font: 800 20px "Barlow Condensed", sans-serif; letter-spacing: .02em; }
+.brand span { font-size: 11px; color: var(--blue); }
+.spacer { flex: 1; }
+button { font: 600 13px Barlow, sans-serif; border-radius: 8px; padding: 8px 12px; border: 1px solid var(--line); background: #fff; color: var(--ink); cursor: pointer; }
+header button { background: #232a36; color: #fff; border-color: #3a4551; }
+button.gold, header button.gold { background: var(--gold); color: var(--ink); border-color: #b8924a; }
+button.big { width: 100%; font-size: 16px; padding: 12px; }
+button.link { background: none; border: none; color: #2f6fb8; padding: 4px 6px; }
+button:disabled, body.busy button:not(#gear) { opacity: .55; pointer-events: none; }
+main { display: flex; height: calc(100% - 56px); }
+aside { width: 420px; min-width: 320px; display: flex; flex-direction: column; border-right: 1px solid var(--line); background: #fff; }
+#side { flex: 1; overflow: auto; padding: 12px; }
+.bar { border-top: 1px solid var(--line); padding: 10px 12px; padding-bottom: max(10px, env(safe-area-inset-bottom)); background: #fafafa; display: grid; gap: 8px; }
+#status { color: var(--muted); font-size: 13px; min-height: 1.2em; }
+#done { color: #1d7a46; font-size: 12px; }
+#pages { flex: 1; overflow: auto; padding: 20px; display: flex; flex-direction: column; align-items: center; gap: 16px; }
+#pages .page { width: 100%; max-width: 1000px; height: auto; box-shadow: 0 2px 12px rgba(0,0,0,.15); background: #fff; }
+.drop { margin: auto; text-align: center; color: var(--muted); max-width: 460px; }
+.drop div { font-size: 48px; } .drop h2 { color: var(--ink); font: 800 26px "Barlow Condensed", sans-serif; }
+.card { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; margin-bottom: 12px; }
+.card h3 { margin: 0 0 8px; font: 800 16px "Barlow Condensed", sans-serif; letter-spacing: .03em; text-transform: uppercase; }
+.card label { display: block; font-size: 12px; color: var(--muted); margin: 6px 0; }
+input, textarea, select { width: 100%; font: 14px Barlow, sans-serif; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; color: var(--ink); background: #fff; }
+.row { display: flex; align-items: center; gap: 8px; justify-content: space-between; }
+.row2 { display: grid; grid-template-columns: 90px 1fr; gap: 8px; }
+.chk { display: flex !important; align-items: center; gap: 6px; color: var(--ink) !important; } .chk input { width: auto; }
+.chks { display: flex; gap: 12px; flex-wrap: wrap; }
+.sub { color: var(--muted); font-size: 12px; }
+.empty { color: var(--muted); padding: 12px; }
+.issue { border-left: 3px solid #d9822b; padding: 4px 8px; margin: 6px 0; } .issue.warning { border-color: var(--blue); }
+.issue p { margin: 0 0 4px; } .issue .btns { display: flex; flex-wrap: wrap; gap: 6px; } .issue button { padding: 4px 8px; font-size: 12px; }
+.step { border-top: 1px solid var(--line); padding: 8px 0; display: grid; gap: 6px; }
+.step .num { font: 800 22px "Barlow Condensed", sans-serif; min-width: 28px; }
+.step select[data-stepop] { width: 44px; } .step details summary { color: var(--muted); font-size: 12px; cursor: pointer; }
+.lot { display: flex; align-items: center; gap: 8px; font-size: 12px; margin: 4px 0; } .lot span { flex: 1; } .lot select { width: 130px; font-size: 12px; }
+#restep { width: auto; }
+dialog { border: none; border-radius: 12px; max-width: 520px; width: 92vw; padding: 18px; } dialog h2 { margin-top: 0; } dialog h3 { font-size: 13px; margin: 14px 0 4px; }
+dialog label { display: block; font-size: 12px; color: var(--muted); margin: 6px 0; }
+ul { margin: 0; padding-left: 18px; }
+#newProject { background: #2c3442; }
+@media (max-width: 800px) {
+  main { flex-direction: column; height: auto; }
+  aside { width: 100%; border-right: none; }
+  #side { max-height: none; }
+  #pages { padding: 10px; }
+  header .brand, header #export { display: none; }
+  header { gap: 6px; padding-left: 10px; padding-right: 10px; }
+  header button { padding: 7px 9px; font-size: 12px; line-height: 1.15; }
+  .bar { position: sticky; bottom: 0; }
+}
+.modelrow { display: flex; gap: 6px; margin-top: 2px; } .modelrow select { flex: 1; min-width: 0; } .modelrow button { white-space: nowrap; font-size: 12px; padding: 4px 8px; }
+.problem { color: #b3261e; font-size: 12px; margin: 0; } .problem:empty { display: none; }
+
+.row2b { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.bar > button:not(.big), .row2b button { padding: 10px; }
+
+.seg { display: flex; gap: 12px; margin-bottom: 6px; } .seg label { display: flex; align-items: center; gap: 6px; color: var(--ink); font-size: 13px; margin: 0; } .seg input { width: auto; }
+button.gold.plain { background: #BF2933; color: #fff; border-color: #9c1f28; }
+body.moc header button.gold { background: #BF2933; color: #fff; border-color: #9c1f28; }

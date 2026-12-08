@@ -1,0 +1,172 @@
+// The Rebrickable upload pack (same shape as the Mac app and the hand-made Rebrickable/v1 folders):
+// plain instructions PDF, Rebrickable CSV, BrickLink wanted list, 5:4 picture, README, model copy.
+import { pieceCount } from './guide.js?v=20261208095656';
+
+const { PDFDocument, StandardFonts, rgb } = window.PDFLib;
+const W = 792, H = 612;
+const RED = rgb(0.75, 0.16, 0.2), INK = rgb(0.12, 0.12, 0.12), MUTED = rgb(0.42, 0.42, 0.42), LINE = rgb(0.85, 0.85, 0.85);
+
+export const slug = (t) => (t.toLowerCase().match(/[a-z0-9]+/g) || ['build']).join('-');
+export const major = (v) => (String(v).split('.')[0] || '1');
+// Helvetica (built into PDFs) only knows Latin-1-ish characters
+const safe = (s) => String(s ?? '').replace(/[–—]/g, '-').replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/…/g, '...').replace(/[^\x20-\x7E\xA0-\xFF·×]/g, '');
+
+export function totalPages(d) {
+  const all = [...d.parts, ...d.extraParts];
+  return 1 + (d.includeParts && all.length ? Math.ceil(all.length / 15) : 0) + d.infoPages.length + d.steps.length + (d.includeFinished ? 1 : 0);
+}
+
+export async function renderRebrickablePDF(d, pics, srcBytes) {
+  const pdf = await PDFDocument.create();
+  const F = await pdf.embedFont(StandardFonts.Helvetica), B = await pdf.embedFont(StandardFonts.HelveticaBold);
+  const src = srcBytes ? await PDFDocument.load(srcBytes) : null;
+  const cache = new Map();
+  const total = totalPages(d), mj = major(d.version);
+  let page = null, n = 0;
+  const Y = (y, h = 0) => H - y - h;
+  const wrap = (s, f, size, w) => { const out = []; let line = ''; for (const word of safe(s).split(/\s+/)) { const t = line ? line + ' ' + word : word; if (f.widthOfTextAtSize(t, size) > w && line) { out.push(line); line = word; } else line = t; } out.push(line); return out; };
+  const text = (s, x, y, w, f, size, c, { right = false, gap = 2, max = 99 } = {}) => {
+    if (!s) return 0; const lines = wrap(s, f, size, w).slice(0, max); const lh = size * 1.2 + gap;
+    lines.forEach((l, i) => page.drawText(l, { x: right ? x + w - f.widthOfTextAtSize(l, size) : x, y: Y(y + size * 0.9 + i * lh), size, font: f, color: c }));
+    return lines.length * lh;
+  };
+  const box = (x, y, w, h, r) => page.drawSvgPath(`M ${x + r} ${y} L ${x + w - r} ${y} Q ${x + w} ${y} ${x + w} ${y + r} L ${x + w} ${y + h - r} Q ${x + w} ${y + h} ${x + w - r} ${y + h} L ${x + r} ${y + h} Q ${x} ${y + h} ${x} ${y + h - r} L ${x} ${y + r} Q ${x} ${y} ${x + r} ${y} Z`, { x: 0, y: H, borderColor: LINE, borderWidth: 0.8 });
+  const pic = async (p, x, y, w, h, maxScale = 6) => {
+    if (!p) return;
+    if (p.kind === 'img') {
+      let im = cache.get(p.id); if (!im) { const by = await pics.png(p.id); if (!by) return; im = await pdf.embedPng(by); cache.set(p.id, im); }
+      const s = Math.min(w / im.width, h / im.height, maxScale); const iw = im.width * s, ih = im.height * s;
+      page.drawImage(im, { x: x + (w - iw) / 2, y: Y(y + (h - ih) / 2, ih), width: iw, height: ih });
+    } else if (p.kind === 'page' && src) {
+      const sp = src.getPage(p.page); const { width: pw, height: ph } = sp.getSize();
+      const ep = await pdf.embedPage(sp, { left: p.box.x * pw, right: (p.box.x + p.box.w) * pw, top: (1 - p.box.y) * ph, bottom: (1 - p.box.y - p.box.h) * ph });
+      const s = Math.min(w / ep.width, h / ep.height, maxScale); const iw = ep.width * s, ih = ep.height * s;
+      page.drawPage(ep, { x: x + (w - iw) / 2, y: Y(y + (h - ih) / 2, ih), width: iw, height: ih });
+    }
+  };
+  const begin = () => { page = pdf.addPage([W, H]); n++; };
+  const end = () => { text(`${d.title}  ·  v${mj}`, 28, 588, 400, F, 7, MUTED); text(`${n} / ${total}`, 556, 588, 210, F, 7, MUTED, { right: true }); };
+  const notGold = (p) => !/outlined in gold/i.test(p);
+
+  // cover
+  begin(); page.drawRectangle({ x: 0, y: H - 7, width: W, height: 7, color: RED });
+  let y = 40; y += text(d.title, 40, y, 470, B, 29, INK) + 2;
+  text(`Building instructions  ·  version ${mj}`, 40, y, 400, F, 11, MUTED);
+  y = 140;
+  for (const [l, v] of [['Pieces', String(pieceCount(d))], ...d.specs.filter((s) => !/piece/i.test(s.label)).map((s) => [s.label, s.value])].slice(0, 8)) {
+    text(l, 40, y, 80, B, 9, INK); y += Math.max(19, text(v, 112, y, 200, F, 9, INK) + 6);
+  }
+  y += 14;
+  for (const p of d.about.filter(notGold)) { y += text(p, 40, y, 270, F, 8.5, INK, { gap: 3 }) + 9; if (y > 560) break; }
+  await pic(d.hero, 300, 70, 460, 500); end();
+
+  // parts
+  const all = [...d.parts, ...d.extraParts];
+  if (d.includeParts && all.length) for (let i = 0; i < all.length; i += 15) {
+    begin(); text(i ? 'Parts list (continued)' : 'Parts list', 40, 34, 500, B, 18, INK); text(`${pieceCount(d)} pieces  ·  BrickLink part numbers`, 40, 58, 500, F, 8.5, MUTED);
+    for (const [k, p] of all.slice(i, i + 15).entries()) {
+      const x = 40 + (k % 3) * 240, yy = 94 + Math.floor(k / 3) * 92;
+      box(x, yy, 228, 80, 8); await pic(p.pic, x + 8, yy + 8, 82, 64, 3);
+      let ty = yy + 13;
+      ty += text(`${p.qty}x`, x + 100, ty, 120, B, 12, INK) + 2;
+      ty += text(p.name, x + 100, ty, 122, F, 7, INK, { max: 2 }) + 1;
+      if (p.color) ty += text(p.color, x + 100, ty, 122, F, 7, MUTED);
+      const num = p.blNumber || p.number; if (num) text('#' + num, x + 100, ty, 122, F, 7, MUTED);
+    }
+    end();
+  }
+  const info = async (p) => { begin(); text(p.heading || 'Notes', 40, 34, 600, B, 20, INK); text(p.subtitle, 40, 60, 700, F, 9, MUTED); if (!p.text) await pic(p.pic, 40, 90, 712, 480); else { text(p.text, 40, 94, p.pic ? 260 : 600, F, 9, INK, { gap: 3 }); await pic(p.pic, 320, 90, 432, 480); } end(); };
+  for (const p of d.infoPages.filter((x) => x.afterStep <= 0)) await info(p);
+  d.stepPages = {};
+  for (const s of d.steps) {
+    begin();
+    if (s.modelStep) d.stepPages[s.modelStep] = n;
+    text(String(s.number), 36, 26, 200, B, 40, INK);
+    text(s.title, 36 + B.widthOfTextAtSize(String(s.number), 40) + 8, 40, 400, F, 12, MUTED);
+    y = 90;
+    if (s.parts.length) {
+      const list = s.parts.slice(0, 8), rh = 56, h = list.length * rh + 12; box(32, y, 196, h, 10);
+      for (const [k, p] of list.entries()) {
+        const ry = y + 8 + k * rh; await pic(p.pic, 40, ry + 2, 70, rh - 8, 3);
+        let ty = ry + 8; ty += text(`${p.qty}x`, 118, ty, 100, B, 11, INK) + 1; ty += text(p.name, 118, ty, 104, F, 6.6, INK, { max: 2 }); if (p.color) text(p.color, 118, ty, 104, F, 6.6, MUTED);
+      }
+      y += h + 14;
+    }
+    if (s.text) y += text(s.text, 36, y, 196, F, 8.4, INK, { gap: 3 }) + 12;
+    if (d.showChanges !== false && (s.changes || []).length) {   // a fix accepted from the build check
+      const notes = s.changes.slice(0, 3); const lines = notes.reduce((k, t) => k + wrap(t, F, 7.4, 176).length, 0);
+      const h = 20 + lines * 10 + (notes.length - 1) * 4; box(32, y, 196, h, 6);
+      text('CHANGED', 42, y + 6, 160, B, 7, RED); let ny = y + 17;
+      for (const t of notes) ny += text(t, 42, ny, 176, F, 7.4, INK) + 4;
+      y += h + 12;
+    }
+    const co = (s.callouts || [])[0];
+    if (co && y < 420) { if (co.caption) text(co.caption, 36, 432, 196, F, 7, MUTED); box(32, 446, 196, 128, 8); await pic(co.pic, 40, 454, 180, 112, 4); }
+    await pic(s.pic, 250, 70, 506, 500); end();
+    for (const p of d.infoPages.filter((x) => x.afterStep === s.number)) await info(p);
+  }
+  const last = d.steps.length ? d.steps[d.steps.length - 1].number : 0;
+  for (const p of d.infoPages.filter((x) => x.afterStep > last)) await info(p);
+  if (d.includeFinished) { begin(); text('Finished', 40, 34, 500, B, 20, INK); text(d.finishedTagline || 'Nice work.', 40, 60, 700, F, 9, MUTED); await pic(d.hero, 40, 90, 712, 480); end(); }
+  return pdf.save();
+}
+
+/** Builds the whole pack as a zip (Blob). */
+export async function rebrickablePack(d, pics, srcBytes, modelFile) {
+  const zip = new JSZip(); const base = `${slug(d.title)}-v${major(d.version)}`; const files = [];
+  zip.file(`${base}-instructions.pdf`, await renderRebrickablePDF(d, pics, srcBytes));
+  files.push([`${base}-instructions.pdf`, `${totalPages(d)}-page illustrated build guide`]);
+  if (modelFile) {
+    const ext = modelFile.name.split('.').pop().toLowerCase();
+    zip.file(`${base}.${ext}`, await modelFile.arrayBuffer());
+    files.push([`${base}.${ext}`, ext === 'io' ? 'BrickLink Studio model' : 'LDraw model with build steps']);
+  }
+  const lego = [...d.parts, ...d.extraParts].filter((p) => !/not lego/i.test(p.note || '')).sort((a, b) => b.qty - a.qty);
+  if (lego.length) {
+    zip.file(`${base}-parts-rebrickable.csv`, 'Part,Color,Quantity\n' + lego.map((p) => `${p.number},${p.ldrawColor ?? ''},${p.qty}`).join('\n') + '\n');
+    files.push([`${base}-parts-rebrickable.csv`, 'Parts list (Part, Color, Quantity; Rebrickable colour IDs)']);
+    const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;');
+    zip.file(`${base}-parts-bricklink.xml`, '<INVENTORY>\n' + lego.map((p) => `  <ITEM><ITEMTYPE>P</ITEMTYPE><ITEMID>${esc(p.blNumber || p.number)}</ITEMID>${p.blColor != null ? `<COLOR>${p.blColor}</COLOR>` : ''}<MINQTY>${p.qty}</MINQTY><CONDITION>N</CONDITION></ITEM>`).join('\n') + '\n</INVENTORY>\n');
+    files.push([`${base}-parts-bricklink.xml`, 'Same list as a BrickLink wanted list (all New)']);
+  }
+  if (d.hero?.kind === 'img') {
+    const src = pics.map.get(d.hero.id)?.canvas;
+    if (src) {
+      const c = document.createElement('canvas'); c.width = 1350; c.height = 1080; const x = c.getContext('2d');
+      x.fillStyle = '#fff'; x.fillRect(0, 0, 1350, 1080);
+      const s = Math.min(1230 / src.width, 960 / src.height); x.drawImage(src, (1350 - src.width * s) / 2, (1080 - src.height * s) / 2, src.width * s, src.height * s);
+      zip.file(`${base}-screenshot-5x4.png`, await new Promise((r) => c.toBlob(r, 'image/png')));
+      files.push([`${base}-screenshot-5x4.png`, 'Main image (1350 x 1080, 5:4)']);
+    }
+  }
+  const pieces = pieceCount(d), desc = d.about.filter((p) => !/outlined in gold/i.test(p)).join(' ');
+  const stop = new Set(['the', 'a', 'an', 'of', 'and', 'with', 'for', 'cbs']);
+  const tags = [...new Set([...(d.title.toLowerCase().match(/[a-z0-9]+/g) || []).filter((t) => t.length > 2 && !stop.has(t)), ...(d.series ? [d.series.toLowerCase()] : []), 'moc'])];
+  const wdt = Math.max(...files.map((f) => f[0].length)) + 3;
+  zip.file('README.txt', `${d.title} - v${major(d.version)}\n\nSuggested title: ${d.title}\nPieces: ${pieces}\n\nSuggested description:\n${desc || `${d.title}, built from ${pieces} pieces in ${d.steps.length} steps.`}\n\nSuggested tags: ${tags.join(', ')}\n\nFiles\n` +
+    files.map(([n, t]) => `- ${n.padEnd(wdt)}${t}`).join('\n') + '\n\nLEGO(R) is a trademark of the LEGO Group, which does not sponsor, authorize, or endorse this model.\n');
+  return { blob: await zip.generateAsync({ type: 'blob', compression: 'DEFLATE' }), name: `${base}-rebrickable.zip` };
+}
+
+/** The CBS package: CBS guide + parts CSV + BrickLink list + 1600 x 1400 picture + model, like the design folders. */
+export async function cbsPackage(d, pics, cbsPdfBytes, modelFile, guideName) {
+  const zip = new JSZip(); let sl = slug(d.title); if (sl.startsWith('cbs-')) sl = sl.slice(4);
+  const base = `cbs-${sl}-v${major(d.version)}`;
+  zip.file(guideName, cbsPdfBytes);
+  const lego = [...d.parts, ...d.extraParts].filter((p) => !/not lego/i.test(p.note || '')).sort((a, b) => b.qty - a.qty);
+  if (lego.length) {
+    const q = (s) => (/[",]/.test(String(s)) ? '"' + String(s).replace(/"/g, '""') + '"' : String(s ?? ''));
+    zip.file(`${base}-parts.csv`, 'BrickLink ID,Part,Color,BrickLink color ID,Qty\n' + lego.map((p) => [p.blNumber || p.number, p.name, p.color, p.blColor ?? '', p.qty].map(q).join(',')).join('\n') + '\n');
+    const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;');
+    zip.file(`${base}-bricklink.xml`, '<INVENTORY>\n' + lego.map((p) => `  <ITEM><ITEMTYPE>P</ITEMTYPE><ITEMID>${esc(p.blNumber || p.number)}</ITEMID>${p.blColor != null ? `<COLOR>${p.blColor}</COLOR>` : ''}<MINQTY>${p.qty}</MINQTY><CONDITION>N</CONDITION></ITEM>`).join('\n') + '\n</INVENTORY>\n');
+  }
+  const src = d.hero?.kind === 'img' ? pics.map.get(d.hero.id)?.canvas : null;
+  if (src) {
+    const c = document.createElement('canvas'); c.width = 1600; c.height = 1400; const x = c.getContext('2d');
+    x.fillStyle = '#fff'; x.fillRect(0, 0, 1600, 1400);
+    const s = Math.min(1480 / src.width, 1280 / src.height); x.drawImage(src, (1600 - src.width * s) / 2, (1400 - src.height * s) / 2, src.width * s, src.height * s);
+    zip.file(`${base}-screenshot.png`, await new Promise((r) => c.toBlob(r, 'image/png')));
+  }
+  if (modelFile) zip.file(`${base}.${modelFile.name.split('.').pop().toLowerCase()}`, await modelFile.arrayBuffer());
+  return { blob: await zip.generateAsync({ type: 'blob', compression: 'DEFLATE' }), name: `${base}-cbs-package.zip` };
+}
