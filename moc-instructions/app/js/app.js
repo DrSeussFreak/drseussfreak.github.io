@@ -1,0 +1,471 @@
+// CBS Instructions — web app. Everything runs in this browser; files never leave the device.
+import { loadColors, Library, key } from './ldraw.js?v=20261208095656';
+import { ModelBuild, STYLES } from './model.js?v=20261208095656';
+import { Pictures, docFromModel, renderPDF, fileName, piecesLabel, pieceCount } from './guide.js?v=20261208095656';
+import { docFromPDF, pagePNG, loadPDF } from './pdfin.js?v=20261208095656';
+import { saveModel } from './writer.js?v=20261208095656';
+// CBS Instructions or MOC Instructions (the plain-only edition): set by edition.js
+const MOC = window.EDITION === 'moc';
+const isPlain = () => MOC || !!S.doc?.plain;
+const guidePDF = (d) => (isPlain() ? renderRebrickablePDF(d, S.pics, S.pdfBytes) : renderPDF(d, S.pics, S.pdfBytes));
+const guideName = (d) => (isPlain() ? `${rbSlug(d.title)}-v${rbMajor(d.version)}-instructions.pdf` : fileName(d));
+import { rebrickablePack, renderRebrickablePDF, cbsPackage, slug as rbSlug, major as rbMajor } from './rebrickable.js?v=20261208095656';
+import { createModelCatalog, title as modelTitle } from './modellists.js?v=20261208095656';
+
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const S = { file: null, handle: null, kind: null, pdfBytes: null, build: null, doc: null, pics: new Pictures(), lib: new Library(), busy: false, dirty: false, notes: [], lastExport: null };
+
+function status(t) { $('#status').textContent = t; }
+function busy(on) { S.busy = on; document.body.classList.toggle('busy', on); }
+const runKey = () => S.file ? `cbs.run.${S.file.name}.${S.file.size}` : null;
+function saveRun() {
+  if (!S.doc || !runKey()) return;
+  const d = { ...S.doc, hero: null, steps: S.doc.steps.map((s) => ({ title: s.title, text: s.text, badge: s.badge, aiFixed: s.aiFixed })), stepPages: null, parts: [], extraParts: [], infoPages: [] };
+  try { localStorage.setItem(runKey(), JSON.stringify(d)); } catch { /* storage full: skip */ }
+}
+function loadRun() { try { return JSON.parse(localStorage.getItem(runKey()) || 'null'); } catch { return null; } }
+function restoreInto(d, old) {
+  if (!old) return;
+  for (const k of ['title', 'series', 'version', 'date', 'about', 'finishedTagline', 'includeAbout', 'includeParts', 'includeFinished', 'usedAI', 'ignoredIssues', 'buildAnyway', 'changes', 'showChanges', 'plain']) if (old[k] !== undefined) d[k] = old[k];
+  if (old.steps && old.steps.length === d.steps.length) d.steps.forEach((s, i) => { Object.assign(s, { title: old.steps[i].title, text: old.steps[i].text, badge: old.steps[i].badge, aiFixed: old.steps[i].aiFixed }); });
+}
+
+// ---------- opening ----------
+async function openFile(file, handle = null) {
+  S.file = file; S.handle = handle; S.pics = new Pictures(); S.dirty = false; S.lastExport = null;
+  const ext = file.name.split('.').pop().toLowerCase();
+  busy(true);
+  try {
+    if (['io', 'ldr', 'mpd'].includes(ext)) {
+      S.kind = 'model'; S.pdfBytes = null;
+      status(`Reading ${file.name}…`);
+      const style = localStorage.getItem('steps.style') || 'standard';
+      S.build = await ModelBuild.load(file, S.lib, style === 'keep' ? null : style);
+      S.notes = [...S.build.notes];
+      S.doc = await docFromModel(S.build, S.pics, status);
+      const old = loadRun(); restoreInto(S.doc, old); attachChanges();
+      const missing = [...S.lib.missing].filter((n) => !/^(48|8)\//.test(n));
+      S.doc.issues = missing.length ? [] : S.build.check(new Set(S.doc.ignoredIssues || []));
+      const errs = S.doc.issues.filter((i) => i.severity === 'error').length;
+      status(missing.length
+        ? `This file doesn\u2019t include the shapes of ${missing.length} part${missing.length === 1 ? '' : 's'}, so pictures are missing and the build check is off. Choose your LDraw folder in Settings (⚙︎), then open it again.`
+        : `Built ${S.doc.steps.length} steps from the model` + (errs ? `. Build check found ${errs} problem${errs === 1 ? '' : 's'}.` : '.'));
+    } else if (ext === 'pdf') {
+      S.kind = 'pdf'; S.build = null; S.notes = [];
+      S.pdfBytes = new Uint8Array(await file.arrayBuffer());
+      S.doc = await docFromPDF(S.pdfBytes, file.name.replace(/\.pdf$/i, ''), status);
+      restoreInto(S.doc, loadRun());
+      status(`Converted without AI: ${S.doc.steps.length} steps, ${S.doc.parts.length} part lots.`);
+    } else { status('Open a PDF, .io, .ldr or .mpd file.'); busy(false); return; }
+    renderAll();
+    await preview();
+    if (localStorage.getItem('ai.onConvert') === '1') aiFix(null);
+  } catch (e) { console.error(e); status('Could not open it: ' + e.message); }
+  busy(false);
+}
+
+async function pickFile() {
+  if (window.showOpenFilePicker) {
+    try {
+      const [h] = await window.showOpenFilePicker({ types: [{ description: 'Instructions or models', accept: { 'application/pdf': ['.pdf'], 'application/octet-stream': ['.io', '.ldr', '.mpd'] } }] });
+      return openFile(await h.getFile(), h);
+    } catch (e) { if (e.name === 'AbortError') return; }
+  }
+  $('#fileInput').click();
+}
+
+// ---------- new project ----------
+const DROP = '<div class="drop"><div>📄🧱</div><h2>Drop an instructions PDF or a Stud.io / LDraw model here</h2><p>' + (window.EDITION === 'moc' ? 'It\u2019s rebuilt as a clean, Rebrickable-ready guide.' : 'It\u2019s rebuilt in the Central Brick Society style.') + ' Files stay on this device. AI is optional and can be added after a run.</p></div>';
+function newProject() {
+  if (S.busy) return;
+  if (S.dirty && !confirm('Your step changes aren\u2019t saved into the model file yet. Start a new project anyway?')) return;
+  Object.assign(S, { file: null, handle: null, kind: null, pdfBytes: null, build: null, doc: null, pics: new Pictures(), dirty: false, notes: [], lastExport: null, lastPDF: null });
+  $('#pages').innerHTML = DROP;
+  renderAll();
+  status('New project: open an instructions PDF or a Stud.io / LDraw model.');
+  pickFile();
+}
+
+// ---------- editing a model ----------
+async function redraw(msg) {
+  const b = S.build; if (!b) return;
+  // keep wording the user changed
+  for (const d of S.doc.steps) { const st = b.steps.find((s) => s.id === d.modelStep); if (st) { st.savedTitle = d.title !== d.autoTitle ? d.title : ''; st.savedText = d.text !== d.autoText ? d.text : ''; } }
+  b.steps = b.steps.filter((s) => s.parts.length || s.addsSub.length);
+  busy(true); S.dirty = true;
+  const old = S.doc;
+  S.pics = new Pictures();
+  S.doc = await docFromModel(b, S.pics, status);
+  for (const k of ['title', 'series', 'version', 'date', 'about', 'finishedTagline', 'includeAbout', 'includeParts', 'includeFinished', 'usedAI', 'ignoredIssues', 'buildAnyway', 'specs', 'changes', 'showChanges', 'plain']) if (old[k] !== undefined) S.doc[k] = old[k];
+  attachChanges();
+  S.doc.issues = b.check(new Set(S.doc.ignoredIssues || []));
+  const warn = b.editWarnings();
+  S.notes = [...b.notes, ...warn];
+  status(msg || (warn.length ? 'Steps updated — see Build check.' : 'Steps updated. Save to model to keep the change in the file.'));
+  renderAll(); await preview(); saveRun(); busy(false);
+}
+const idx = (step) => S.build.steps.findIndex((s) => s.id === step.modelStep);
+/** Puts each recorded change on the step page it belongs to. */
+function attachChanges() {
+  if (!S.doc) return;
+  for (const s of S.doc.steps) s.changes = (S.doc.changes || []).filter((c) => c.stepId && c.stepId === s.modelStep).map((c) => c.note);
+}
+function neighbour(i, dir) { const st = S.build.steps; for (let j = i + dir; j >= 0 && j < st.length; j += dir) if (key(st[j].owner) === key(st[i].owner)) return j; return -1; }
+const ops = {
+  up(step) { const i = idx(step), j = neighbour(i, -1); if (j < 0) return status('This step can’t move further up.'); [S.build.steps[i], S.build.steps[j]] = [S.build.steps[j], S.build.steps[i]]; redraw(); },
+  down(step) { const i = idx(step), j = neighbour(i, 1); if (j < 0) return status('This step can’t move further down.'); [S.build.steps[i], S.build.steps[j]] = [S.build.steps[j], S.build.steps[i]]; redraw(); },
+  merge(step) { const i = idx(step), j = neighbour(i, 1); if (j < 0) return status('There’s no next step to merge with.'); const a = S.build.steps[i], b = S.build.steps[j]; a.parts.push(...b.parts); a.addsSub.push(...b.addsSub); a.subRefs.push(...b.subRefs); S.build.steps.splice(j, 1); redraw(); },
+  split(step) {
+    const b = S.build, i = idx(step), st = b.steps[i]; if (st.parts.length < 2) return status('This step has only one part.');
+    const R = b.rotation(st.owner);
+    const lv = new Map(); for (const p of st.parts) { const l = b.level(p, R); if (!lv.has(l)) lv.set(l, []); lv.get(l).push(p); }
+    let groups = [...lv.keys()].sort((x, y) => y - x).map((l) => lv.get(l));
+    if (groups.length < 2) { const s = [...st.parts].sort((x, y) => b.box(y).lo[2] - b.box(x).lo[2]); groups = [s.slice(0, s.length >> 1), s.slice(s.length >> 1)]; }
+    const nw = groups.map((g, n) => ({ ...st, id: n ? st.id + '_' + n + Math.random().toString(36).slice(2, 5) : st.id, parts: g, label: '', addsSub: n === groups.length - 1 ? st.addsSub : [], subRefs: n === groups.length - 1 ? st.subRefs : [] }));
+    b.steps.splice(i, 1, ...nw); redraw();
+  },
+  remove(step) {
+    const i = idx(step), j = neighbour(i, -1) >= 0 ? neighbour(i, -1) : neighbour(i, 1); if (j < 0) return status('That’s the only step of this model.');
+    const a = S.build.steps[j], s = S.build.steps[i]; a.parts.push(...s.parts); a.addsSub.push(...s.addsSub); a.subRefs.push(...s.subRefs); S.build.steps.splice(i, 1); redraw();
+  },
+  movePart(step, lot, all, to) {
+    const b = S.build, i = idx(step), st = b.steps[i];
+    const match = st.parts.filter((p) => `${p.file.toLowerCase()}|${p.color}` === lot); const moving = all ? match : match.slice(0, 1);
+    let dest;
+    if (to === 'prev') dest = neighbour(i, -1); else if (to === 'next') dest = neighbour(i, 1);
+    else { b.steps.splice(i + 1, 0, { id: 'n' + Date.now(), parts: [], owner: st.owner, subCount: st.subCount, addsSub: [], subRefs: [], savedTitle: '', savedText: '', label: '' }); dest = i + 1; }
+    if (dest < 0) return status('There’s no step that way in this part of the model.');
+    const ids = new Set(moving.map((p) => p.id)); st.parts = st.parts.filter((p) => !ids.has(p.id)); b.steps[dest].parts.push(...moving); redraw();
+  },
+  restep(name) { const r = S.build.restep(STYLES[name]); if (!r.split && !r.merged) return status(`Every step already fits ${STYLES[name].name}.`); S.build.notes.push(`Re-stepped for ${STYLES[name].name}: split ${r.split}, merged ${r.merged}.`); redraw(); },
+  fix(issue, fix) {
+    // the step holding the part, so the guide can show the change there
+    const st = S.build.steps.find((x) => key(x.owner) === issue.owner && x.parts.some((p) => p.src === issue.src));
+    const was = issue.message.replace(/^Step \d+:\s*/, '');
+    const note = `${fix.label}. Before: ${was[0].toLowerCase() + was.slice(1)}`;
+    if (!S.build.apply(fix, issue)) return;
+    S.doc.changes = [...(S.doc.changes || []), { stepId: st?.id || null, note }];
+    S.jumpTo = st?.id || null;
+    redraw(fix.action === 'remove' ? 'Removed the part. The change is marked in the guide.' : 'Moved the part. The change is marked in the guide.');
+  },
+  ignore(issue) { S.doc.ignoredIssues = [...(S.doc.ignoredIssues || []), issue.id]; S.doc.issues = S.doc.issues.filter((i) => i.id !== issue.id); saveRun(); renderAll(); },
+  unignore() { S.doc.ignoredIssues = []; S.doc.issues = S.build.check(); saveRun(); renderAll(); },
+};
+
+// ---------- AI (optional; Gemini first, Claude only after a yes) ----------
+const AI = {
+  order: () => localStorage.getItem('ai.order') || 'gemini,claude',
+  gemini: () => localStorage.getItem('ai.gemini') || '', claude: () => localStorage.getItem('ai.claude') || '',
+};
+const models = createModelCatalog();
+/** A 404 means the model is gone (it costs nothing): drop it and try once more with Recommended. */
+async function sendWithModel(p, send) {
+  const model = models.model(p);
+  let r = await send(model);
+  if (r.status === 404) { models.drop(p, model); if (models.model(p) !== model) r = await send(models.model(p)); }
+  return r;
+}
+const PROMPT = `This is one step of a brick-building instruction booklet (new pieces outlined in gold, earlier ones faded, or a page from an existing booklet).
+Reply with JSON only: {"title": "1-4 words naming what the step does", "text": "1-3 short, plain, friendly sentences telling the builder what to do"}.
+Never mention software. Keep the parts as given.`;
+async function askAI(png64, context, note) {
+  const prompt = PROMPT + (context ? `\nWhat the app has now: ${context}` : '') + (note ? `\nThe user asks: ${note}` : '');
+  let claudeOK = S.claudeOK; const errs = [];
+  for (const p of AI.order().split(',')) {
+    try {
+      if (p === 'gemini' && AI.gemini()) {
+        const r = await sendWithModel('gemini', (model) => fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': AI.gemini() },
+          body: JSON.stringify({ contents: [{ role: 'user', parts: [{ inline_data: { mime_type: 'image/png', data: png64 } }, { text: prompt }] }], generationConfig: { responseMimeType: 'application/json', temperature: 0.2 } }) }));
+        const j = await r.json(); if (!r.ok) throw new Error(`Gemini HTTP ${r.status} ${j.error?.message || ''}`);
+        return { used: 'Gemini', json: JSON.parse(j.candidates[0].content.parts.map((x) => x.text).join('').replace(/^```\w*|```$/g, '')) };
+      }
+      if (p === 'claude' && AI.claude()) {
+        if (!claudeOK) { claudeOK = confirm(`${errs.length ? 'Gemini didn’t work (' + errs[errs.length - 1] + ').' : 'Claude is first in your AI order.'}\n\nUse your Claude API key for the rest of this run?`); S.claudeOK = claudeOK; if (!claudeOK) { errs.push('Claude: not approved'); continue; } }
+        const r = await sendWithModel('claude', (model) => fetch('https://api.anthropic.com/v1/messages', { method: 'POST', headers: { 'content-type': 'application/json', 'x-api-key': AI.claude(), 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true' },
+          body: JSON.stringify({ model, max_tokens: 1000, messages: [{ role: 'user', content: [{ type: 'image', source: { type: 'base64', media_type: 'image/png', data: png64 } }, { type: 'text', text: prompt }] }] }) }));
+        const j = await r.json(); if (!r.ok) throw new Error(`Claude HTTP ${r.status} ${j.error?.message || ''}`);
+        const t = j.content.map((x) => x.text || '').join(''); return { used: 'Claude', json: JSON.parse(t.slice(t.indexOf('{'), t.lastIndexOf('}') + 1)) };
+      }
+    } catch (e) { errs.push(e.message); }
+  }
+  throw new Error(errs.join(' · ') || 'Add a Gemini (or Claude) API key in Settings first.');
+}
+async function stepPNG(s) {
+  let c;
+  if (s.pic?.kind === 'img') c = S.pics.map.get(s.pic.id).canvas;
+  else c = await pagePNG(S.pdfBytes, s.sourcePage ?? s.pic?.page ?? 0, 1400);
+  return c.toDataURL('image/png').split(',')[1];
+}
+async function aiFix(only) {
+  if (!AI.gemini() && !AI.claude()) return status('Add a Gemini (or Claude) API key in Settings first.');
+  S.claudeOK = false; busy(true);
+  await models.refreshStale();
+  const note = $('#aiNote')?.value || '';
+  const list = only ? [only] : S.doc.steps;
+  let done = 0, used = '';
+  for (const s of list) {
+    status(`AI is rewording step ${s.number}…`);
+    try {
+      const ctx = `"${s.title}": ${s.text} Parts: ${s.parts.map((p) => `${p.qty}x ${p.name} ${p.color}`).join('; ')}`;
+      const r = await askAI(await stepPNG(s), ctx, note);
+      if (r.json.title) s.title = r.json.title; if (r.json.text) s.text = r.json.text; s.aiFixed = true; done++; used = r.used;
+    } catch (e) { status('AI: ' + e.message); if (!done) break; }
+  }
+  if (done) { S.doc.usedAI = used; status(`AI reworded ${done} step${done === 1 ? '' : 's'}.`); }
+  busy(false); renderAll(); saveRun(); preview();
+}
+
+// ---------- preview / export / save ----------
+let previewTimer = null;
+function schedulePreview() { clearTimeout(previewTimer); previewTimer = setTimeout(preview, 700); }
+async function preview() {
+  if (!S.doc) return;
+  const bytes = await guidePDF(S.doc);
+  S.lastPDF = bytes;
+  const pdf = await loadPDF(bytes);
+  const box = $('#pages'); const frag = document.createDocumentFragment();
+  for (let i = 1; i <= pdf.numPages; i++) {
+    const page = await pdf.getPage(i); const vp = page.getViewport({ scale: Math.min(2, (box.clientWidth - 40) / 792) * (window.devicePixelRatio || 1) });
+    const c = document.createElement('canvas'); c.width = vp.width; c.height = vp.height; c.className = 'page';
+    await page.render({ canvasContext: c.getContext('2d'), viewport: vp }).promise; frag.appendChild(c);
+  }
+  box.replaceChildren(frag);
+  if (S.jumpTo && S.doc.stepPages) {
+    const n = S.doc.stepPages[S.jumpTo]; S.jumpTo = null;
+    if (n && box.children[n - 1]) box.children[n - 1].scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+}
+
+function download(blob, name) {
+  if (window.AndroidBridge) {
+    const r = new FileReader();
+    r.onload = () => window.AndroidBridge.saveFile(name, blob.type || 'application/octet-stream', r.result.split(',')[1]);
+    r.readAsDataURL(blob); return;
+  }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+}
+async function exportPDF(force = false) {
+  if (!S.doc) return;
+  const errs = (S.doc.issues || []).filter((i) => i.severity === 'error').length;
+  if (!force && S.build && errs && !S.doc.buildAnyway && !confirm(`This model has ${errs} build problem${errs === 1 ? '' : 's'} (parts that don't lock onto studs or aren't attached).\n\nExport the guide anyway?`)) return;
+  busy(true); status('Making the PDF…');
+  const bytes = await guidePDF(S.doc);
+  download(new Blob([bytes], { type: 'application/pdf' }), guideName(S.doc));
+  S.lastExport = guideName(S.doc); status(`Exported ${S.lastExport}.`); busy(false); renderAll();
+}
+async function saveToModel(asNew = false) {
+  if (!S.build) return;
+  busy(true);
+  try {
+    const { blob, removedLayout } = await saveModel(S.build, S.doc);
+    let where;
+    if (!asNew && S.handle && S.handle.createWritable) {
+      const w = await S.handle.createWritable(); await w.write(blob); await w.close(); where = `Saved steps into ${S.file.name}.`;
+    } else {
+      const name = asNew || !S.handle ? S.file.name.replace(/(\.\w+)$/, ' (CBS steps)$1') : S.file.name;
+      download(blob, name); where = `Downloaded ${name}.`;
+    }
+    S.build.originalIds = S.build.steps.map((s) => s.id).join(); S.dirty = false;
+    status(where + (removedLayout ? ' Studio will rebuild its instruction pages.' : ''));
+  } catch (e) { status('Couldn’t save the model: ' + e.message); }
+  busy(false); renderAll();
+}
+
+// ---------- UI ----------
+function renderAll() {
+  const d = S.doc; const side = $('#side');
+  if (!d) { side.innerHTML = '<p class="empty">Open an instructions PDF, or a Stud.io (.io) / LDraw (.ldr) model.</p><button class="gold big" onclick="document.getElementById(\'open\').click()">📂 Choose a file…</button>'; $('#saveModel').hidden = true; $('#done').innerHTML = ''; return; }
+  $('#saveModel').hidden = !S.build;
+  $('#saveModel').textContent = S.dirty ? 'Save Steps to Model •' : 'Save Steps to Model';
+  const issues = d.issues || [], errors = issues.filter((i) => i.severity === 'error');
+  const h = [];
+  h.push(`<section class="card"><div class="row"><div><b>${esc(S.file.name)}</b><div class="sub">${S.build ? `Model · ${pieceCount(d)} pieces` : 'PDF'}${d.usedAI ? ' · AI: ' + esc(d.usedAI) : ' · no AI'}</div></div>
+    <button data-act="startover">Start over</button></div></section>`);
+  if (S.build) {
+    h.push(`<section class="card"><h3>${errors.length ? `⚠️ ${errors.length} build problem${errors.length === 1 ? '' : 's'}` : issues.length ? '✅ Buildable, with notes' : '✅ Every part locks onto studs'}</h3>`);
+    issues.slice(0, 30).forEach((iss, n) => h.push(`<div class="issue ${iss.severity}"><p>${esc(iss.message)}</p><div class="btns">${iss.fixes.map((f, k) => `<button data-act="fix" data-i="${n}" data-f="${k}">${esc(f.label)}</button>`).join('')}<button class="link" data-act="ignore" data-i="${n}">Ignore, it's meant to be like this</button></div></div>`));
+    if ((d.ignoredIssues || []).length) h.push(`<button class="link" data-act="unignore">Show ignored (${d.ignoredIssues.length})</button>`);
+    if (errors.length) h.push(`<label class="chk"><input type="checkbox" id="anyway" ${d.buildAnyway ? 'checked' : ''}> Build instructions anyway (export without asking)</label>`);
+    h.push('</section>');
+  }
+  if ((d.changes || []).length) {
+    h.push(`<section class="card"><h3>Changes made</h3><ul>${d.changes.map((c) => { const st = d.steps.find((x) => x.modelStep === c.stepId); return `<li>${st ? `<b>Step ${st.number}:</b> ` : ''}${esc(c.note)}</li>`; }).join('')}</ul>
+      <label class="chk"><input type="checkbox" id="showChanges" ${d.showChanges !== false ? 'checked' : ''}> Show changes in the guide (marked "Changed" on the step page)</label></section>`);
+  }
+  if (S.notes.length) h.push(`<section class="card"><h3>Build check</h3><ul>${S.notes.map((n) => `<li>${esc(n)}</li>`).join('')}</ul></section>`);
+  h.push(`<section class="card"><h3>Guide</h3>${MOC ? '' : `<div class="seg"><label><input type="radio" name="style" value="cbs" ${d.plain ? '' : 'checked'}> CBS branded</label><label><input type="radio" name="style" value="plain" ${d.plain ? 'checked' : ''}> Non-CBS (plain)</label></div>`}
+    <label>Title<input data-f="title" value="${esc(d.title)}"></label>
+    <label>Series<input data-f="series" value="${esc(d.series)}" placeholder="e.g. Fidget series"></label>
+    <div class="row2"><label>Version<input data-f="version" value="${esc(d.version)}"></label><label>Date<input data-f="date" value="${esc(d.date)}"></label></div>
+    <label>About this build<textarea data-f="about" rows="4">${esc(d.about.join('\n\n'))}</textarea></label>
+    <label>Finished line<input data-f="finishedTagline" value="${esc(d.finishedTagline)}" placeholder="Press it, pop it, press it again."></label>
+    <div class="chks"><label class="chk"><input type="checkbox" data-b="includeAbout" ${d.includeAbout ? 'checked' : ''}>About page</label><label class="chk"><input type="checkbox" data-b="includeParts" ${d.includeParts ? 'checked' : ''}>Parts list</label><label class="chk"><input type="checkbox" data-b="includeFinished" ${d.includeFinished ? 'checked' : ''}>Finished page</label></div></section>`);
+  h.push(`<section class="card"><h3>AI (optional)</h3><label class="chk"><input type="checkbox" id="aiOnConvert" ${localStorage.getItem('ai.onConvert') === '1' ? 'checked' : ''}> Use AI when opening a new file</label>
+    <input id="aiNote" placeholder='What should AI fix? (optional, e.g. "shorter step text")'><div class="row"><button data-act="aiall">✨ Reword the whole guide with AI</button><button class="link" data-act="settings">AI settings…</button></div></section>`);
+  h.push(`<section class="card"><div class="row"><h3>Steps (${d.steps.length})</h3>${S.build ? `<select id="restep"><option value="">Step size…</option>${Object.entries(STYLES).map(([k, s]) => `<option value="${k}">${s.name}: up to ${s.maxParts} pieces</option>`).join('')}</select>` : ''}</div>`);
+  d.steps.forEach((s, n) => {
+    h.push(`<div class="step"><div class="row"><span class="num">${s.number}</span><input data-s="${n}" data-k="title" value="${esc(s.title)}">${s.aiFixed ? '✨' : ''}
+      <select data-stepop="${n}"><option value="">⋯</option>${S.build ? '<option value="up">Move step up</option><option value="down">Move step down</option><option value="merge">Merge with next</option><option value="split">Split this step</option>' : ''}<option value="ai">Reword with AI</option><option value="remove">Delete step${S.build ? ' (parts join the step before)' : ''}</option></select></div>
+      <textarea data-s="${n}" data-k="text" rows="2">${esc(s.text)}</textarea>`);
+    if (S.build) {
+      const st = S.build.steps.find((x) => x.id === s.modelStep);
+      const lots = new Map(); for (const p of st?.parts || []) { const k = `${p.file.toLowerCase()}|${p.color}`; lots.set(k, (lots.get(k) || 0) + 1); }
+      h.push(`<details><summary>${esc(s.parts.map((p) => `${p.qty}x ${p.name}`).join(' · '))}</summary>${[...lots].map(([k, c]) => {
+        const p = st.parts.find((x) => `${x.file.toLowerCase()}|${x.color}` === k); const name = S.lib.partName(p.file);
+        return `<div class="lot"><span>${c}x ${esc(name)}</span><select data-move="${n}" data-lot="${esc(k)}"><option value="">Move…</option><option value="1|prev">One to previous step</option><option value="1|next">One to next step</option><option value="1|new">One to a new step</option>${c > 1 ? `<option value="a|prev">All ${c} to previous</option><option value="a|next">All ${c} to next</option><option value="a|new">All ${c} to a new step</option>` : ''}</select></div>`;
+      }).join('')}</details>`);
+    } else if (s.parts.length) h.push(`<div class="sub">${esc(s.parts.map((p) => `${p.qty}x ${p.name}`).join(' · '))}</div>`);
+    h.push('</div>');
+  });
+  h.push('</section>');
+  side.innerHTML = h.join('');
+  $('#exportBig').textContent = isPlain() ? '⬇ Export PDF…' : '⬇ Export CBS PDF…';
+  $('#exportBig').classList.toggle('plain', isPlain());
+  $('#done').innerHTML = S.lastExport ? `✓ ${esc(S.lastExport)} saved to your downloads` : '';
+}
+
+document.addEventListener('input', (e) => {
+  const t = e.target; if (!S.doc) return;
+  if (t.dataset.f) { S.doc[t.dataset.f] = t.dataset.f === 'about' ? t.value.split(/\n\s*\n/).map((x) => x.trim()).filter(Boolean) : t.value; saveRun(); schedulePreview(); }
+  if (t.dataset.s) { S.doc.steps[+t.dataset.s][t.dataset.k] = t.value; saveRun(); schedulePreview(); }
+});
+document.addEventListener('change', (e) => {
+  const t = e.target; if (!S.doc || S.busy) return;
+  if (t.dataset.b) { S.doc[t.dataset.b] = t.checked; saveRun(); schedulePreview(); }
+  if (t.id === 'anyway') { S.doc.buildAnyway = t.checked; saveRun(); }
+  if (t.name === 'style') { S.doc.plain = t.value === 'plain'; saveRun(); renderAll(); status('Redrawing the preview…'); preview().then(() => status(S.doc.plain ? 'Showing the non-CBS (plain) guide.' : 'Showing the CBS branded guide.')); }
+  if (t.id === 'showChanges') { S.doc.showChanges = t.checked; saveRun(); schedulePreview(); }
+  if (t.id === 'aiOnConvert') localStorage.setItem('ai.onConvert', t.checked ? '1' : '0');
+  if (t.id === 'restep' && t.value) ops.restep(t.value);
+  if (t.dataset.stepop !== undefined && t.value) {
+    const s = S.doc.steps[+t.dataset.stepop], v = t.value; t.value = '';
+    if (v === 'ai') aiFix(s);
+    else if (S.build) ops[v](s);
+    else if (v === 'remove') { S.doc.steps.splice(+t.dataset.stepop, 1); renderAll(); preview(); saveRun(); }
+  }
+  if (t.dataset.move !== undefined && t.value) { const [n, to] = t.value.split('|'); ops.movePart(S.doc.steps[+t.dataset.move], t.dataset.lot, n === 'a', to); }
+});
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('button'); if (!b || S.busy && b.dataset.act !== 'settings') return;
+  const a = b.dataset.act; const iss = S.doc?.issues || [];
+  if (a === 'fix') ops.fix(iss[+b.dataset.i], iss[+b.dataset.i].fixes[+b.dataset.f]);
+  if (a === 'ignore') ops.ignore(iss[+b.dataset.i]);
+  if (a === 'unignore') ops.unignore();
+  if (a === 'aiall') aiFix(null);
+  if (a === 'settings') openSettings();
+  if (a === 'startover' && S.file) { localStorage.removeItem(runKey()); openFile(S.file, S.handle); }
+});
+
+const PROVIDERS = ['gemini', 'claude'];
+const modelField = (p, label) => `<label>${label}<span class="modelrow"><select data-model="${p}"></select><button type="button" data-refresh="${p}">Refresh list</button></span></label><p class="problem" data-problem="${p}" role="status"></p>`;
+/** The model dropdown: Recommended first, then the models this key can use, newest first. */
+function renderModels(p) {
+  const select = $(`[data-model="${p}"]`); if (!select) return;
+  const has = !!models.key(p), choice = models.choice(p), listed = models.list(p);
+  const options = has ? [new Option(`Recommended — ${models.recommended(p)}`, ''), ...listed.map((m) => new Option(modelTitle(m), m.id))] : [new Option('Add a key first', '')];
+  // a saved pick stays selectable before the first list arrives
+  if (has && choice && !listed.some((m) => m.id === choice)) options.push(new Option(choice, choice));
+  select.replaceChildren(...options);
+  select.value = has ? choice : '';
+  select.disabled = !has;
+  $(`[data-refresh="${p}"]`).disabled = !has;
+}
+models.onChange(renderModels);
+
+function openSettings() {
+  const dlg = $('#settings');
+  const get = (k, d = '') => localStorage.getItem(k) || d;
+  dlg.querySelector('form').innerHTML = `<h2>Settings</h2>
+    <h3>Step size when opening a model</h3><select name="steps.style">${[['junior', 'Junior (4+): up to 3 pieces a step'], ['standard', 'Standard (8+): up to 8 pieces, 4 kinds'], ['expert', 'Expert (14+): up to 14 pieces, 6 kinds'], ['keep', 'Keep the designer’s steps']].map(([k, l]) => `<option value="${k}" ${get('steps.style', 'standard') === k ? 'selected' : ''}>${l}</option>`).join('')}</select>
+    <h3>LDraw part library (for .ldr files)</h3><p class="sub">.io files carry their own part shapes. For .ldr, choose your LDraw folder (e.g. /Applications/Studio 2.0/ldraw). ${S.lib.hasFolder ? `Loaded: ${S.lib.folder.size} files.` : ''}</p><input type="file" id="ldrawFolder" webkitdirectory>
+    <h3>AI</h3><label>Order<select name="ai.order"><option value="gemini,claude">Gemini, then Claude</option><option value="gemini">Gemini only</option><option value="claude,gemini">Claude, then Gemini</option><option value="claude">Claude only</option></select></label>
+    <label>Gemini API key<input type="password" name="ai.gemini" value="${esc(get('ai.gemini'))}"></label>${modelField('gemini', 'Gemini model')}
+    <label>Claude API key<input type="password" name="ai.claude" value="${esc(get('ai.claude'))}"></label>${modelField('claude', 'Claude model')}
+    <p class="sub">Claude is never used without asking you first. Keys stay in this browser.</p>
+    <h3>Branding</h3><label>Tagline<input name="brand.tagline" value="${esc(get('brand.tagline', 'Where all builders belong'))}"></label><label>Address<input name="brand.address" value="${esc(get('brand.address', '461 Central Ave, Highland Park, IL'))}"></label><label>Website<input name="brand.website" value="${esc(get('brand.website', 'centralbricksociety.com'))}"></label>
+    <div class="row"><span></span><button value="ok" class="gold">Done</button></div>`;
+  dlg.querySelector('[name="ai.order"]').value = get('ai.order', 'gemini,claude');
+  dlg.querySelector('#ldrawFolder').onchange = (e) => { S.lib.addFolder(e.target.files); status(`LDraw library: ${S.lib.folder.size} files ready. Reopen the .ldr to use it.`); };
+  for (const p of PROVIDERS) {
+    renderModels(p);
+    dlg.querySelector(`[data-model="${p}"]`).onchange = (e) => models.choose(p, e.target.value);
+    dlg.querySelector(`[data-refresh="${p}"]`).onclick = async (e) => {
+      const note = dlg.querySelector(`[data-problem="${p}"]`); note.textContent = ''; e.target.disabled = true;
+      note.textContent = (await models.refresh(p, true)) ?? '';
+      e.target.disabled = !models.key(p);
+    };
+    // a new key is saved straight away so its list can be fetched
+    dlg.querySelector(`[name="ai.${p}"]`).onchange = (e) => {
+      localStorage.setItem(`ai.${p}`, e.target.value.trim()); dlg.querySelector(`[data-problem="${p}"]`).textContent = '';
+      renderModels(p); models.refresh(p);
+    };
+    models.refresh(p);
+  }
+  dlg.onclose = () => { for (const el of dlg.querySelectorAll('[name]')) localStorage.setItem(el.name, el.type === 'password' ? el.value.trim() : el.value); schedulePreview(); models.refreshStale(); };
+  dlg.showModal();
+}
+
+// ---------- start ----------
+$('#open').onclick = pickFile;
+$('#newProject').onclick = newProject;
+$('#fileInput').onchange = (e) => { const f = e.target.files[0]; if (f) openFile(f); e.target.value = ''; };
+$('#export').onclick = () => exportPDF();
+$('#exportBig').onclick = () => exportPDF();
+$('#exportPkg').onclick = async () => {
+  if (!S.doc || S.busy) return;
+  const errs = (S.doc.issues || []).filter((i) => i.severity === 'error').length;
+  if (S.build && errs && !S.doc.buildAnyway && !confirm(`This model has ${errs} build problem${errs === 1 ? '' : 's'}.\n\nExport the CBS package anyway?`)) return;
+  busy(true); status('Making the CBS package…');
+  try {
+    const pdf = await renderPDF(S.doc, S.pics, S.pdfBytes);
+    const { blob, name } = await cbsPackage(S.doc, S.pics, pdf, S.build ? S.file : null, fileName(S.doc));
+    download(blob, name); S.lastExport = name; status(`Exported ${name} (CBS guide, parts lists, picture, model).`);
+  } catch (e) { console.error(e); status('CBS package failed: ' + e.message); }
+  busy(false); renderAll();
+};
+$('#exportRBpdf').onclick = async () => {
+  if (!S.doc || S.busy) return;
+  busy(true); status('Making the Rebrickable PDF…');
+  try {
+    const name = `${rbSlug(S.doc.title)}-v${rbMajor(S.doc.version)}-instructions.pdf`;
+    download(new Blob([await renderRebrickablePDF(S.doc, S.pics, S.pdfBytes)], { type: 'application/pdf' }), name);
+    S.lastExport = name; status(`Exported ${name}.`);
+  } catch (e) { console.error(e); status('Rebrickable PDF failed: ' + e.message); }
+  busy(false); renderAll();
+};
+$('#exportRB').onclick = async () => {
+  if (!S.doc || S.busy) return;
+  busy(true); status('Making the Rebrickable pack…');
+  try {
+    const { blob, name } = await rebrickablePack(S.doc, S.pics, S.pdfBytes, S.build ? S.file : null);
+    download(blob, name); S.lastExport = name; status(`Exported ${name} (instructions, parts lists, picture, README).`);
+  } catch (e) { console.error(e); status('Rebrickable export failed: ' + e.message); }
+  busy(false); renderAll();
+};
+$('#saveModel').onclick = () => saveToModel(false);
+$('#gear').onclick = openSettings;
+for (const ev of ['dragover', 'drop']) document.addEventListener(ev, async (e) => {
+  e.preventDefault(); if (ev !== 'drop') return;
+  const it = e.dataTransfer.items?.[0];
+  const h = it?.getAsFileSystemHandle ? await it.getAsFileSystemHandle().catch(() => null) : null;
+  const f = e.dataTransfer.files[0]; if (f) openFile(f, h && h.kind === 'file' ? h : null);
+});
+window.CBS = { openFile, state: S, renderAll };   // handy for testing from the console
+// model lists: on start, then checked hourly (and when the tab comes back) and fetched when a day old
+models.refreshStale();
+setInterval(() => models.refreshStale(), 3600000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) models.refreshStale(); });
+if (MOC) {
+  document.title = 'MOC Instructions';
+  $('#appName').textContent = 'MOC Instructions'; $('#appTag').textContent = 'Rebrickable-ready build guides';
+  $('#logo').src = 'assets/moc-icon-192.png'; document.querySelector('link[rel=icon]').href = 'assets/moc-icon-192.png';
+  document.body.classList.add('moc');
+  $('#exportPkg').parentElement.remove();
+  $('#export').textContent = '⬇ Export PDF';
+  $('#pages').innerHTML = DROP;
+}
+await loadColors();
+renderAll();
+status('Open an instructions PDF or a Stud.io / LDraw model to start.');
