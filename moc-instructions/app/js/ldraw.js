@@ -27,6 +27,8 @@ export async function loadColors(url = 'assets/colors.json') {
   COLORS = await (await fetch(url)).json();
 }
 const hex = (h) => { const v = parseInt((h || '#999999').slice(1), 16); return [((v >> 16) & 255) / 255, ((v >> 8) & 255) / 255, (v & 255) / 255]; };
+/** The whole colour table: { ldrawCode: { n: name, c: '#rgb', a: alpha, b: BrickLink id } }. */
+export const allColors = () => COLORS || {};
 export function color(code) {
   if (code === 16) code = 71;   // "inherit" with nothing to inherit: Studio's default gray
   const c = COLORS[String(code)];
