@@ -1,11 +1,11 @@
 // CBS Instructions — web app. Everything runs in this browser; files never leave the device.
-import { loadColors, Library, key } from './ldraw.js?v=20261203222147';
-import { ModelBuild, STYLES } from './model.js?v=20261203222147';
-import { Pictures, docFromModel, renderPDF, fileName, piecesLabel, pieceCount } from './guide.js?v=20261203222147';
-import { docFromPDF, pagePNG, loadPDF } from './pdfin.js?v=20261203222147';
-import { saveModel } from './writer.js?v=20261203222147';
-import { rebrickablePack } from './rebrickable.js?v=20261203222147';
-import { createModelCatalog, title as modelTitle } from './modellists.js?v=20261203222147';
+import { loadColors, Library, key } from './ldraw.js?v=20261208093925';
+import { ModelBuild, STYLES } from './model.js?v=20261208093925';
+import { Pictures, docFromModel, renderPDF, fileName, piecesLabel, pieceCount } from './guide.js?v=20261208093925';
+import { docFromPDF, pagePNG, loadPDF } from './pdfin.js?v=20261208093925';
+import { saveModel } from './writer.js?v=20261208093925';
+import { rebrickablePack } from './rebrickable.js?v=20261208093925';
+import { createModelCatalog, title as modelTitle } from './modellists.js?v=20261208093925';
 
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -16,13 +16,13 @@ function busy(on) { S.busy = on; document.body.classList.toggle('busy', on); }
 const runKey = () => S.file ? `cbs.run.${S.file.name}.${S.file.size}` : null;
 function saveRun() {
   if (!S.doc || !runKey()) return;
-  const d = { ...S.doc, hero: null, steps: S.doc.steps.map((s) => ({ title: s.title, text: s.text, badge: s.badge, aiFixed: s.aiFixed })), parts: [], extraParts: [], infoPages: [] };
+  const d = { ...S.doc, hero: null, steps: S.doc.steps.map((s) => ({ title: s.title, text: s.text, badge: s.badge, aiFixed: s.aiFixed })), stepPages: null, parts: [], extraParts: [], infoPages: [] };
   try { localStorage.setItem(runKey(), JSON.stringify(d)); } catch { /* storage full: skip */ }
 }
 function loadRun() { try { return JSON.parse(localStorage.getItem(runKey()) || 'null'); } catch { return null; } }
 function restoreInto(d, old) {
   if (!old) return;
-  for (const k of ['title', 'series', 'version', 'date', 'about', 'finishedTagline', 'includeAbout', 'includeParts', 'includeFinished', 'usedAI', 'ignoredIssues', 'buildAnyway']) if (old[k] !== undefined) d[k] = old[k];
+  for (const k of ['title', 'series', 'version', 'date', 'about', 'finishedTagline', 'includeAbout', 'includeParts', 'includeFinished', 'usedAI', 'ignoredIssues', 'buildAnyway', 'changes', 'showChanges']) if (old[k] !== undefined) d[k] = old[k];
   if (old.steps && old.steps.length === d.steps.length) d.steps.forEach((s, i) => { Object.assign(s, { title: old.steps[i].title, text: old.steps[i].text, badge: old.steps[i].badge, aiFixed: old.steps[i].aiFixed }); });
 }
 
@@ -39,7 +39,7 @@ async function openFile(file, handle = null) {
       S.build = await ModelBuild.load(file, S.lib, style === 'keep' ? null : style);
       S.notes = [...S.build.notes];
       S.doc = await docFromModel(S.build, S.pics, status);
-      const old = loadRun(); restoreInto(S.doc, old);
+      const old = loadRun(); restoreInto(S.doc, old); attachChanges();
       const missing = [...S.lib.missing].filter((n) => !/^(48|8)\//.test(n));
       S.doc.issues = missing.length ? [] : S.build.check(new Set(S.doc.ignoredIssues || []));
       const errs = S.doc.issues.filter((i) => i.severity === 'error').length;
@@ -92,7 +92,8 @@ async function redraw(msg) {
   const old = S.doc;
   S.pics = new Pictures();
   S.doc = await docFromModel(b, S.pics, status);
-  for (const k of ['title', 'series', 'version', 'date', 'about', 'finishedTagline', 'includeAbout', 'includeParts', 'includeFinished', 'usedAI', 'ignoredIssues', 'buildAnyway', 'specs']) if (old[k] !== undefined) S.doc[k] = old[k];
+  for (const k of ['title', 'series', 'version', 'date', 'about', 'finishedTagline', 'includeAbout', 'includeParts', 'includeFinished', 'usedAI', 'ignoredIssues', 'buildAnyway', 'specs', 'changes', 'showChanges']) if (old[k] !== undefined) S.doc[k] = old[k];
+  attachChanges();
   S.doc.issues = b.check(new Set(S.doc.ignoredIssues || []));
   const warn = b.editWarnings();
   S.notes = [...b.notes, ...warn];
@@ -100,6 +101,11 @@ async function redraw(msg) {
   renderAll(); await preview(); saveRun(); busy(false);
 }
 const idx = (step) => S.build.steps.findIndex((s) => s.id === step.modelStep);
+/** Puts each recorded change on the step page it belongs to. */
+function attachChanges() {
+  if (!S.doc) return;
+  for (const s of S.doc.steps) s.changes = (S.doc.changes || []).filter((c) => c.stepId && c.stepId === s.modelStep).map((c) => c.note);
+}
 function neighbour(i, dir) { const st = S.build.steps; for (let j = i + dir; j >= 0 && j < st.length; j += dir) if (key(st[j].owner) === key(st[i].owner)) return j; return -1; }
 const ops = {
   up(step) { const i = idx(step), j = neighbour(i, -1); if (j < 0) return status('This step can’t move further up.'); [S.build.steps[i], S.build.steps[j]] = [S.build.steps[j], S.build.steps[i]]; redraw(); },
@@ -128,7 +134,16 @@ const ops = {
     const ids = new Set(moving.map((p) => p.id)); st.parts = st.parts.filter((p) => !ids.has(p.id)); b.steps[dest].parts.push(...moving); redraw();
   },
   restep(name) { const r = S.build.restep(STYLES[name]); if (!r.split && !r.merged) return status(`Every step already fits ${STYLES[name].name}.`); S.build.notes.push(`Re-stepped for ${STYLES[name].name}: split ${r.split}, merged ${r.merged}.`); redraw(); },
-  fix(issue, fix) { if (S.build.apply(fix, issue)) redraw(fix.action === 'remove' ? 'Removed the part.' : 'Moved the part.'); },
+  fix(issue, fix) {
+    // the step holding the part, so the guide can show the change there
+    const st = S.build.steps.find((x) => key(x.owner) === issue.owner && x.parts.some((p) => p.src === issue.src));
+    const was = issue.message.replace(/^Step \d+:\s*/, '');
+    const note = `${fix.label}. Before: ${was[0].toLowerCase() + was.slice(1)}`;
+    if (!S.build.apply(fix, issue)) return;
+    S.doc.changes = [...(S.doc.changes || []), { stepId: st?.id || null, note }];
+    S.jumpTo = st?.id || null;
+    redraw(fix.action === 'remove' ? 'Removed the part. The change is marked in the guide.' : 'Moved the part. The change is marked in the guide.');
+  },
   ignore(issue) { S.doc.ignoredIssues = [...(S.doc.ignoredIssues || []), issue.id]; S.doc.issues = S.doc.issues.filter((i) => i.id !== issue.id); saveRun(); renderAll(); },
   unignore() { S.doc.ignoredIssues = []; S.doc.issues = S.build.check(); saveRun(); renderAll(); },
 };
@@ -211,6 +226,10 @@ async function preview() {
     await page.render({ canvasContext: c.getContext('2d'), viewport: vp }).promise; frag.appendChild(c);
   }
   box.replaceChildren(frag);
+  if (S.jumpTo && S.doc.stepPages) {
+    const n = S.doc.stepPages[S.jumpTo]; S.jumpTo = null;
+    if (n && box.children[n - 1]) box.children[n - 1].scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
 }
 
 function download(blob, name) {
@@ -266,6 +285,10 @@ function renderAll() {
     if (errors.length) h.push(`<label class="chk"><input type="checkbox" id="anyway" ${d.buildAnyway ? 'checked' : ''}> Build instructions anyway (export without asking)</label>`);
     h.push('</section>');
   }
+  if ((d.changes || []).length) {
+    h.push(`<section class="card"><h3>Changes made</h3><ul>${d.changes.map((c) => { const st = d.steps.find((x) => x.modelStep === c.stepId); return `<li>${st ? `<b>Step ${st.number}:</b> ` : ''}${esc(c.note)}</li>`; }).join('')}</ul>
+      <label class="chk"><input type="checkbox" id="showChanges" ${d.showChanges !== false ? 'checked' : ''}> Show changes in the guide (marked "Changed" on the step page)</label></section>`);
+  }
   if (S.notes.length) h.push(`<section class="card"><h3>Build check</h3><ul>${S.notes.map((n) => `<li>${esc(n)}</li>`).join('')}</ul></section>`);
   h.push(`<section class="card"><h3>Guide</h3>
     <label>Title<input data-f="title" value="${esc(d.title)}"></label>
@@ -305,6 +328,7 @@ document.addEventListener('change', (e) => {
   const t = e.target; if (!S.doc || S.busy) return;
   if (t.dataset.b) { S.doc[t.dataset.b] = t.checked; saveRun(); schedulePreview(); }
   if (t.id === 'anyway') { S.doc.buildAnyway = t.checked; saveRun(); }
+  if (t.id === 'showChanges') { S.doc.showChanges = t.checked; saveRun(); schedulePreview(); }
   if (t.id === 'aiOnConvert') localStorage.setItem('ai.onConvert', t.checked ? '1' : '0');
   if (t.id === 'restep' && t.value) ops.restep(t.value);
   if (t.dataset.stepop !== undefined && t.value) {
@@ -398,7 +422,7 @@ for (const ev of ['dragover', 'drop']) document.addEventListener(ev, async (e) =
   const h = it?.getAsFileSystemHandle ? await it.getAsFileSystemHandle().catch(() => null) : null;
   const f = e.dataTransfer.files[0]; if (f) openFile(f, h && h.kind === 'file' ? h : null);
 });
-window.CBS = { openFile, state: S };   // handy for testing from the console
+window.CBS = { openFile, state: S, renderAll };   // handy for testing from the console
 // model lists: on start, then checked hourly (and when the tab comes back) and fetched when a day old
 models.refreshStale();
 setInterval(() => models.refreshStale(), 3600000);
