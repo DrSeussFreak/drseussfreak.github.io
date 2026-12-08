@@ -1,12 +1,13 @@
 // Writes edited steps back into .ldr / .mpd / .io. Part lines stay untouched except parts a
 // build-check fix moved; step titles/text you changed go in as "0 !CBS TITLE/TEXT" comments.
-import { key } from './ldraw.js?v=20261208102416';
+import { key } from './ldraw.js?v=20261208104431';
 
 const oneLine = (s) => String(s).replace(/[\r\n]+/g, ' ');
 const refLines = (body) => body.split(/\r\n|\r|\n/).map((l) => l.trim()).filter((l) => l.startsWith('1 ') || l.startsWith('11 '));
 
-export function retoken(line, m) {
+export function retoken(line, m, color) {
   const t = line.split(/\s+/); const start = t[0] === '11' ? 5 : 2;
+  if (color != null && t[0] === '1') t[1] = String(color);
   if (t.length < start + 13) return line;
   const v = [m[12], m[13], m[14], m[0], m[4], m[8], m[1], m[5], m[9], m[2], m[6], m[10]];
   v.forEach((x, k) => { t[start + k] = (Math.abs(x) < 1e-9 ? 0 : x).toFixed(6); });
@@ -36,7 +37,7 @@ function section(raw, refs, specs, moved) {
   while (header.length && !header[header.length - 1].trim()) header.pop();
   const out = [...header];
   for (const s of specs) {
-    for (const i of [...s.parts, ...s.subs]) if (i >= 0 && i < refs.length) out.push(moved.has(i) ? retoken(refs[i], moved.get(i)) : refs[i]);
+    for (const i of [...s.parts, ...s.subs]) if (i >= 0 && i < refs.length) out.push(moved.has(i) ? retoken(refs[i], moved.get(i).m, moved.get(i).recolored ? moved.get(i).color : null) : refs[i]);
     if (s.title) out.push('0 !CBS TITLE ' + oneLine(s.title));
     if (s.text) out.push('0 !CBS TEXT ' + oneLine(s.text));
     out.push('0 STEP');
@@ -57,7 +58,7 @@ export function rewrite(text, b, doc) {
         return { parts: st.parts.map((p) => p.src), subs: st.subRefs || [],
           title: d && d.title !== d.autoTitle ? d.title : '', text: d && d.text !== d.autoText ? d.text : '' };
       });
-      const moved = new Map(); for (const st of mine) for (const p of st.parts) if (p.edited) moved.set(p.src, p.m);
+      const moved = new Map(); for (const st of mine) for (const p of st.parts) if (p.edited) moved.set(p.src, p);
       body = section(sec.body, refLines(sec.body), specs, moved);
     }
     if (isMPD && sec.name) out.push('0 FILE ' + sec.name, body, '0 NOFILE');

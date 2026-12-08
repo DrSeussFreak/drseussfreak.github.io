@@ -75,3 +75,6 @@ body.moc header #newProject { background: rgba(255,255,255,.14); }
 table.prices { width: 100%; border-collapse: collapse; font-size: 12px; margin: 6px 0; }
 table.prices td { padding: 3px 4px; border-top: 1px solid var(--line); vertical-align: top; }
 table.prices td:nth-child(n+2) { text-align: right; white-space: nowrap; }
+.report { margin: 8px 0; display: grid; gap: 4px; }
+.report .rrow { display: grid; grid-template-columns: 110px 1fr; gap: 6px; font-size: 12px; padding: 4px 6px; border-radius: 6px; background: #f3f6f2; }
+.report .rrow.bad { background: #fff4e5; }

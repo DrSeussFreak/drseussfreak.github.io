@@ -27,6 +27,12 @@ export function brickLinkXML(d) {
   return '<INVENTORY>\n' + lego(d).map((p) => `  <ITEM><ITEMTYPE>P</ITEMTYPE><ITEMID>${esc(p.blNumber || p.number)}</ITEMID>${p.blColor != null ? `<COLOR>${p.blColor}</COLOR>` : ''}<MINQTY>${p.qty}</MINQTY><CONDITION>N</CONDITION></ITEM>`).join('\n') + '\n</INVENTORY>\n';
 }
 
+/** Rebrickable part-list import file: Part,Color,Quantity with Rebrickable (LDraw-based) colour ids. */
+export function rebrickableCSV(d) {
+  return 'Part,Color,Quantity\n' + lego(d).map((p) => `${p.number},${p.ldrawColor ?? ''},${p.qty}`).join('\n') + '\n';
+}
+export const RB_IMPORT = 'https://rebrickable.com/my/lists/';
+
 /** Copies the wanted list and opens BrickLink's upload page. */
 export async function sendToBrickLink(d) {
   const ok = await copyText(brickLinkXML(d));
@@ -59,7 +65,9 @@ export async function rebrickableSignIn(key, username, password) {
   localStorage.setItem('rb.key', key); localStorage.setItem('rb.token', o.user_token); localStorage.setItem('rb.user', username);
   return o.user_token;
 }
-export function rebrickableSignOut() { localStorage.removeItem('rb.token'); localStorage.removeItem('rb.user'); }
+// sign-out ends the login but remembers who you are; the API key stays until you forget it
+export function rebrickableSignOut() { localStorage.removeItem('rb.token'); }
+export function rebrickableForgetKey() { localStorage.removeItem('rb.key'); localStorage.removeItem('rb.token'); }
 
 /** Makes a new Part List in your Rebrickable account with the guide's parts. Returns its web address. */
 export async function sendToRebrickable(d) {
