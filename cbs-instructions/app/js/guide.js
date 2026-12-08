@@ -1,7 +1,7 @@
 // Builds the guide (doc) from a model, and draws it as a CBS-branded PDF (US Letter landscape),
 // matching CBS-Button-Build-v1.0.pdf.
-import { key, color, partNumber } from './ldraw.js?v=20261203222147';
-import { Renderer3D } from './render3d.js?v=20261203222147';
+import { key, color, partNumber } from './ldraw.js?v=20261208093925';
+import { Renderer3D } from './render3d.js?v=20261208093925';
 
 const { PDFDocument, rgb } = window.PDFLib;
 
@@ -337,8 +337,10 @@ export async function renderPDF(d, pics, sourcePdfBytes = null) {
   };
   await infoAt(-1);
   // steps
+  d.stepPages = {};
   for (const [i, s] of steps.entries()) {
     begin();
+    if (s.modelStep) d.stepPages[s.modelStep] = pageNo;
     const n = steps.length;
     if (n > 32) {
       text(`STEP ${i + 1} OF ${n}`, 556, 36, 200, F.demi, 8, C.stepGray, { align: 'right', kern: 0.6 });
@@ -368,6 +370,17 @@ export async function renderPDF(d, pics, sourcePdfBytes = null) {
     }
     if (s.text) y += text(s.text, 40, y, 235, F.text, 9.4, C.body, { gap: 3 }) + 14;
     if (s.badge) { round(40, y, 150, 19.5, 9.75, C.blue); text(s.badge.toUpperCase(), 52, y + 6.3, 140, F.medium, 5.6, C.ink, { kern: 0.2 }); y += 32; }
+    // a fix accepted from the build check: say what changed, right on the page
+    if (d.showChanges !== false && (s.changes || []).length) {
+      const notes = s.changes.slice(0, 3);
+      const lines = notes.reduce((n, t) => n + wrap(t, F.text, 7.6, 211).length, 0);
+      const h = 22 + lines * 10.5 + (notes.length - 1) * 4;
+      round(40, y, 235, h, 6, rgb(0.99, 0.965, 0.89), C.gold, 1);
+      text('CHANGED', 52, y + 7, 200, F.demi, 7.5, rgb(0.6, 0.45, 0.12), { kern: 0.6 });
+      let ny = y + 18;
+      for (const t of notes) ny += text(t, 52, ny, 211, F.text, 7.6, C.body) + 4;
+      y += h + 12;
+    }
     const co = (s.callouts || [])[0];
     if (co && y < 400) { if (co.caption) text(co.caption, 40, 413, 200, F.text, 6.1, C.muted); round(40, 427, 206, 150, 8, C.white, C.gold, 1.2); await picture(co.pic, 50, 437, 186, 130, { maxScale: 4 }); }
     await picture(s.pic, 305, 62, 451, 512);

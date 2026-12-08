@@ -1,5 +1,5 @@
 // Model build: steps, sub-assemblies, clean-up, step sizes, build check. Mirrors the Mac app.
-import { key, M, parse, splitMPD, Library, color, partNumber } from './ldraw.js?v=20261203222147';
+import { key, M, parse, splitMPD, Library, color, partNumber } from './ldraw.js?v=20261208093925';
 
 let uid = 0;
 const newId = () => 'p' + (++uid) + '_' + Math.random().toString(36).slice(2, 7);
@@ -16,14 +16,50 @@ export async function readModelFile(file) {
   if (ext === 'io') {
     const buf = await file.arrayBuffer();
     let zip;
-    try { zip = await JSZip.loadAsync(buf); } catch { throw new Error('This .io file could not be opened as a zip.'); }
+    // newer Studio files are password-protected (with Studio's public password); JSZip can't read those
+    try { zip = await JSZip.loadAsync(buf); }
+    catch { try { zip = await decryptStudio(buf); } catch { throw new Error('This .io file could not be opened.'); } }
     const mf = zip.file('model.ldr');
-    if (!mf) throw new Error('This .io has no model.ldr inside (it may be password-protected). Export it from Studio as .ldr and open that.');
+    if (!mf) throw new Error('This .io has no model.ldr inside. Export it from Studio as .ldr and open that.');
     const main = await mf.async('string');
     const g = zip.file('model2.ldr');
     return { main, geometry: g ? await g.async('string') : null, zip, buf };
   }
   return { main: await file.text(), geometry: null, zip: null };
+}
+
+// ---- Studio's password-protected .io files (traditional PKWARE "ZipCrypto") ----
+const CRC = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+const crc1 = (c, b) => (CRC[(c ^ b) & 0xff] ^ (c >>> 8)) >>> 0;
+async function inflateRaw(bytes) {
+  const s = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+  return new Uint8Array(await new Response(s).arrayBuffer());
+}
+/** Reads every entry of an encrypted Studio .io into a fresh (unencrypted) JSZip. */
+async function decryptStudio(buf, password = 'soho0909') {
+  const v = new DataView(buf), u8 = new Uint8Array(buf);
+  let eocd = -1; for (let i = buf.byteLength - 22; i >= 0; i--) if (v.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
+  if (eocd < 0) throw new Error('This .io file could not be opened as a zip.');
+  const count = v.getUint16(eocd + 10, true); let p = v.getUint32(eocd + 16, true);
+  const out = new JSZip();
+  for (let k = 0; k < count; k++) {
+    const flags = v.getUint16(p + 8, true), method = v.getUint16(p + 10, true), csize = v.getUint32(p + 20, true);
+    const nlen = v.getUint16(p + 28, true), xlen = v.getUint16(p + 30, true), clen = v.getUint16(p + 32, true), loff = v.getUint32(p + 42, true);
+    const name = new TextDecoder().decode(u8.subarray(p + 46, p + 46 + nlen));
+    p += 46 + nlen + xlen + clen;
+    const start = loff + 30 + v.getUint16(loff + 26, true) + v.getUint16(loff + 28, true);
+    let data = u8.slice(start, start + csize);
+    if (flags & 1) {
+      let k0 = 305419896, k1 = 591751049, k2 = 878082192;
+      const upd = (c) => { k0 = crc1(k0, c); k1 = (Math.imul((k1 + (k0 & 0xff)) >>> 0, 134775813) + 1) >>> 0; k2 = crc1(k2, k1 >>> 24); };
+      for (const ch of password) upd(ch.charCodeAt(0));
+      for (let i = 0; i < data.length; i++) { const t = (k2 | 2) & 0xffff; const c = data[i] ^ ((Math.imul(t, t ^ 1) >>> 8) & 0xff); data[i] = c; upd(c); }
+      data = data.subarray(12);   // the 12-byte encryption header
+    }
+    if (method === 8) data = await inflateRaw(data); else if (method !== 0) continue;
+    if (!name.endsWith('/')) out.file(name, data);
+  }
+  return out;
 }
 
 const kindKey = (p) => `${p.file.toLowerCase()}|${p.color}`;
@@ -365,6 +401,16 @@ export class ModelBuild {
           const bb = ctx[c].box;
           if (s.p[0] < bb.lo[0] - 1 || s.p[0] > bb.hi[0] + 1 || s.p[1] < bb.lo[1] - 2 || s.p[1] > bb.hi[1] + 2 || s.p[2] < bb.lo[2] - 1 || s.p[2] > bb.hi[2] + 1) continue;
           if (receives(bb, s.p, s.d)) { held[a]++; held[c]++; links[a].add(c); links[c].add(a); break; }
+        }
+      }
+      // pins, bars and clips pushed into another part (a flame in a candle) hold it too
+      for (let a = 0; a < n; a++) {
+        if (links[a].size) continue;
+        const A = ctx[a].box;
+        for (let c = 0; c < n; c++) {
+          if (c === a) continue; const B = ctx[c].box;
+          const o = [0, 1, 2].map((i) => Math.min(A.hi[i], B.hi[i]) - Math.max(A.lo[i], B.lo[i]));
+          if (o[0] > 1 && o[2] > 1 && o[1] > 4.5) { held[a]++; held[c]++; links[a].add(c); links[c].add(a); break; }
         }
       }
       const parent = ctx.map((_, i) => i);
