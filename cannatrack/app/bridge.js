@@ -66,12 +66,41 @@ window.ctWeb = (() => {
       try { v == null ? localStorage.removeItem('cannatrack.' + k) : localStorage.setItem('cannatrack.' + k, v); } catch (_) {}
     },
     setUnsaved(v) { unsaved = v; },
-    setRealIcon(real) {
-      const suffix = real ? '-real' : '';
+    // Tab icon and title follow Settings → Hide the app: '' = health (default files), 'notes', 'planner', 'real' = CannaTrack.
+    setAppIcon(suffix, title) {
       document.querySelectorAll('link[rel="icon"], link[rel="apple-touch-icon"]').forEach(l => {
-        const base = (l.getAttribute('href') || '').replace(/-real(?=\.png)/, '');
-        l.setAttribute('href', base.replace(/\.png$/, suffix + '.png'));
+        const base = (l.getAttribute('href') || '').replace(/-(real|notes|planner)(?=\.png)/, '');
+        l.setAttribute('href', suffix ? base.replace(/\.png$/, '-' + suffix + '.png') : base);
       });
+      document.title = title;
+    },
+    // Device sign-in (Touch ID, Windows Hello, phone screen lock) as an extra way to unlock. Only a local gate in front of
+    // the PIN: the browser's own check (user verification) is what matters, nothing is sent anywhere.
+    deviceAuthName() { return window.__ctDeviceAuth || null; },
+    async deviceAuth(setup) {
+      const KEY = 'cannatrack.lock.cred';
+      const rnd = n => crypto.getRandomValues(new Uint8Array(n));
+      const b64 = b => btoa(String.fromCharCode(...new Uint8Array(b)));
+      const unb64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+      try {
+        let id = localStorage.getItem(KEY);
+        if (setup || !id) {
+          const cred = await navigator.credentials.create({ publicKey: {
+            challenge: rnd(32), rp: { name: 'App unlock' },
+            user: { id: rnd(16), name: 'App unlock', displayName: 'App unlock' },
+            pubKeyCredParams: [{ type: 'public-key', alg: -7 }, { type: 'public-key', alg: -257 }],
+            authenticatorSelection: { authenticatorAttachment: 'platform', userVerification: 'required', residentKey: 'discouraged' },
+            timeout: 60000 } });
+          if (!cred) return false;
+          localStorage.setItem(KEY, b64(cred.rawId));
+          return true;
+        }
+        const a = await navigator.credentials.get({ publicKey: {
+          challenge: rnd(32), allowCredentials: [{ type: 'public-key', id: unb64(id) }], userVerification: 'required', timeout: 60000 } });
+        if (!a) return false;
+        const flags = new Uint8Array(a.response.authenticatorData)[32];
+        return (flags & 4) !== 0;   // UV: the device checked it's the owner
+      } catch (_) { return false; }
     },
     isVisible() { return document.visibilityState === 'visible'; },
     onVisibility(cb) { document.addEventListener('visibilitychange', () => cb(document.visibilityState === 'visible')); },
@@ -185,4 +214,14 @@ window.ctWeb = (() => {
     },
   };
   return api;
+})();
+
+(function () {
+  try {
+    if (window.PublicKeyCredential && PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable)
+      PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable().then(ok => {
+        if (ok) window.__ctDeviceAuth = /Mac|iPhone|iPad/.test(navigator.userAgent) ? 'Touch ID / Face ID or your device password'
+          : /Android/.test(navigator.userAgent) ? 'fingerprint, face or screen lock' : 'this device\'s sign-in (Windows Hello…)';
+      });
+  } catch (_) {}
 })();
