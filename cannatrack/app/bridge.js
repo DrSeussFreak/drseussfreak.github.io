@@ -66,6 +66,15 @@ window.ctWeb = (() => {
       try { v == null ? localStorage.removeItem('cannatrack.' + k) : localStorage.setItem('cannatrack.' + k, v); } catch (_) {}
     },
     setUnsaved(v) { unsaved = v; },
+    setRealIcon(real) {
+      const suffix = real ? '-real' : '';
+      document.querySelectorAll('link[rel="icon"], link[rel="apple-touch-icon"]').forEach(l => {
+        const base = (l.getAttribute('href') || '').replace(/-real(?=\.png)/, '');
+        l.setAttribute('href', base.replace(/\.png$/, suffix + '.png'));
+      });
+    },
+    isVisible() { return document.visibilityState === 'visible'; },
+    onVisibility(cb) { document.addEventListener('visibilitychange', () => cb(document.visibilityState === 'visible')); },
     openUrl(u) { if (u.startsWith('mailto:')) { const a = document.createElement('a'); a.href = u; a.click(); } else window.open(u, '_blank', 'noopener'); },
     setWake(on) {
       wantWake = on;
