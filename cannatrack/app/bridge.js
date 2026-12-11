@@ -220,8 +220,13 @@ window.ctWeb = (() => {
   try {
     if (window.PublicKeyCredential && PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable)
       PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable().then(ok => {
-        if (ok) window.__ctDeviceAuth = /Mac|iPhone|iPad/.test(navigator.userAgent) ? 'Touch ID / Face ID or your device password'
-          : /Android/.test(navigator.userAgent) ? 'fingerprint, face or screen lock' : 'this device\'s sign-in (Windows Hello…)';
+        if (!ok) return;
+        const ua = navigator.userAgent, touch = navigator.maxTouchPoints > 1;
+        window.__ctDeviceAuth = /iPhone|iPad/.test(ua) || (/Macintosh/.test(ua) && touch) ? 'Face ID, Touch ID or your passcode'
+          : /Macintosh|Mac OS/.test(ua) ? 'Touch ID, Apple Watch or your Mac password'
+          : /Android/.test(ua) ? 'face, fingerprint or screen lock'
+          : /Windows/.test(ua) ? 'Windows Hello (face, fingerprint or PIN)'
+          : 'this device\'s sign-in (face, fingerprint or PIN)';
       });
   } catch (_) {}
 })();
