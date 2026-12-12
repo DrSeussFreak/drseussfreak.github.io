@@ -69,7 +69,7 @@ window.ctWeb = (() => {
     // Tab icon and title follow Settings → Hide the app: '' = health (default files), 'notes', 'planner', 'real' = CannaTrack.
     setAppIcon(suffix, title) {
       document.querySelectorAll('link[rel="icon"], link[rel="apple-touch-icon"]').forEach(l => {
-        const base = (l.getAttribute('href') || '').replace(/-(real|notes|planner)(?=\.png)/, '');
+        const base = l.dataset.base ||= (l.getAttribute('href') || '').replace(/-real(?=\.png)/, '');
         l.setAttribute('href', suffix ? base.replace(/\.png$/, '-' + suffix + '.png') : base);
       });
       document.title = title;
