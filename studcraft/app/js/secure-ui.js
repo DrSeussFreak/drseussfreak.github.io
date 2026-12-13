@@ -1,6 +1,7 @@
 // The encrypted Drive panel. Passphrases live only in their input fields and are cleared after use.
 import { allSelected, createSelection, plural } from './bulk-select.js';
 import { DRIVE_WEB_CLIENT_ID } from './drive-config.js';
+import { PICKER_APP_ID, pickDriveFolder, pickerKey } from './drive-picker.js';
 import { DriveError, createDriveRest, createGisAuth } from './drive-rest.js';
 import { LOST_PASSPHRASE_WARNING, MIN_PASSPHRASE, SecureError, passphraseProblem, randomId, toHex } from './secure-format.js';
 import { AutoSaver, createQueue } from './secure-sync.js';
@@ -11,6 +12,9 @@ const STEP = { 'needs-setup': 'setup', 'needs-join': 'unlock', synced: 'ready' }
 const SYNC_EVERY_MS = 5 * 60 * 1000;
 export const SAMPLE_NOT_SAVED = "Samples aren't saved. Open your own image to make something you can save.";
 const PREF = 'studcraft.secureAutosave';
+/** The Drive folder picked on this browser profile. Not secret: a Drive folder id. */
+const FOLDER_KEY = 'driveFolder';
+export const NO_FOLDER_TEXT = "StudCraft can't see your App Backups folder in Google Drive. Pick it, or make a new one. Nothing was changed.";
 const IMAGE_PREF = 'studcraft.secureImage';
 
 export function scopedKv(kv, owner) {
@@ -37,14 +41,15 @@ const friendly = (e) => {
     if (e.kind === 'auth') return 'Reconnect Google Drive and try again.';
     if (e.kind === 'offline') return 'You appear to be offline.';
     if (e.kind === 'retry') return 'Google Drive is busy. Try again shortly.';
+    if (e.kind === 'nofolder') return NO_FOLDER_TEXT;
     const detail = [e.status ? `HTTP ${e.status}` : '', e.reason].filter(Boolean).join(', ');
     return `Google Drive could not finish that.${detail ? ` (${detail})` : ''}`;
   }
   return 'That did not finish. Nothing was changed.';
 };
 
-export function createSecurePanel({ host, el, kv, durable, prefs, notify, snapshot, applyProject, library, deleteOriginal, onOpened = () => {}, onSaveState = () => {}, isSample = () => false, clientId = DRIVE_WEB_CLIENT_ID }) {
-  const ui = { step: 'intro', message: '', error: false, projects: null, unreadable: 0, confirm: null, verified: [], move: null, status: 'off', detail: '', busy: false, changing: false, recovery: null, hasLegacy: false, historyOf: null, copies: null, copy: null, copyProjects: [] };
+export function createSecurePanel({ host, el, kv, durable, prefs, notify, snapshot, applyProject, library, deleteOriginal, onOpened = () => {}, onSaveState = () => {}, isSample = () => false, clientId = DRIVE_WEB_CLIENT_ID, picker = pickDriveFolder, loadPickerKey = pickerKey }) {
+  const ui = { needsFolder: false, step: 'intro', message: '', error: false, projects: null, unreadable: 0, confirm: null, verified: [], move: null, status: 'off', detail: '', busy: false, changing: false, recovery: null, hasLegacy: false, historyOf: null, copies: null, copy: null, copyProjects: [] };
   let project = null;
   // Nothing is saved until the person names it with Save. A named project's later changes sync on their own.
   let named = false; let name = null;
@@ -61,9 +66,43 @@ export function createSecurePanel({ host, el, kv, durable, prefs, notify, snapsh
   async function work(text, task) {
     if (ui.busy) return;
     ui.busy = true; say(text);
-    try { await task(); } catch (e) { ui.busy = false; say(friendly(e), true); return; }
+    try { await task(); } catch (e) { ui.busy = false; if (e?.kind === 'nofolder') ui.needsFolder = true; say(friendly(e), true); return; }
     ui.busy = false; render();
   }
+
+  const makeDrive = () => createDriveRest({
+    getToken: (refresh, stale) => auth.getToken(refresh, stale),
+    rememberedFolder: async () => { try { return await kv.get(FOLDER_KEY); } catch { return null; } },
+    rememberFolder: (id) => kv.set(FOLDER_KEY, id),
+  });
+
+  /** Google only lets StudCraft see folders it made, so the person points it at the App Backups another app made. */
+  const chooseDriveFolder = () => work("Opening Google's folder picker…", async () => {
+    if (!auth) throw new DriveError('fatal');
+    const key = await loadPickerKey();
+    if (!key) throw new DriveError('fatal', 0, 'pickerNotConfigured');
+    if (!auth.connected()) await auth.connect();
+    drive ??= makeDrive();
+    const id = await picker({ token: await auth.getToken(false), key, appId: PICKER_APP_ID });
+    if (!id) { ui.message = 'No folder was picked. Nothing was changed.'; ui.error = false; return; }
+    await drive.useFolder(id);
+    ui.needsFolder = false;
+    ui.message = 'StudCraft will save to App Backups / StudCraft. Try again now.'; ui.error = false;
+  });
+
+  const makeNewBackupsFolder = () => work('…', async () => {
+    if (!auth) throw new DriveError('fatal');
+    if (!auth.connected()) await auth.connect();
+    drive ??= makeDrive();
+    drive.allowNewBackupsFolder();
+    ui.needsFolder = false;
+    ui.message = 'A new App Backups folder will be made the next time StudCraft saves. Try again now.'; ui.error = false;
+  });
+
+  /** Shown when Google Drive shows StudCraft no App Backups folder (per-file access hides folders other apps made). */
+  const folderChooser = () => el('div', { class: 'secure-conflict', id: 'driveFolderChooser' },
+    el('p', { class: 'secure-warning', text: "Google only lets StudCraft see Drive folders it made itself, so it can't see an App Backups folder another app made. Pick yours in Google's folder picker (App Backups › StudCraft if it's there), or make a new App Backups." }),
+    el('div', { class: 'btn-row' }, button('Pick App Backups in Google Drive…', chooseDriveFolder, 'btn', { id: 'driveFolderPick' }), button('Make a new App Backups', makeNewBackupsFolder, 'btn ghost', { id: 'driveFolderNew' })));
 
   function makeSaver() {
     saver?.disable();
@@ -79,7 +118,7 @@ export function createSecurePanel({ host, el, kv, durable, prefs, notify, snapsh
   async function connect() {
     await work('Waiting for Google…', async () => {
       await auth.connect();
-      drive = createDriveRest({ getToken: (refresh, stale) => auth.getToken(refresh, stale) });
+      drive = makeDrive();
       const owner = await ownerHash(await drive.ownerId());
       sync = new SharedSync({ drive, kv: ownerKv(kv, owner), device: 'web' });
       await sync.restoreCachedKey();
@@ -363,12 +402,13 @@ export function createSecurePanel({ host, el, kv, durable, prefs, notify, snapsh
   }
 
   function render() {
-    host.replaceChildren(
+    host.replaceChildren(...[
       el('div', { class: 'row-between' }, el('h2', { text: 'Encrypted Drive saves' }), el('span', { id: 'secureStatus', class: 'pill', 'data-state': ui.status, text: STATUS[ui.status] })),
       durable ? null : el('p', { class: 'hint', text: 'This browser is blocking private storage, so drafts and queued saves last only until this tab closes.' }),
+      ui.needsFolder ? folderChooser() : null,
       ...body().filter(Boolean),
       el('p', { id: 'secureMessage', class: `hint${ui.error ? ' secure-error' : ''}`, role: 'status', text: ui.message }),
-    );
+    ].filter(Boolean));
   }
 
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') saver?.flush(); else tick(); });
@@ -388,11 +428,16 @@ export function createSecurePanel({ host, el, kv, durable, prefs, notify, snapsh
       render();
     },
     prepareDrive: () => auth?.prepare(),
+    /** The settings backup hit the same missing folder. */
+    noteNoFolder() { ui.needsFolder = true; render(); },
+    /** For Settings: opens the picker (or agrees to a new App Backups) and returns what happened. */
+    async chooseDriveFolder() { await chooseDriveFolder(); return { message: ui.message, error: ui.error, needsFolder: ui.needsFolder }; },
+    async makeNewBackupsFolder() { await makeNewBackupsFolder(); return { message: ui.message, error: ui.error, needsFolder: ui.needsFolder }; },
     /** Connects from a click and returns the Drive client and this account's private store, for the settings backup. */
     async settingsDrive() {
       if (!auth) throw new DriveError('fatal');
       if (!auth.connected()) await auth.connect();
-      drive ??= createDriveRest({ getToken: (refresh, stale) => auth.getToken(refresh, stale) });
+      drive ??= makeDrive();
       return { drive, kv: ownerKv(kv, await ownerHash(await drive.ownerId())) };
     },
     touch: () => { if (named) saver?.touch(); },

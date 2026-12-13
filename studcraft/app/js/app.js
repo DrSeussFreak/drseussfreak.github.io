@@ -15,7 +15,7 @@ import { createEditor, packGrid, readDraft, unpackGrid } from './editor.js';
 import { MAX_IMAGE_BYTES, toB64 } from './secure-format.js';
 import { createDraftStore } from './secure-sync.js';
 import { createBestKv } from './secure-store.js';
-import { SAMPLE_NOT_SAVED, createSecurePanel } from './secure-ui.js';
+import { NO_FOLDER_TEXT, SAMPLE_NOT_SAVED, createSecurePanel } from './secure-ui.js';
 import { StaleBackupError, backupVault, fetchVault, listVaults, markVaultRestored, trashVaults } from './settings-drive.js';
 import { createExtras } from './extras.js';
 import { createModelCatalog, title as modelTitle } from './model-lists.js';
@@ -97,7 +97,7 @@ function applyTheme(theme) {
 }
 
 /* ---------- tabs ---------- */
-const TABS = ['studio', 'parts', 'guide', 'export', 'ai', 'library'];
+const TABS = ['studio', 'parts', 'guide', 'export', 'ai', 'library', 'settings'];
 function showTab(name) {
   for (const t of TABS) {
     $(`tab-${t}`).hidden = t !== name;
@@ -211,7 +211,14 @@ async function loadSample(sample, then) {
 /* ---------- settings ---------- */
 function readInt(id, fallback) {
   const v = Number.parseInt($(id).value, 10);
-  return Number.isFinite(v) ? side(v) : fallback;
+  return Number.isFinite(v) ? fitBacking(side(v)) : fallback;
+}
+
+/** Baseplate backings go in whole baseplates (MosaicLimits.fit): nearest multiple of the side, at least one. */
+function fitBacking(v) {
+  const s = state.catalog?.backings.find((b) => b.id === $('backing').value)?.side ?? 0;
+  if (!s) return v;
+  return Math.min(Math.floor(MAX_SIDE / s) * s, Math.max(s, Math.round(v / s) * s));
 }
 
 const readConfig = () => ({
@@ -280,9 +287,61 @@ function renderPlate() {
     return el('button', { type: 'button', class: 'plate-swatch', role: 'radio', title: `${name(id)} plate`, 'aria-label': `${name(id)} plate`, 'aria-checked': String(isManual && manual === id), onclick: () => extras.setPlate(id) }, face);
   });
   $('plateSwatches').replaceChildren(match, ...buttons);
+  $('plateLabel').textContent = backing?.side ? 'Baseplate color' : 'Plate color';
+  renderPlateMix(backing, choices, isManual ? manual : matched, dot, name);
   $('plateShow').checked = show;
   const saved = r?.plateSaved ?? 0;
   $('plateHint').textContent = !show ? 'Every stud gets a piece.' : saved > 0 ? `Saves ${saved.toLocaleString('en-US')} studs. Studs in the plate color are left off.` : 'Studs in the plate color are left off.';
+}
+
+/** Mixed colors: a map of the plates, each picked on its own. Unpicked plates use the color above. */
+const plateMix = { open: false, pick: -1 };
+function renderPlateMix(backing, choices, base, dot, name) {
+  const side = backing?.side || 16;
+  const cols = Math.max(1, Math.ceil(readInt('gridW', 32) / side));
+  const rows = Math.max(1, Math.ceil(readInt('gridH', 32) / side));
+  const n = cols * rows;
+  $('plateMixPanel').hidden = n <= 1 || n > 256;
+  if ($('plateMixPanel').hidden) return;
+  const saved = extras.mix();
+  const mix = saved.length === n ? saved : new Array(n).fill(0);
+  const mixed = mix.some((v) => v !== 0);
+  const kind = backing?.side ? 'baseplate' : 'plate';
+  const on = mixed || plateMix.open;
+  $('plateMixOn').checked = on;
+  $('plateMixHint').textContent = `Pick a color for each ${kind}. The rest use the color above.`;
+  for (const id of ['plateMixGrid', 'plateMixPick', 'plateMixSwatches']) $(id).hidden = !on;
+  $('plateMixReset').hidden = !mixed;
+  if (!on) return;
+  const size = Math.max(10, Math.min(36, Math.floor(260 / Math.max(cols, rows))));
+  const label = (k) => `${kind[0].toUpperCase()}${kind.slice(1)} ${String.fromCharCode(65 + Math.min(Math.floor(k / cols), 25))}${(k % cols) + 1}`;
+  const cells = mix.map((own, k) => {
+    const face = el('canvas', { width: String(size), height: String(size), 'aria-hidden': 'true' });
+    const c = state.colors.get(own || base);
+    const g = face.getContext('2d');
+    if (c && g) { g.fillStyle = `rgb(${c.r},${c.g},${c.b})`; g.fillRect(0, 0, size, size); }
+    return el('button', {
+      type: 'button', class: own ? 'own' : '', 'aria-pressed': String(plateMix.pick === k),
+      title: `${label(k)}: ${name(own || base)}`, 'aria-label': `${label(k)}, ${name(own || base)}`,
+      onclick: () => { plateMix.pick = k; renderPlate(); },
+    }, face);
+  });
+  // One row element per plate row, so the layout needs no inline style.
+  const rowEls = [];
+  for (let r = 0; r < rows; r++) rowEls.push(el('div', { class: 'plate-mix-row' }, ...cells.slice(r * cols, r * cols + cols)));
+  $('plateMixGrid').replaceChildren(...rowEls);
+  const k = plateMix.pick;
+  if (k < 0 || k >= n) {
+    $('plateMixPick').textContent = `Click a ${kind} to change its color. Rows are lettered from the top, columns numbered from the left.`;
+    $('plateMixSwatches').replaceChildren();
+    return;
+  }
+  $('plateMixPick').textContent = `${label(k)}: pick its color.`;
+  const set = (id) => { const m = [...mix]; m[k] = id; extras.setMix(m); };
+  $('plateMixSwatches').replaceChildren(
+    el('button', { type: 'button', class: 'plate-match', role: 'radio', 'aria-checked': String(mix[k] === 0), onclick: () => set(0) }, el('span', { text: 'Same as above' })),
+    ...choices.map((id) => el('button', { type: 'button', class: 'plate-swatch', role: 'radio', title: name(id), 'aria-label': name(id), 'aria-checked': String(mix[k] === id), onclick: () => set(id) }, dot(id, 24, 'plate-dot'))),
+  );
 }
 
 /** Frame on or off and its color. A flat mosaic needs a backing to hold a frame. */
@@ -305,6 +364,8 @@ function renderFrame() {
   };
   const name = (id) => state.colors.get(id)?.name ?? 'frame';
   $('frameSwatches').hidden = color === null || !supported;
+  $('frameHangerRow').hidden = color === null || !supported || wall;
+  $('frameHanger').checked = extras.hanger();
   $('frameSwatches').replaceChildren(...choices.map((id) => el('button', {
     type: 'button', class: 'plate-swatch', role: 'radio', title: `${name(id)} frame`, 'aria-label': `${name(id)} frame`,
     'aria-checked': String(color === id), onclick: () => extras.setFrame(id),
@@ -312,7 +373,7 @@ function renderFrame() {
   const parts = state.result?.frameParts ? ` ${state.result.frameParts} parts.` : '';
   $('frameHint').textContent = !supported ? 'Pick a backing first: a frame needs something to hold on to.'
     : wall ? `Plinth, sides and top course in bricks, with a tile cap.${parts}`
-    : backing === 'BASEPLATES_32X32' ? `A brick wall on the baseplates' outer studs, crossing every seam. Inner baseplates are held only by their neighbors.${parts}`
+    : backing === 'BASEPLATES_32X32' || backing === 'BASEPLATES_48X48' ? `Clamps the baseplate edges from both sides so it can hang, with a brick wall on top. Inner seams need plates across them on top.${parts}`
     : backing === 'TECHNIC_FRAMES_16X16' ? `Plates lock the back edge and seams; a two-brick wall stands 2 plates proud.${parts}`
     : `Plates lock the back edge and every seam; a brick wall stands 2 plates proud.${parts}`;
 }
@@ -552,6 +613,74 @@ function download(text, name, type) {
   setTimeout(() => URL.revokeObjectURL(url), 10_000);
 }
 
+/* ---------- Frame Maker: just a frame, any size ---------- */
+const frameMaker = { color: null, kit: null, seq: 0 };
+
+function setupFrameMaker() {
+  $('frameMakerOpen').addEventListener('click', openFrameMaker);
+  $('fmDone').addEventListener('click', () => $('frameMakerDialog').close());
+  for (const id of ['fmW', 'fmH', 'fmCourses', 'fmCap', 'fmHang']) $(id).addEventListener('input', renderFrameMaker);
+  $('fmCopyXml').addEventListener('click', () => frameMaker.kit && copy(frameMaker.kit.xml, 'BrickLink wanted list copied. On BrickLink: Want > Upload, then paste.'));
+  $('fmCopyText').addEventListener('click', () => frameMaker.kit && copy(frameMaker.kit.text, 'Parts list copied.'));
+  $('fmPdf').addEventListener('click', async () => {
+    const kit = frameMaker.kit;
+    if (!kit) return;
+    try {
+      const bytes = await callWorker('frameKitPdf', { width: kit.width, height: kit.height, color: frameMaker.color, courses: Number($('fmCourses').value), cap: $('fmCap').checked, hangable: $('fmHang').checked });
+      const url = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }));
+      const link = el('a', { href: url, download: nextName(`studcraft_frame_${kit.width}x${kit.height}_instructions.pdf`) });
+      document.body.append(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 30_000);
+    } catch {
+      notify('StudCraft could not make that file.', true);
+    }
+  });
+}
+
+function openFrameMaker() {
+  const colors = state.catalog?.frameColors ?? [11];
+  if (frameMaker.color === null) frameMaker.color = colors[0];
+  $('frameMakerDialog').showModal();
+  renderFrameMaker();
+}
+
+async function renderFrameMaker() {
+  const fmSide = (id) => Math.min(MAX_SIDE, Math.max(4, Number.parseInt($(id).value, 10) || 4));
+  const w = fmSide('fmW');
+  const h = fmSide('fmH');
+  const r = state.result;
+  const quicks = [
+    ...(r ? [[`This mosaic (${r.width}x${r.height})`, r.width, r.height]] : []),
+    ['32x32 baseplate', 32, 32], ['48x48 baseplate', 48, 48], ['2x2 of 32x32', 64, 64], ['2x2 of 48x48', 96, 96], ['16x16 plate', 16, 16],
+  ];
+  $('fmQuick').replaceChildren(...quicks.map(([label, qw, qh]) => el('button', {
+    type: 'button', text: label, 'aria-pressed': String(w === qw && h === qh),
+    onclick: () => { $('fmW').value = qw; $('fmH').value = qh; renderFrameMaker(); },
+  })));
+  const name = (id) => state.colors.get(id)?.name ?? `Color ${id}`;
+  $('fmColorName').textContent = name(frameMaker.color);
+  $('fmColors').replaceChildren(...(state.catalog?.frameColors ?? []).map((id) => {
+    const face = el('canvas', { width: '24', height: '24', class: 'plate-dot', 'aria-hidden': 'true' });
+    const c = state.colors.get(id);
+    const g = face.getContext('2d');
+    if (c && g) { g.fillStyle = `rgb(${c.r},${c.g},${c.b})`; g.beginPath(); g.arc(12, 12, 12, 0, Math.PI * 2); g.fill(); }
+    return el('button', {
+      type: 'button', class: 'plate-swatch', role: 'radio', title: name(id), 'aria-label': name(id),
+      'aria-checked': String(frameMaker.color === id), onclick: () => { frameMaker.color = id; renderFrameMaker(); },
+    }, face);
+  }));
+  const seq = ++frameMaker.seq;
+  const kit = JSON.parse(await callWorker('frameKit', { width: w, height: h, color: frameMaker.color, courses: Number($('fmCourses').value), cap: $('fmCap').checked, hangable: $('fmHang').checked }));
+  if (seq !== frameMaker.seq) return;
+  frameMaker.kit = kit;
+  const cm = (s) => (s * 0.8).toFixed(1);
+  $('fmSize').textContent = `Goes around ${kit.width} x ${kit.height} studs. Outside ${kit.outsideWidth} x ${kit.outsideHeight} studs (${cm(kit.outsideWidth)} x ${cm(kit.outsideHeight)} cm). Shows ${kit.width - 2} x ${kit.height - 2} studs inside.`;
+  $('fmTotal').textContent = `${kit.parts} parts · about $${kit.pab.toFixed(2)} at LEGO Pick a Brick, $${kit.bricklink.toFixed(2)} on BrickLink`;
+  $('fmLines').replaceChildren(...kit.lines.map((l) => el('li', { text: `${l.qty} x ${l.name} (${l.part})${l.color ? `, ${l.color}` : ''}` })));
+}
+
 async function copy(text, message) {
   try {
     await navigator.clipboard.writeText(text);
@@ -574,6 +703,7 @@ const PRO_EXPORTS = [
   { id: 'STUDIO_IO', title: 'BrickLink Studio (.io)', text: 'Model with parts, colors, backing, and build steps.', type: 'application/octet-stream' },
   { id: 'LDRAW_LDR', title: 'LDraw model (.ldr)', text: 'Plain LDraw with build steps.', type: 'text/plain' },
   { id: 'LDRAW_MPD', title: 'LDraw multi-part (.mpd)', text: 'Separate backing and surface submodels.', type: 'text/plain' },
+  { id: 'FRAME_PDF', title: 'Frame-only instructions PDF', text: 'Just the frame: parts list and one page per course, with the plates outlined.', type: 'application/pdf', frame: true },
 ];
 
 async function downloadPro(item, button) {
@@ -598,10 +728,14 @@ async function downloadPro(item, button) {
 function renderExports() {
   const c = state.catalog;
   if (!$('proList').childElementCount) {
-    $('proList').replaceChildren(...PRO_EXPORTS.map((item) => el('div', { class: 'list-item' },
+    $('proList').replaceChildren(...PRO_EXPORTS.map((item) => el('div', { class: 'list-item', ...(item.frame ? { 'data-frame-only': '1' } : {}) },
       el('div', {}, el('strong', { text: item.title }), el('p', { text: item.text })),
       el('div', { class: 'list-actions' }, el('button', { class: 'btn ghost', type: 'button', text: 'Download', 'data-pro': item.id, onclick: (e) => downloadPro(item, e.currentTarget) })))));
   }
+  const framed = Boolean(state.result?.frameParts);
+  for (const row of $('proList').querySelectorAll('[data-frame-only]')) row.hidden = !framed;
+  const pdfRow = $('proList').querySelector('[data-pro="INSTRUCTIONS_PDF"]')?.closest('.list-item')?.querySelector('strong');
+  if (pdfRow) pdfRow.textContent = framed ? 'Building instructions PDF (mosaic + frame)' : 'Building instructions PDF';
   $('csvList').replaceChildren(...c.csvFormats.map((f) => el('div', { class: 'list-item' },
     el('div', {}, el('strong', { text: f.title }), el('p', { text: f.description })),
     el('div', { class: 'list-actions' }, el('button', { class: 'btn ghost', type: 'button', text: 'Download CSV', 'data-csv': f.id, onclick: async () => {
@@ -1042,7 +1176,23 @@ function sealSettings(passphrase) {
   }, passphrase);
 }
 
-const driveBackupError = (e) => (e?.kind === 'offline' ? 'You appear to be offline. Nothing was changed.' : e?.kind === 'auth' ? 'Google Drive access was not granted. Nothing was changed.' : 'Google Drive could not finish that. Nothing was changed.');
+function driveBackupError(e) {
+  if (e?.kind === 'nofolder') { $('backupNoFolder').hidden = false; secure?.noteNoFolder(); return NO_FOLDER_TEXT; }
+  return e?.kind === 'offline' ? 'You appear to be offline. Nothing was changed.' : e?.kind === 'auth' ? 'Google Drive access was not granted. Nothing was changed.' : 'Google Drive could not finish that. Nothing was changed.';
+}
+
+/** Google only lets StudCraft see Drive folders it made, so the person points it at their App Backups folder. */
+async function driveFolderAction(action) {
+  for (const id of ['pickDriveFolder', 'backupNewFolder']) $(id).disabled = true;
+  try {
+    const out = await secure[action]();
+    $('driveFolderStatus').textContent = out.message;
+    $('driveFolderStatus').classList.toggle('secure-error', !!out.error);
+    $('backupNoFolder').hidden = !out.needsFolder;
+  } finally {
+    for (const id of ['pickDriveFolder', 'backupNewFolder']) $(id).disabled = false;
+  }
+}
 let staleBackup = null;
 
 function clearStaleBackup() {
@@ -1592,6 +1742,7 @@ async function runAi(mode) {
 /* ---------- wiring ---------- */
 function wire() {
   for (const t of TABS) $(`tabbtn-${t}`).addEventListener('click', () => showTab(t));
+  $('aiOpenSettings').addEventListener('click', () => showTab('settings'));
   $('themeBtn').addEventListener('click', () => {
     const next = THEMES[(THEMES.indexOf($('themeBtn').dataset.theme) + 1) % THEMES.length];
     applyTheme(next);
@@ -1615,13 +1766,19 @@ function wire() {
   for (const id of ['style', 'backing', 'palette', 'rarity', 'dither', 'legal']) $(id).addEventListener('change', () => scheduleConvert(true));
   // Choosing a build style goes back to that style's own part.
   $('style').addEventListener('change', () => { extras?.setStudPart(null); rebrickable?.renderPicker(); });
+  // Baseplate backings go in whole baseplates: refit the size when the backing changes.
+  $('backing').addEventListener('change', () => { setSize(readInt('gridW', 32), readInt('gridH', 32)); syncPreset(); });
+  setupFrameMaker();
   $('plateShow').addEventListener('change', (e) => extras?.setShow(e.target.checked));
+  $('plateMixOn').addEventListener('change', (e) => { plateMix.open = e.target.checked; plateMix.pick = -1; if (!e.target.checked) extras?.setMix([]); renderPlate(); });
+  $('plateMixReset').addEventListener('click', () => { plateMix.pick = -1; extras?.setMix([]); });
   $('frameOn').addEventListener('change', (e) => extras?.setFrame(e.target.checked ? (state.catalog?.frameColors?.[0] ?? 11) : null));
+  $('frameHanger').addEventListener('change', (e) => extras?.setHanger(e.target.checked));
   for (const id of ['tolerance', 'brightness', 'contrast', 'saturation']) $(id).addEventListener('input', () => scheduleConvert());
   for (const id of ['gridW', 'gridH']) {
     $(id).addEventListener('change', () => { $(id).value = readInt(id, 32); syncSizeSliders(); syncPreset(); scheduleConvert(true); });
     const range = $(`${id}Range`);
-    range.addEventListener('input', () => { $(id).value = range.value; syncPreset(); scheduleConvert(); });
+    range.addEventListener('input', () => { $(id).value = fitBacking(side(Number(range.value))); syncPreset(); scheduleConvert(); });
     // Let go near the end and the slider makes room to go bigger.
     range.addEventListener('change', () => { syncSizeSliders(); scheduleConvert(true); });
   }
@@ -1681,6 +1838,9 @@ function wire() {
   $('restoreDrive').addEventListener('click', restoreFromDrive);
   $('deleteBackupDrive').addEventListener('pointerenter', () => secure?.prepareDrive(), { passive: true });
   $('deleteBackupDrive').addEventListener('click', askDeleteBackup);
+  $('pickDriveFolder').addEventListener('pointerenter', () => secure?.prepareDrive(), { passive: true });
+  $('pickDriveFolder').addEventListener('click', () => driveFolderAction('chooseDriveFolder'));
+  $('backupNewFolder').addEventListener('click', () => driveFolderAction('makeNewBackupsFolder'));
   $('deleteBackupYes').addEventListener('click', confirmDeleteBackup);
   $('deleteBackupNo').addEventListener('click', () => { pendingVaultDelete = null; $('deleteBackupConfirm').hidden = true; });
   $('backupReplace').addEventListener('click', () => backupToDrive(true));
@@ -1847,6 +2007,7 @@ async function main() {
     $('backupDrive').disabled = true;
     $('restoreDrive').disabled = true;
     $('deleteBackupDrive').disabled = true;
+    $('pickDriveFolder').disabled = true;
   }
   extras = createExtras({
     el, engine: helpers, store, colors: state.colors, catalog: state.catalog.colors,

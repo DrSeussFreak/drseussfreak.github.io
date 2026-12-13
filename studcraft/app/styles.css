@@ -31,7 +31,7 @@ p { margin: 0; } a { color: var(--blue); }
 .topbar { display: flex; align-items: center; gap: 12px; padding: 12px 16px; background: var(--surface); border-bottom: 1px solid var(--line); }
 .logo { border-radius: 10px; flex: none; }
 .brand { flex: 1; } .brand p { font-size: 12px; color: var(--muted); }
-.tabs { position: sticky; top: 0; z-index: 5; display: grid; grid-template-columns: repeat(6, 1fr); background: var(--surface); border-bottom: 1px solid var(--line); }
+.tabs { position: sticky; top: 0; z-index: 5; display: grid; grid-template-columns: repeat(7, 1fr); background: var(--surface); border-bottom: 1px solid var(--line); }
 .tabs button { padding: 12px 2px; background: none; border: 0; border-bottom: 3px solid transparent; color: var(--muted); font: inherit; font-weight: 600; cursor: pointer; }
 .tabs button[aria-selected="true"] { color: var(--primary); border-bottom-color: var(--primary); }
 .status { margin: 12px 16px 0; padding: 10px 12px; border-radius: 10px; background: var(--amber-soft); color: var(--ink); }
@@ -233,3 +233,30 @@ dialog .btn-row { margin-top: 12px; }
 .stud-part { display: grid; gap: 6px; margin-top: 10px; }
 .stud-part[hidden] { display: none; }
 .size-range { width: 100%; margin-top: 6px; accent-color: var(--primary); }
+/* Google's Drive folder picker. Its script adds these rules in an inline <style>; they are here too, so the dialog
+   still lays out if that style's hash in the CSP stops matching. */
+.picker-dialog-frame { width: 100%; height: 100%; border: 0; overflow: hidden; }
+.picker-dialog-bg { position: absolute; top: 0; left: 0; background-color: #fff; z-index: 1000; }
+.picker-dialog { position: absolute; top: 0; left: 0; background-color: #fff; border: 1px solid #acacac; width: auto; padding: 0; z-index: 1001; overflow: auto; box-shadow: 0 4px 16px rgba(0, 0, 0, .2); }
+.picker-dialog-content { height: 100%; font-size: 0; padding: 0; }
+.picker-dialog-buttons, .picker-dialog-title { display: none; }
+
+/* Frame Maker */
+dialog.frame-maker { max-width: min(520px, calc(100vw - 32px)); }
+.frame-maker .fm-label { margin: 10px 0 4px; font-weight: 600; font-size: .9rem; }
+.frame-maker .fm-quick { display: flex; flex-wrap: wrap; gap: 6px; }
+.frame-maker .fm-quick button { border: 1px solid var(--line); background: none; color: var(--ink); border-radius: 8px; padding: 4px 10px; cursor: pointer; font: inherit; font-size: .85rem; }
+.frame-maker .fm-quick button[aria-pressed="true"] { border-color: var(--accent, var(--ink)); background: color-mix(in srgb, var(--accent, var(--ink)) 18%, transparent); }
+.frame-maker .fm-row { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; margin-top: 8px; }
+.frame-maker .fm-row .field { flex: 1 1 120px; }
+.frame-maker .fm-total { font-weight: 600; margin: 4px 0; }
+.frame-maker .fm-lines { margin: 0; padding-left: 18px; font-size: .88rem; }
+#frameMakerOpen { margin-top: 6px; width: 100%; }
+.plate-mix-grid { display: flex; flex-direction: column; gap: 2px; margin: 6px 0; width: max-content; }
+.plate-mix-row { display: flex; gap: 2px; }
+.plate-mix-grid button { padding: 0; border: 1px solid var(--line); border-radius: 3px; background: none; cursor: pointer; line-height: 0; }
+.plate-mix-grid button canvas { display: block; }
+.plate-mix-grid button[aria-pressed="true"] { outline: 3px solid var(--accent, var(--ink)); outline-offset: 1px; }
+.plate-mix-grid button.own { border: 2px solid var(--accent, var(--ink)); }
+#plateMixReset { margin-top: 6px; }
+
