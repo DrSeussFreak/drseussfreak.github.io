@@ -1,28 +1,28 @@
 // BrickCraft web UI. All text from files, AI, or the engine is written with textContent.
-import * as helpers from './engine.js?v=5d90f8a727';
-import { PROVIDERS, PROVIDER_IDS, createTransport } from './ai.js?v=5d90f8a727';
-import { UserError, redact, validateImageBytes } from './security.js?v=5d90f8a727';
-import { SCENE_LIMITS, paintScene } from './drawing.js?v=5d90f8a727';
-import { KeyStore, MIN_PASSPHRASE, clearVault, decryptKeys, encryptKeys, readVault, writeVault } from './vault.js?v=5d90f8a727';
-import { createViewer, decodeFinish, decodeModel } from './viewer3d.js?v=5d90f8a727';
-import { createViewFiller, missingSides } from './ai3d.js?v=5d90f8a727';
-import { CropPaused, createAiCropper } from './aicrop.js?v=5d90f8a727';
-import { openCropEditor } from './cropeditor.js?v=5d90f8a727';
-import { LEGACY_DEFAULTS, createModelCatalog, title as modelTitle } from './model-lists.js?v=5d90f8a727';
-import { SAMPLES } from './samples.js?v=5d90f8a727';
-import { drawLayerPlan } from './layerplan.js?v=5d90f8a727';
-import { createEditor } from './editor3d.js?v=5d90f8a727';
-import { PRICE_SOURCE, TrackerAuthError, createPriceChecker, renderGoogleButton } from './pricecheck.js?v=5d90f8a727';
-import { DRIVE_WEB_CLIENT_ID } from './drive-config.js?v=5d90f8a727';
-import { createKeyFinder, requestKeyToken, bearerGet } from './gemini-key.js?v=5d90f8a727';
-import { accountScope, cleanAi, createDeviceKeys } from './device-keys.js?v=5d90f8a727';
-import { createLibrary, friendly } from './library.js?v=5d90f8a727';
-import { createAccount, authMessage } from './account.js?v=5d90f8a727';
-import { createBestKv } from './secure-store.js?v=5d90f8a727';
-import { fromB64, randomId } from './secure-format.js?v=5d90f8a727';
-import { entryOf } from './shared-sync.js?v=5d90f8a727';
-import { FILE_NAME, VaultError, describePayload, openVault, passphraseProblem, sealVault, vaultTheme, webTheme } from './settings-vault.js?v=5d90f8a727';
-import { StaleBackupError, backupVault, fetchVault, listVaults, markVaultRestored, trashVaults } from './settings-drive.js?v=5d90f8a727';
+import * as helpers from './engine.js?v=f8d7f75651';
+import { PROVIDERS, PROVIDER_IDS, createTransport } from './ai.js?v=f8d7f75651';
+import { UserError, redact, validateImageBytes } from './security.js?v=f8d7f75651';
+import { SCENE_LIMITS, paintScene } from './drawing.js?v=f8d7f75651';
+import { KeyStore, MIN_PASSPHRASE, clearVault, decryptKeys, encryptKeys, readVault, writeVault } from './vault.js?v=f8d7f75651';
+import { createViewer, decodeFinish, decodeModel } from './viewer3d.js?v=f8d7f75651';
+import { createViewFiller, missingSides } from './ai3d.js?v=f8d7f75651';
+import { CropPaused, createAiCropper } from './aicrop.js?v=f8d7f75651';
+import { openCropEditor } from './cropeditor.js?v=f8d7f75651';
+import { LEGACY_DEFAULTS, createModelCatalog, title as modelTitle } from './model-lists.js?v=f8d7f75651';
+import { SAMPLES } from './samples.js?v=f8d7f75651';
+import { drawLayerPlan } from './layerplan.js?v=f8d7f75651';
+import { createEditor } from './editor3d.js?v=f8d7f75651';
+import { PRICE_SOURCE, TrackerAuthError, createPriceChecker, renderGoogleButton } from './pricecheck.js?v=f8d7f75651';
+import { DRIVE_WEB_CLIENT_ID } from './drive-config.js?v=f8d7f75651';
+import { createKeyFinder, requestKeyToken, bearerGet } from './gemini-key.js?v=f8d7f75651';
+import { accountScope, cleanAi, createDeviceKeys } from './device-keys.js?v=f8d7f75651';
+import { createLibrary, friendly } from './library.js?v=f8d7f75651';
+import { createAccount, authMessage } from './account.js?v=f8d7f75651';
+import { createBestKv } from './secure-store.js?v=f8d7f75651';
+import { fromB64, randomId } from './secure-format.js?v=f8d7f75651';
+import { entryOf } from './shared-sync.js?v=f8d7f75651';
+import { FILE_NAME, VaultError, describePayload, openVault, passphraseProblem, sealVault, vaultTheme, webTheme } from './settings-vault.js?v=f8d7f75651';
+import { StaleBackupError, backupVault, fetchVault, listVaults, markVaultRestored, trashVaults } from './settings-drive.js?v=f8d7f75651';
 
 const $ = (id) => document.getElementById(id);
 function el(tag, props = {}, ...children) {
@@ -57,7 +57,7 @@ function notify(message, isError = false, ms = 9000) {
 }
 
 /* ---------- worker ---------- */
-const worker = new Worker(new URL('./worker.js?v=5d90f8a727', import.meta.url), { type: 'module' });
+const worker = new Worker(new URL('./worker.js?v=f8d7f75651', import.meta.url), { type: 'module' });
 const waiting = new Map();
 let nextCall = 1;
 worker.onmessage = ({ data }) => {
@@ -428,7 +428,11 @@ function renderStep() {
   const finish = decodeFinish(m);
   const list = drawLayerPlan($('planCanvas'), m, state.bricks, layer, colorOf, { finish, background: styles.getPropertyValue('--surface').trim() || '#ffffff', ink: styles.getPropertyValue('--ink').trim() || '#1e293b' });
   const below = new Set(state.bricks.filter((b) => b.y <= layer - 1 && b.y + b.h - 1 >= layer - 1).flatMap((b) => { const c = []; for (let dx = 0; dx < b.sx; dx++) for (let dz = 0; dz < b.sz; dz++) c.push(`${b.x + dx},${b.z + dz}`); return c; }));
-  const loose = layer === 0 ? 0 : list.filter((b) => { for (let dx = 0; dx < b.sx; dx++) for (let dz = 0; dz < b.sz; dz++) if (!below.has(`${b.x + dx},${b.z + dz}`)) return true; return false; }).length;
+  // Parts with nothing at all under them can't be pressed on yet: they go on from underneath after the next layer.
+  const cellsBelow = (y) => new Set(state.bricks.filter((b) => b.y <= y && b.y + b.h - 1 >= y).flatMap((b) => { const c = []; for (let dx = 0; dx < b.sx; dx++) for (let dz = 0; dz < b.sz; dz++) c.push(`${b.x + dx},${b.z + dz}`); return c; }));
+  const hangs = (b, under) => { for (let dx = 0; dx < b.sx; dx++) for (let dz = 0; dz < b.sz; dz++) if (under.has(`${b.x + dx},${b.z + dz}`)) return false; return true; };
+  const hangNow = layer === 0 ? [] : list.map((b, i) => [b, i + 1]).filter(([b]) => hangs(b, below)).map(([, n]) => `#${n}`);
+  const prevHang = layer < 2 ? 0 : state.bricks.filter((b) => b.y === layer - 1).filter((b) => hangs(b, cellsBelow(layer - 2))).length;
   const groups = new Map();
   list.forEach((b, i) => {
     const key = `${b.part}-${b.color}`;
@@ -437,7 +441,9 @@ function renderStep() {
   });
   $('stepIntro').textContent = layer === 0
     ? `Start on a flat surface or baseplate. Place ${list.length} parts as shown, front edge toward you.`
-    : `Build on top of layer ${layer}. Press each part down onto the green-dot studs.${loose ? ` ${loose} part${loose === 1 ? '' : 's'} hang over open space (red rings): hold ${loose === 1 ? 'it' : 'them'} until the next layer locks ${loose === 1 ? 'it' : 'them'} in.` : ''}`;
+    : `Build on top of layer ${layer}. Press each part down onto the green-dot studs; red rings have nothing underneath yet.`
+      + (hangNow.length ? ` Parts ${hangNow.join(', ')} have nothing to sit on yet: set them aside and press them on from underneath after the next layer.` : '')
+      + (prevHang ? ` First press the ${prevHang} part${prevHang === 1 ? '' : 's'} you set aside from layer ${layer} onto the underside of this layer once it's built.` : '');
   const tiles = new Map();
   for (const t of finish.filter((f) => f.y === layer)) {
     const key = `${t.part}-${t.color}-${t.facing === 0 ? 'top' : 'side'}`;

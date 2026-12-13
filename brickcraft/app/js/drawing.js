@@ -1,5 +1,5 @@
 // Validates an AI drawing (the JSON format from DrawingSceneRenderer.kt) and paints it.
-import { UserError } from './security.js?v=5d90f8a727';
+import { UserError } from './security.js?v=f8d7f75651';
 
 export const SCENE_LIMITS = Object.freeze({
   canvas: 1024, scene: 512, maxText: 2_000_000, maxShapes: 600, maxPolygonPoints: 256, maxTotalPoints: 20_000,
