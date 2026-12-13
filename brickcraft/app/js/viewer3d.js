@@ -20,6 +20,7 @@ export function decodeModel(model) {
   const inverted = new Set(model.inverted ?? []);
   const cone = new Set(model.cone ?? []);
   const round2 = new Set(model.round2 ?? []);
+  const slope33 = new Set(model.slope33 ?? []);
   const list = [];
   for (let i = 0; i < b.length; i += STRIDE) {
     list.push({ id: i / STRIDE, x: b[i], y: b[i + 1], z: b[i + 2], sx: b[i + 3], sz: b[i + 4], color: b[i + 5], floating: (b[i + 6] & 1) === 1, facing: (b[i + 6] >> 1) & 15, h: ((b[i + 6] >> 5) & 7) + 1, part: b[i + 7], round: round.has(b[i + 7]), turn: (b[i + 6] >> 8) & 3 });
@@ -47,9 +48,11 @@ export function decodeModel(model) {
       const [dx, dz] = [[1, 0], [-1, 0], [0, 1], [0, -1]][br.turn];
       // A curved inverted slope curves only its outer cell, like a 45° one.
       const c = curved.has(br.part) && !inverted.has(br.part);
-      const x = c || dx <= 0 ? br.x : br.x + br.sx - 1, z = c || dz <= 0 ? br.z : br.z + br.sz - 1;
+      // A 33° slope has two sloped rows after its stud row; a 45° slope one.
+      const k = slope33.has(br.part) ? 2 : 1;
+      const x = c || dx <= 0 ? br.x : br.x + br.sx - k, z = c || dz <= 0 ? br.z : br.z + br.sz - k;
       // Inverted slopes: the same wedge upside down (studded flat top, sloped underneath).
-      br.wedge = { x, z, sx: c || dx === 0 ? br.sx : 1, sz: c || dz === 0 ? br.sz : 1, dx, dz, curved: curved.has(br.part), inv: inverted.has(br.part) };
+      br.wedge = { x, z, sx: c || dx === 0 ? br.sx : k, sz: c || dz === 0 ? br.sz : k, dx, dz, curved: curved.has(br.part), inv: inverted.has(br.part) };
     }
   }
   return list;
