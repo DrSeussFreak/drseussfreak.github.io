@@ -21,6 +21,7 @@ export function decodeModel(model) {
   const cone = new Set(model.cone ?? []);
   const round2 = new Set(model.round2 ?? []);
   const slope33 = new Set(model.slope33 ?? []);
+  const onPlate = new Set(model.onPlate ?? []);
   const list = [];
   for (let i = 0; i < b.length; i += STRIDE) {
     list.push({ id: i / STRIDE, x: b[i], y: b[i + 1], z: b[i + 2], sx: b[i + 3], sz: b[i + 4], color: b[i + 5], floating: (b[i + 6] & 1) === 1, facing: (b[i + 6] >> 1) & 15, h: ((b[i + 6] >> 5) & 7) + 1, part: b[i + 7], round: round.has(b[i + 7]), turn: (b[i + 6] >> 8) & 3 });
@@ -52,7 +53,7 @@ export function decodeModel(model) {
       const k = slope33.has(br.part) ? 2 : 1;
       const x = c || dx <= 0 ? br.x : br.x + br.sx - k, z = c || dz <= 0 ? br.z : br.z + br.sz - k;
       // Inverted slopes: the same wedge upside down (studded flat top, sloped underneath).
-      br.wedge = { x, z, sx: c || dx === 0 ? br.sx : k, sz: c || dz === 0 ? br.sz : k, dx, dz, curved: curved.has(br.part), inv: inverted.has(br.part) };
+      br.wedge = { x, z, sx: c || dx === 0 ? br.sx : k, sz: c || dz === 0 ? br.sz : k, dx, dz, curved: curved.has(br.part), onPlate: onPlate.has(br.part), inv: inverted.has(br.part) };
     }
   }
   return list;
@@ -240,7 +241,7 @@ export function createViewer(canvas, { colorOf, background = () => '#e3dec9' }) 
     for (const br of byId) {
       const wg = br.wedge;
       if (!wg || br.y > layerLimit) continue;
-      const y0 = br.y, y1 = br.y + br.h, yl = y0 + (wg.curved ? 0.36 : 0.17) * br.h;
+      const y0 = br.y, y1 = br.y + br.h, yl = y0 + (wg.onPlate ? 0.36 : 0.17) * br.h; // a long curved slope is a full brick tall with a low lip
       const L = wg.dx !== 0 ? wg.sx : wg.sz, V = wg.dx !== 0 ? wg.sz : wg.sx;
       const P = (u, v, y) => {
         const x = wg.dx > 0 ? wg.x + u : wg.dx < 0 ? wg.x + L - u : wg.x + v;
