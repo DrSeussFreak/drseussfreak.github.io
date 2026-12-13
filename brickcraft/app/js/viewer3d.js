@@ -19,8 +19,10 @@ export function decodeModel(model) {
   const curved = new Set(model.curved ?? []);
   const inverted = new Set(model.inverted ?? []);
   const cone = new Set(model.cone ?? []);
+  const dome = new Set(model.dome ?? []);
   const arch = new Set(model.arch ?? []);
   const round2 = new Set(model.round2 ?? []);
+  const round4 = new Set(model.round4 ?? []);
   const slope33 = new Set(model.slope33 ?? []);
   const onPlate = new Set(model.onPlate ?? []);
   const list = [];
@@ -29,18 +31,37 @@ export function decodeModel(model) {
     const br = list[list.length - 1];
     if (round.has(br.part)) br.column = [br.x, br.z];
     br.cone = cone.has(br.part);
+    br.dome = dome.has(br.part);
     // An arch: every cell but the two end legs is open underneath, under a curve.
     if (arch.has(br.part)) {
       const alongX = br.sx >= br.sz;
       br.arch = { alongX };
       br.archGap = (cx, cz) => (alongX ? cx > br.x && cx < br.x + br.sx - 1 : cz > br.z && cz < br.z + br.sz - 1);
     }
-    br.cs = round2.has(br.part) ? 2 : 1; // a 2x2 round part is one column across its footprint
+    br.cs = round4.has(br.part) ? 4 : round2.has(br.part) ? 2 : 1; // a 2x2 or 4x4 round part is one column across its footprint
+    if (br.cs === 4) br.covers = (a, b) => !((a === br.x || a === br.x + 3) && (b === br.z || b === br.z + 3)); // corners stay empty
     if (corner.has(br.part) && br.sx === 2) {
       // 2x2 round corner: an empty inner cell, and a rounded outer cell drawn as a column.
       const rx = br.turn & 1 ? 1 : -1, rz = br.turn & 2 ? 1 : -1;
       br.notch = [br.x + (rx > 0 ? 0 : 1), br.z + (rz > 0 ? 0 : 1)];
       br.column = [br.notch[0] + rx, br.notch[1] + rz];
+    }
+    const ck = model.cutK?.[br.part] ?? 0;
+    if (ck > 0) {
+      // Cut-corner wedge plate: the corner pointing (rx, rz) is cut along a diagonal; cells past it are empty.
+      const rx = br.turn & 1 ? 1 : -1, rz = br.turn & 2 ? 1 : -1;
+      const cx = rx > 0 ? br.x + br.sx - 1 : br.x, cz = rz > 0 ? br.z + br.sz - 1 : br.z;
+      const e = (a, b) => Math.abs(a - cx) + Math.abs(b - cz);
+      br.cut = { k: ck, rx, rz };
+      br.covers = (a, b) => e(a, b) > ck - 3;
+      br.cutHalf = (a, b) => e(a, b) === ck - 2;
+    }
+    if (model.halfDisc?.includes(br.part)) {
+      // Half-round plate: a half disc of radius 4 around the middle of its flat side; turn says where the round side points.
+      const [dx, dz] = [[1, 0], [-1, 0], [0, 1], [0, -1]][br.turn & 3];
+      const hx = dx > 0 ? br.x : dx < 0 ? br.x + br.sx : br.x + br.sx / 2, hz = dz > 0 ? br.z : dz < 0 ? br.z + br.sz : br.z + br.sz / 2;
+      br.half = { dx, dz, hx, hz };
+      br.covers = (a, b) => Math.hypot(a + 0.5 - hx, b + 0.5 - hz) <= 4 - 0.05;
     }
     const k = model.quarterK?.[br.part] ?? 0;
     if (k > 0) {
@@ -93,7 +114,8 @@ function buildFaces(model, bricks, maxLayer) {
     const wg = bricks[id]?.wedge;
     const inWedge = wg && x >= wg.x && x < wg.x + wg.sx && z >= wg.z && z < wg.z + wg.sz;
     if (inWedge && !wg.inv) continue; // sloped cells are drawn as wedges
-    const quarter = !!bricks[id]?.quarter;
+    const quarter = !!(bricks[id]?.quarter || bricks[id]?.half);
+    if (bricks[id]?.cutHalf?.(x, z)) continue; // cut wedge cells are drawn as triangles
     const gap = bricks[id]?.archGap?.(x, z);
     for (let d = 0; d < 6; d++) {
       // An arch's open cells keep only their studded top; the curve and its sides are drawn separately.
@@ -105,7 +127,10 @@ function buildFaces(model, bricks, maxLayer) {
       const { n, a, b } = DIRS[d];
       const next = at(x + n[0], y + n[1], z + n[2]);
       // A square cell under a curved part shows past the curve: keep its top.
-      if (next >= 0 && !(d === 2 && bricks[next]?.quarter && !quarter)) continue;
+      // So does a cell under a cut wedge cell (the cut shows half of its top).
+      const halfAbove = d === 2 && next >= 0 && bricks[next]?.cutHalf?.(x, z) && !bricks[id]?.cutHalf?.(x, z);
+      const roundAbove = d === 2 && next >= 0 && bricks[next]?.cs === 4 && bricks[id]?.cs !== 4; // a round 4x4 doesn't fill its square
+      if (next >= 0 && !(d === 2 && (bricks[next]?.quarter || bricks[next]?.half) && !quarter) && !halfAbove && !roundAbove) continue;
       // Edge flags: draw an outline only where the neighbouring face belongs to another brick.
       const same = (o) => at(x + o[0], y + o[1], z + o[2]) === id && at(x + o[0] + n[0], y + o[1] + n[1], z + o[2] + n[2]) < 0;
       const edges = [!same([-a[0], -a[1], -a[2]]), !same(a), !same([-b[0], -b[1], -b[2]]), !same(b)];
@@ -200,21 +225,57 @@ export function createViewer(canvas, { colorOf, background = () => '#e3dec9' }) 
       const cs = br.cs, sides = 8 * cs, r0 = cs * 0.5 - 0.02;
       const ang = Array.from({ length: sides + 1 }, (_, k) => (k + 0.5) * 2 * Math.PI / sides);
       const cx = br.column[0] + cs * 0.5, cz = br.column[1] + cs * 0.5, y0 = br.y, y1 = br.y + br.h;
-      // A cone narrows from the full stud width to its small top stud.
-      const pt = (a, y) => { const r = br.cone && y > y0 ? (cs === 2 ? 0.3 : 0.2) : r0; return toScreen(cx + r * Math.cos(a), y, cz + r * Math.sin(a)); };
-      for (let k = 0; k < sides; k++) {
-        const mid = (ang[k] + ang[k + 1]) / 2;
-        const nr = rot(Math.cos(mid), 0, Math.sin(mid));
-        if (nr[2] > 1e-6) continue;
-        const pts = [pt(ang[k], y0), pt(ang[k + 1], y0), pt(ang[k + 1], y1), pt(ang[k], y1)];
-        list.push({ f: null, pts, depth: pts.reduce((s, p) => s + p[2], 0) / 4, nr, brick: br });
+      // A dome rises straight a little, then curves in to its stud; a cone narrows straight to its stud.
+      const rTop = cs === 2 ? 0.3 : 0.2;
+      const rings = br.dome
+        ? [[y0, r0], [y0 + 0.25, r0], ...[1, 2, 3, 4].map((k) => { const t = (k * Math.PI) / 8; return [y0 + 0.25 + 0.75 * Math.sin(t), Math.max(rTop, r0 * Math.cos(t))]; })]
+        : [[y0, r0], [y1, br.cone ? rTop : r0]];
+      const pt = (a, y, r = rings[rings.length - 1][1]) => toScreen(cx + r * Math.cos(a), y, cz + r * Math.sin(a));
+      for (let i = 0; i + 1 < rings.length; i++) {
+        const [ya, ra] = rings[i], [yb, rb] = rings[i + 1];
+        const tilt = Math.atan2(ra - rb, (yb - ya) * hs);
+        for (let k = 0; k < sides; k++) {
+          const mid = (ang[k] + ang[k + 1]) / 2;
+          const nr = rot(Math.cos(mid) * Math.cos(tilt), Math.sin(tilt), Math.sin(mid) * Math.cos(tilt));
+          if (nr[2] > 1e-6) continue;
+          const pts = [pt(ang[k], ya, ra), pt(ang[k + 1], ya, ra), pt(ang[k + 1], yb, rb), pt(ang[k], yb, rb)];
+          list.push({ f: null, pts, depth: pts.reduce((s, p) => s + p[2], 0) / 4, nr, brick: br });
+        }
       }
       const up = normals[2];
       if (up[2] <= 1e-6) {
         const pts = ang.slice(0, sides).map((a) => pt(a, y1));
         // A 2x2 round part has four studs; a 1x1's single stud is drawn with the top.
-        const studs = cs === 2 && !br.cone ? [0, 1, 2, 3].map((k) => [br.column[0] + (k % 2), br.column[1] + (k >> 1)]) : undefined;
+        const studs = cs >= 2 && !br.cone ? Array.from({ length: cs * cs }, (_, k) => [br.column[0] + (k % cs), br.column[1] + Math.floor(k / cs)]).filter(([a, b]) => !br.covers || br.covers(a, b)) : undefined;
         list.push({ f: null, top: true, pts, studs, depth: pts.reduce((s, p) => s + p[2], 0) / sides - 1e-3, nr: up, brick: br });
+      }
+    }
+    // Half-round plates: a half disc around the middle of the flat side.
+    for (const br of byId) {
+      const hd = br.half;
+      if (!hd || br.y > layerLimit) continue;
+      const y0 = br.y, y1 = br.y + br.h, seg = 32, ax0 = -hd.dz, az0 = hd.dx;
+      const arc = Array.from({ length: seg + 1 }, (_, i) => { const t = (i * Math.PI) / seg; return [hd.hx + 4 * (ax0 * Math.cos(t) + hd.dx * Math.sin(t)), hd.hz + 4 * (az0 * Math.cos(t) + hd.dz * Math.sin(t))]; });
+      for (let i = 0; i < seg; i++) {
+        const [ax, az] = arc[i], [bx, bz] = arc[i + 1];
+        const mx = (ax + bx) / 2 - hd.hx, mz = (az + bz) / 2 - hd.hz, m = Math.hypot(mx, mz);
+        const nr = rot(mx / m, 0, mz / m);
+        if (nr[2] > 1e-6) continue;
+        const pts = [toScreen(ax, y0, az), toScreen(bx, y0, bz), toScreen(bx, y1, bz), toScreen(ax, y1, az)];
+        list.push({ f: null, wedge: true, pts, depth: pts.reduce((s, p) => s + p[2], 0) / 4, nr, brick: br });
+      }
+      const nf = rot(-hd.dx, 0, -hd.dz);
+      if (nf[2] <= 1e-6) {
+        const [sx0, sz0] = arc[0], [ex, ez] = arc[seg];
+        const pts = [toScreen(sx0, y0, sz0), toScreen(ex, y0, ez), toScreen(ex, y1, ez), toScreen(sx0, y1, sz0)];
+        list.push({ f: null, wedge: true, pts, depth: pts.reduce((s, p) => s + p[2], 0) / 4 + 0.02, nr: nf, brick: br });
+      }
+      const up = normals[2];
+      if (up[2] <= 1e-6) {
+        const pts = arc.map(([x, z]) => toScreen(x, y1, z));
+        const studs = [];
+        for (let dz = 0; dz < br.sz; dz++) for (let dx = 0; dx < br.sx; dx++) if (Math.hypot(br.x + dx + 0.5 - hd.hx, br.z + dz + 0.5 - hd.hz) <= 3.6) studs.push([br.x + dx, br.z + dz]);
+        list.push({ f: null, top: true, studs, pts, depth: pts.reduce((s, p) => s + p[2], 0) / pts.length - 1e-3, nr: up, brick: br });
       }
     }
     // Round-corner plates and bricks: a quarter disc of radius k around its square inner corner.
@@ -278,12 +339,32 @@ export function createViewer(canvas, { colorOf, background = () => '#e3dec9' }) 
         list.push({ f: null, wedge: true, pts, depth: pts.reduce((s, p) => s + p[2], 0) / pts.length, nr, brick: br });
       }
     }
+    // Cut-corner wedge plates: each cut cell is a triangle (its outer corner cut off) with a diagonal side.
+    for (const br of byId) {
+      if (!br.cut || br.y > layerLimit) continue;
+      const { rx, rz } = br.cut;
+      const y0 = br.y, y1 = br.y + br.h;
+      for (let cz = br.z; cz < br.z + br.sz; cz++) for (let cx = br.x; cx < br.x + br.sx; cx++) {
+        if (!br.cutHalf(cx, cz)) continue;
+        const ox = rx > 0 ? cx + 1 : cx, oz = rz > 0 ? cz + 1 : cz, ix = rx > 0 ? cx : cx + 1, iz = rz > 0 ? cz : cz + 1;
+        const up = normals[2];
+        if (up[2] <= 1e-6) {
+          const pts = [toScreen(ox, y1, iz), toScreen(ix, y1, iz), toScreen(ix, y1, oz)];
+          list.push({ f: null, wedge: true, pts, depth: pts.reduce((q, p) => q + p[2], 0) / 3 - 1e-3, nr: up, brick: br });
+        }
+        const nr = rot(rx / Math.SQRT2, 0, rz / Math.SQRT2);
+        if (nr[2] <= 1e-6) {
+          const pts = [toScreen(ox, y0, iz), toScreen(ix, y0, oz), toScreen(ix, y1, oz), toScreen(ox, y1, iz)];
+          list.push({ f: null, wedge: true, pts, depth: pts.reduce((q, p) => q + p[2], 0) / 4, nr, brick: br });
+        }
+      }
+    }
     // Arches: the sides over the opening follow the curve, and the curve's underside is drawn as a strip.
     for (const br of byId) {
       if (!br.arch || br.y > layerLimit) continue;
       const alongX = br.arch.alongX;
       const g0 = 1, g1 = (alongX ? br.sx : br.sz) - 1;
-      const y0 = br.y, y1 = y0 + 1, ya = y0 + 0.68;
+      const y0 = br.y, y1 = y0 + br.h, ya = y0 + (br.h > 1 ? 1.67 : 0.68), top = y1 - 1;
       const P = (u, v, y) => (alongX ? toScreen(br.x + u, y, br.z + v) : toScreen(br.x + v, y, br.z + u));
       const n = 10;
       const curve = Array.from({ length: n + 1 }, (_, k) => { const u = g0 + ((g1 - g0) * k) / n; const t = (2 * u - g0 - g1) / (g1 - g0); return [u, y0 + (ya - y0) * Math.sqrt(Math.max(0, 1 - t * t))]; });
@@ -293,7 +374,7 @@ export function createViewer(canvas, { colorOf, background = () => '#e3dec9' }) 
         const s = v === 0 ? -1 : 1;
         // A side against another part (an arch beside it in a thick wall) is hidden.
         const cx = alongX ? mid : br.x + s, cz = alongX ? br.z + s : mid;
-        if (byId.some((o) => o !== br && o.y <= br.y && o.y + o.h > br.y && cx >= o.x && cx < o.x + o.sx && cz >= o.z && cz < o.z + o.sz)) continue;
+        if (byId.some((o) => o !== br && o.y <= top && o.y + o.h > top && cx >= o.x && cx < o.x + o.sx && cz >= o.z && cz < o.z + o.sz)) continue;
         const pts = [...curve.map(([u, h]) => P(u, v, h)), P(g1, v, y1), P(g0, v, y1)];
         polys.push([pts, alongX ? [0, 0, s] : [s, 0, 0]]);
       }
