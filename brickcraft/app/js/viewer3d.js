@@ -19,6 +19,7 @@ export function decodeModel(model) {
   const curved = new Set(model.curved ?? []);
   const inverted = new Set(model.inverted ?? []);
   const cone = new Set(model.cone ?? []);
+  const arch = new Set(model.arch ?? []);
   const round2 = new Set(model.round2 ?? []);
   const slope33 = new Set(model.slope33 ?? []);
   const onPlate = new Set(model.onPlate ?? []);
@@ -28,6 +29,12 @@ export function decodeModel(model) {
     const br = list[list.length - 1];
     if (round.has(br.part)) br.column = [br.x, br.z];
     br.cone = cone.has(br.part);
+    // An arch: every cell but the two end legs is open underneath, under a curve.
+    if (arch.has(br.part)) {
+      const alongX = br.sx >= br.sz;
+      br.arch = { alongX };
+      br.archGap = (cx, cz) => (alongX ? cx > br.x && cx < br.x + br.sx - 1 : cz > br.z && cz < br.z + br.sz - 1);
+    }
     br.cs = round2.has(br.part) ? 2 : 1; // a 2x2 round part is one column across its footprint
     if (corner.has(br.part) && br.sx === 2) {
       // 2x2 round corner: an empty inner cell, and a rounded outer cell drawn as a column.
@@ -87,7 +94,10 @@ function buildFaces(model, bricks, maxLayer) {
     const inWedge = wg && x >= wg.x && x < wg.x + wg.sx && z >= wg.z && z < wg.z + wg.sz;
     if (inWedge && !wg.inv) continue; // sloped cells are drawn as wedges
     const quarter = !!bricks[id]?.quarter;
+    const gap = bricks[id]?.archGap?.(x, z);
     for (let d = 0; d < 6; d++) {
+      // An arch's open cells keep only their studded top; the curve and its sides are drawn separately.
+      if (gap && d !== 2) continue;
       // An inverted slope's sloped cell keeps only its flat studded top as a grid face.
       if (inWedge && d !== 2) continue;
       // Quarter discs are drawn whole as curves; only their bottom stays a grid face.
@@ -266,6 +276,37 @@ export function createViewer(canvas, { colorOf, background = () => '#e3dec9' }) 
         const nr = rot(n[0], wg.inv ? -n[1] : n[1], n[2]);
         if (nr[2] > 1e-6) continue;
         list.push({ f: null, wedge: true, pts, depth: pts.reduce((s, p) => s + p[2], 0) / pts.length, nr, brick: br });
+      }
+    }
+    // Arches: the sides over the opening follow the curve, and the curve's underside is drawn as a strip.
+    for (const br of byId) {
+      if (!br.arch || br.y > layerLimit) continue;
+      const alongX = br.arch.alongX;
+      const g0 = 1, g1 = (alongX ? br.sx : br.sz) - 1;
+      const y0 = br.y, y1 = y0 + 1, ya = y0 + 0.68;
+      const P = (u, v, y) => (alongX ? toScreen(br.x + u, y, br.z + v) : toScreen(br.x + v, y, br.z + u));
+      const n = 10;
+      const curve = Array.from({ length: n + 1 }, (_, k) => { const u = g0 + ((g1 - g0) * k) / n; const t = (2 * u - g0 - g1) / (g1 - g0); return [u, y0 + (ya - y0) * Math.sqrt(Math.max(0, 1 - t * t))]; });
+      const polys = [];
+      const mid = (alongX ? br.x : br.z) + Math.floor((g0 + g1) / 2);
+      for (const v of [0, 1]) {
+        const s = v === 0 ? -1 : 1;
+        // A side against another part (an arch beside it in a thick wall) is hidden.
+        const cx = alongX ? mid : br.x + s, cz = alongX ? br.z + s : mid;
+        if (byId.some((o) => o !== br && o.y <= br.y && o.y + o.h > br.y && cx >= o.x && cx < o.x + o.sx && cz >= o.z && cz < o.z + o.sz)) continue;
+        const pts = [...curve.map(([u, h]) => P(u, v, h)), P(g1, v, y1), P(g0, v, y1)];
+        polys.push([pts, alongX ? [0, 0, s] : [s, 0, 0]]);
+      }
+      for (let k = 0; k < n; k++) {
+        const [u0, h0] = curve[k], [u1, h1] = curve[k + 1];
+        const rise = (h1 - h0) * hs, run = u1 - u0, m = Math.hypot(rise, run);
+        const nu = rise / m, ny = -run / m;
+        polys.push([[P(u0, 0, h0), P(u0, 1, h0), P(u1, 1, h1), P(u1, 0, h1)], alongX ? [nu, ny, 0] : [0, ny, nu]]);
+      }
+      for (const [pts, nn] of polys) {
+        const nr = rot(nn[0], nn[1], nn[2]);
+        if (nr[2] > 1e-6) continue;
+        list.push({ f: null, wedge: true, pts, depth: pts.reduce((q, p) => q + p[2], 0) / pts.length, nr, brick: br });
       }
     }
     list.sort((p, q) => q.depth - p.depth);
