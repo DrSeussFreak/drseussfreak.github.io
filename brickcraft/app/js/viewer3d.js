@@ -50,7 +50,7 @@ export function decodeModel(model) {
       // A curved inverted slope curves only its outer cell, like a 45° one.
       const c = curved.has(br.part) && !inverted.has(br.part);
       // A 33° slope has two sloped rows after its stud row; a 45° slope one.
-      const k = slope33.has(br.part) ? 2 : 1;
+      const k = model.slopeDepth?.[br.part] ?? (slope33.has(br.part) ? 2 : 1);
       const x = c || dx <= 0 ? br.x : br.x + br.sx - k, z = c || dz <= 0 ? br.z : br.z + br.sz - k;
       // Inverted slopes: the same wedge upside down (studded flat top, sloped underneath).
       br.wedge = { x, z, sx: c || dx === 0 ? br.sx : k, sz: c || dz === 0 ? br.sz : k, dx, dz, curved: curved.has(br.part), onPlate: onPlate.has(br.part), inv: inverted.has(br.part) };
@@ -191,7 +191,7 @@ export function createViewer(canvas, { colorOf, background = () => '#e3dec9' }) 
       const ang = Array.from({ length: sides + 1 }, (_, k) => (k + 0.5) * 2 * Math.PI / sides);
       const cx = br.column[0] + cs * 0.5, cz = br.column[1] + cs * 0.5, y0 = br.y, y1 = br.y + br.h;
       // A cone narrows from the full stud width to its small top stud.
-      const pt = (a, y) => { const r = br.cone && y > y0 ? 0.2 : r0; return toScreen(cx + r * Math.cos(a), y, cz + r * Math.sin(a)); };
+      const pt = (a, y) => { const r = br.cone && y > y0 ? (cs === 2 ? 0.3 : 0.2) : r0; return toScreen(cx + r * Math.cos(a), y, cz + r * Math.sin(a)); };
       for (let k = 0; k < sides; k++) {
         const mid = (ang[k] + ang[k + 1]) / 2;
         const nr = rot(Math.cos(mid), 0, Math.sin(mid));
@@ -203,7 +203,7 @@ export function createViewer(canvas, { colorOf, background = () => '#e3dec9' }) 
       if (up[2] <= 1e-6) {
         const pts = ang.slice(0, sides).map((a) => pt(a, y1));
         // A 2x2 round part has four studs; a 1x1's single stud is drawn with the top.
-        const studs = cs === 2 ? [0, 1, 2, 3].map((k) => [br.column[0] + (k % 2), br.column[1] + (k >> 1)]) : undefined;
+        const studs = cs === 2 && !br.cone ? [0, 1, 2, 3].map((k) => [br.column[0] + (k % 2), br.column[1] + (k >> 1)]) : undefined;
         list.push({ f: null, top: true, pts, studs, depth: pts.reduce((s, p) => s + p[2], 0) / sides - 1e-3, nr: up, brick: br });
       }
     }
@@ -310,8 +310,9 @@ export function createViewer(canvas, { colorOf, background = () => '#e3dec9' }) 
         const [kx, kz] = brick.column;
         if (studR > 2.2 && nr[2] < -0.15 && brick.round && !tiled.has(`${kx},${ty},${kz}`)) {
           const studR = brick.cone ? studR0 * 0.55 : studR0;
-          const c = toScreen(kx + 0.5, ty + 1, kz + 0.5);
-          const upc = toScreen(kx + 0.5, ty + 1 + 0.21 / hs, kz + 0.5);
+          const half = (brick.cs ?? 1) * 0.5; // a 2x2 cone's one stud sits at its centre
+          const c = toScreen(kx + half, ty + 1, kz + half);
+          const upc = toScreen(kx + half, ty + 1 + 0.21 / hs, kz + half);
           ctx.fillStyle = shade(hex, 0.7, fade, bgRgb);
           ctx.beginPath(); ctx.ellipse(c[0], c[1], studR, Math.max(0.5, Math.abs(nr[2]) * studR), 0, 0, Math.PI * 2); ctx.fill();
           ctx.fillStyle = shade(hex, 1.15, fade, bgRgb);
