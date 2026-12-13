@@ -1,10 +1,10 @@
 // The Library: one encrypted file in the person's Google Drive, shared by every BrickCraft device.
 // Passphrases live only in their input fields and are cleared after use. Nothing is saved until it has a name.
-import { DRIVE_WEB_CLIENT_ID } from './drive-config.js?v=1c8e417486';
-import { DriveError, createDriveRest, createGisAuth } from './drive-rest.js?v=1c8e417486';
-import { LOST_PASSPHRASE_WARNING, SecureError, passphraseProblem, randomId, toHex } from './secure-format.js?v=1c8e417486';
-import { SharedSync } from './shared-sync.js?v=1c8e417486';
-import { allSelected, createSelection, plural } from './bulk-select.js?v=1c8e417486';
+import { DRIVE_WEB_CLIENT_ID } from './drive-config.js?v=85f2caab40';
+import { DriveError, createDriveRest, createGisAuth } from './drive-rest.js?v=85f2caab40';
+import { LOST_PASSPHRASE_WARNING, SecureError, passphraseProblem, randomId, toHex } from './secure-format.js?v=85f2caab40';
+import { SharedSync } from './shared-sync.js?v=85f2caab40';
+import { allSelected, createSelection, plural } from './bulk-select.js?v=85f2caab40';
 
 const STEP = { 'needs-setup': 'setup', 'needs-join': 'unlock', synced: 'ready' };
 const AUTOSAVE_MS = 4000;

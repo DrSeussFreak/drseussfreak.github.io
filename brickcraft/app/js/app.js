@@ -1,28 +1,28 @@
 // BrickCraft web UI. All text from files, AI, or the engine is written with textContent.
-import * as helpers from './engine.js?v=1c8e417486';
-import { PROVIDERS, PROVIDER_IDS, createTransport } from './ai.js?v=1c8e417486';
-import { UserError, redact, validateImageBytes } from './security.js?v=1c8e417486';
-import { SCENE_LIMITS, paintScene } from './drawing.js?v=1c8e417486';
-import { KeyStore, MIN_PASSPHRASE, clearVault, decryptKeys, encryptKeys, readVault, writeVault } from './vault.js?v=1c8e417486';
-import { createViewer, decodeFinish, decodeModel } from './viewer3d.js?v=1c8e417486';
-import { createViewFiller, missingSides } from './ai3d.js?v=1c8e417486';
-import { CropPaused, createAiCropper } from './aicrop.js?v=1c8e417486';
-import { openCropEditor } from './cropeditor.js?v=1c8e417486';
-import { LEGACY_DEFAULTS, createModelCatalog, title as modelTitle } from './model-lists.js?v=1c8e417486';
-import { SAMPLES } from './samples.js?v=1c8e417486';
-import { drawLayerPlan } from './layerplan.js?v=1c8e417486';
-import { createEditor } from './editor3d.js?v=1c8e417486';
-import { PRICE_SOURCE, TrackerAuthError, createPriceChecker, renderGoogleButton } from './pricecheck.js?v=1c8e417486';
-import { DRIVE_WEB_CLIENT_ID } from './drive-config.js?v=1c8e417486';
-import { createKeyFinder, requestKeyToken, bearerGet } from './gemini-key.js?v=1c8e417486';
-import { accountScope, cleanAi, createDeviceKeys } from './device-keys.js?v=1c8e417486';
-import { createLibrary, friendly } from './library.js?v=1c8e417486';
-import { createAccount, authMessage } from './account.js?v=1c8e417486';
-import { createBestKv } from './secure-store.js?v=1c8e417486';
-import { fromB64, randomId } from './secure-format.js?v=1c8e417486';
-import { entryOf } from './shared-sync.js?v=1c8e417486';
-import { FILE_NAME, VaultError, describePayload, openVault, passphraseProblem, sealVault, vaultTheme, webTheme } from './settings-vault.js?v=1c8e417486';
-import { StaleBackupError, backupVault, fetchVault, listVaults, markVaultRestored, trashVaults } from './settings-drive.js?v=1c8e417486';
+import * as helpers from './engine.js?v=85f2caab40';
+import { PROVIDERS, PROVIDER_IDS, createTransport } from './ai.js?v=85f2caab40';
+import { UserError, redact, validateImageBytes } from './security.js?v=85f2caab40';
+import { SCENE_LIMITS, paintScene } from './drawing.js?v=85f2caab40';
+import { KeyStore, MIN_PASSPHRASE, clearVault, decryptKeys, encryptKeys, readVault, writeVault } from './vault.js?v=85f2caab40';
+import { createViewer, decodeFinish, decodeModel } from './viewer3d.js?v=85f2caab40';
+import { createViewFiller, missingSides } from './ai3d.js?v=85f2caab40';
+import { CropPaused, createAiCropper } from './aicrop.js?v=85f2caab40';
+import { openCropEditor } from './cropeditor.js?v=85f2caab40';
+import { LEGACY_DEFAULTS, createModelCatalog, title as modelTitle } from './model-lists.js?v=85f2caab40';
+import { SAMPLES } from './samples.js?v=85f2caab40';
+import { drawLayerPlan } from './layerplan.js?v=85f2caab40';
+import { createEditor } from './editor3d.js?v=85f2caab40';
+import { PRICE_SOURCE, TrackerAuthError, createPriceChecker, renderGoogleButton } from './pricecheck.js?v=85f2caab40';
+import { DRIVE_WEB_CLIENT_ID } from './drive-config.js?v=85f2caab40';
+import { createKeyFinder, requestKeyToken, bearerGet } from './gemini-key.js?v=85f2caab40';
+import { accountScope, cleanAi, createDeviceKeys } from './device-keys.js?v=85f2caab40';
+import { createLibrary, friendly } from './library.js?v=85f2caab40';
+import { createAccount, authMessage } from './account.js?v=85f2caab40';
+import { createBestKv } from './secure-store.js?v=85f2caab40';
+import { fromB64, randomId } from './secure-format.js?v=85f2caab40';
+import { entryOf } from './shared-sync.js?v=85f2caab40';
+import { FILE_NAME, VaultError, describePayload, openVault, passphraseProblem, sealVault, vaultTheme, webTheme } from './settings-vault.js?v=85f2caab40';
+import { StaleBackupError, backupVault, fetchVault, listVaults, markVaultRestored, trashVaults } from './settings-drive.js?v=85f2caab40';
 
 const $ = (id) => document.getElementById(id);
 function el(tag, props = {}, ...children) {
@@ -57,7 +57,7 @@ function notify(message, isError = false, ms = 9000) {
 }
 
 /* ---------- worker ---------- */
-const worker = new Worker(new URL('./worker.js?v=1c8e417486', import.meta.url), { type: 'module' });
+const worker = new Worker(new URL('./worker.js?v=85f2caab40', import.meta.url), { type: 'module' });
 const waiting = new Map();
 let nextCall = 1;
 worker.onmessage = ({ data }) => {
