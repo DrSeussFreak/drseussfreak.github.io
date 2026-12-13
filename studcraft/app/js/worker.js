@@ -21,6 +21,17 @@ const ALLOWED = {
     return { text: name.endsWith('.csv') ? sanitizeCsv(text) : text, name };
   },
   summary: () => engine.exportSummary(),
+  frameKitPdf: ({ width, height, color, courses, cap, hangable }) => {
+    const data = engine.frameKitPdf(
+      Math.min(1024, Math.max(4, Number(width) | 0)), Math.min(1024, Math.max(4, Number(height) | 0)),
+      Number(color) | 0, Math.min(5, Math.max(1, Number(courses) | 0)), Boolean(cap), Boolean(hangable),
+    );
+    return new Uint8Array(data.buffer, data.byteOffset, data.byteLength).slice();
+  },
+  frameKit: ({ width, height, color, courses, cap, hangable }) => engine.frameKitJson(
+    Math.min(1024, Math.max(4, Number(width) | 0)), Math.min(1024, Math.max(4, Number(height) | 0)),
+    Number(color) | 0, Math.min(5, Math.max(1, Number(courses) | 0)), Boolean(cap), Boolean(hangable),
+  ),
   rebuild: ({ grid, config: c }) => (c.extras ? engine.rebuildMosaicExtras(new Int32Array(grid), ...extraArgs(c)) : engine.rebuildMosaic(
     new Int32Array(grid), c.width, c.height, c.style, c.backing, c.palette, c.rarity,
     c.tolerance, c.dither, c.legal, c.brightness, c.contrast, c.saturation,

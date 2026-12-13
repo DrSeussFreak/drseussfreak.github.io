@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://apis.google.com/js/api.js https://apis.google.com/_/scs/ https://accounts.google.com/gsi/client; style-src 'self' https://accounts.google.com/gsi/style; img-src 'self' blob: data:; worker-src 'self'; connect-src https://api.anthropic.com https://api.openai.com https://generativelanguage.googleapis.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firestore.googleapis.com https://www.googleapis.com https://accounts.google.com/gsi/ https://script.google.com https://script.googleusercontent.com; frame-src https://studcraft-cf85b.firebaseapp.com https://accounts.google.com/gsi/; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://apis.google.com/js/api.js https://apis.google.com/_/scs/ https://accounts.google.com/gsi/client; style-src 'self' https://accounts.google.com/gsi/style 'sha256-O5RJqRuy+/mksltO9mWs9LuNKQs/41ZS8QoMC9SP/Fg='; img-src 'self' blob: data:; worker-src 'self'; connect-src https://api.anthropic.com https://api.openai.com https://generativelanguage.googleapis.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firestore.googleapis.com https://www.googleapis.com https://accounts.google.com/gsi/ https://script.google.com https://script.googleusercontent.com; frame-src https://studcraft-cf85b.firebaseapp.com https://accounts.google.com/gsi/ https://docs.google.com/picker; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
@@ -36,6 +36,7 @@
   <button role="tab" id="tabbtn-export" aria-controls="tab-export" aria-selected="false" type="button">Export</button>
   <button role="tab" id="tabbtn-ai" aria-controls="tab-ai" aria-selected="false" type="button">AI</button>
   <button role="tab" id="tabbtn-library" aria-controls="tab-library" aria-selected="false" type="button">Library</button>
+  <button role="tab" id="tabbtn-settings" aria-controls="tab-settings" aria-selected="false" type="button">Settings</button>
 </nav>
 
 <div id="status" class="status" role="status" aria-live="polite" hidden></div>
@@ -75,15 +76,28 @@
       </div>
       <label class="field">Backing<select id="backing"></select></label>
       <div id="platePanel" class="plate-panel" hidden>
-        <span class="plate-label">Plate color</span>
+        <span id="plateLabel" class="plate-label">Plate color</span>
         <div id="plateSwatches" class="plate-swatches" role="radiogroup" aria-label="Plate color"></div>
+        <div id="plateMixPanel" hidden>
+          <label class="switch"><input id="plateMixOn" type="checkbox"><span>Mix colors</span></label>
+          <p id="plateMixHint" class="hint"></p>
+          <div id="plateMixGrid" class="plate-mix-grid"></div>
+          <p id="plateMixPick" class="hint"></p>
+          <div id="plateMixSwatches" class="plate-swatches" role="radiogroup" aria-label="Color for this plate"></div>
+          <button id="plateMixReset" class="btn ghost" type="button">Set all to the color above</button>
+        </div>
         <label class="switch"><input id="plateShow" type="checkbox" checked><span>Let the plate show through</span></label>
         <p id="plateHint" class="hint"></p>
       </div>
       <div id="framePanel" class="plate-panel" hidden>
         <label class="switch"><input id="frameOn" type="checkbox"><span>Frame</span></label>
         <div id="frameSwatches" class="plate-swatches" role="radiogroup" aria-label="Frame color"></div>
+        <div id="frameHangerRow" hidden>
+          <label class="switch"><input id="frameHanger" type="checkbox" checked><span>Wall hanger</span></label>
+          <p class="hint">Two 2x2 bricks and a Technic plate with holes on the back of the top edge. Hangs on a small nail or screw.</p>
+        </div>
         <p id="frameHint" class="hint"></p>
+        <button id="frameMakerOpen" class="btn ghost" type="button">Just a frame, any size…</button>
       </div>
       <label class="field">Palette<select id="palette"></select></label>
       <label class="field">Rarity<select id="rarity"></select></label>
@@ -171,7 +185,48 @@
   <div class="card notice">
     <h2>Your AI, your account</h2>
     <p>AI is optional. When you press Ask or Create, your prompt and a short mosaic summary go directly from this browser to each AI you enabled, and usage bills to that provider account. Your images are not sent. StudCraft has no server and never sees your keys.</p>
+    <div class="btn-row"><button id="aiOpenSettings" class="btn ghost" type="button">Add or change AI keys in Settings</button></div>
   </div>
+  <div class="card">
+    <h2>Ask or create</h2>
+    <div id="chat" class="chat" aria-live="polite"></div>
+    <p id="aiNotice" class="hint" role="status"></p>
+    <textarea id="prompt" rows="3" maxlength="4000" placeholder="Ask about your mosaic, or describe an image to create"></textarea>
+    <div class="btn-row">
+      <button id="askBtn" class="btn" type="button">Ask</button>
+      <button id="createBtn" class="btn ghost" type="button">Create image</button>
+      <button id="designFromChat" class="btn ghost" type="button">Design mosaic</button>
+      <button id="clearChat" class="btn ghost" type="button">Clear</button>
+    </div>
+  </div>
+</section>
+
+<section id="tab-library" role="tabpanel" aria-labelledby="tabbtn-library" hidden>
+  <div id="securePanel" class="card secure-panel"></div>
+  <div id="libraryGuest" class="card">
+    <h2>Cloud Library</h2>
+    <p class="hint">Sign in with Google to keep mosaic settings in your account and open them on Android or here. Everything else in StudCraft works without an account.</p>
+    <div class="btn-row"><button id="librarySignIn" class="btn" type="button">Sign in with Google</button></div>
+  </div>
+  <div id="libraryMember" class="library" hidden>
+    <div class="card">
+      <h2>Save current mosaic</h2>
+      <p class="hint">Saves the title, notes, build settings, and totals to your account. These are not end-to-end encrypted. Images, AI keys, and settings backups are never uploaded.</p>
+      <label class="field">Title<input id="cloudTitle" type="text" maxlength="100" autocomplete="off" placeholder="Optional"></label>
+      <label class="field">Notes<textarea id="cloudNotes" rows="2" maxlength="1000"></textarea></label>
+      <div class="btn-row"><button id="cloudSave" class="btn" type="button">Save to Cloud Library</button></div>
+    </div>
+    <div class="card">
+      <div class="row-between"><h2>Your saved mosaics</h2><button id="cloudRefresh" class="btn ghost" type="button">Refresh</button></div>
+      <p class="hint">Saved mosaics do not include an image or manual stud edits. Samples can be rebuilt. For your own images, the settings are applied to the image open now. Brightness, contrast, and saturation are not saved.</p>
+      <p id="libraryStatus" class="hint library-status" role="status"></p>
+      <div id="libraryBulk"></div>
+      <div id="libraryList" class="list"></div>
+    </div>
+  </div>
+</section>
+
+<section id="tab-settings" role="tabpanel" aria-labelledby="tabbtn-settings" hidden>
   <div class="card">
     <h2>AI keys</h2>
     <div id="providers" class="providers"></div>
@@ -196,6 +251,20 @@
       <button id="rbImport" class="btn" type="button">Import Rebrickable file…</button>
       <button id="rbRemove" class="btn ghost" type="button" hidden>Remove</button>
     </div>
+  </div>
+  <div class="card">
+    <h2>Google Drive folder</h2>
+    <p class="hint">StudCraft keeps its Drive files in App Backups › StudCraft. If you use StudCraft on another device, pick that same App Backups folder here so every device shares one folder.</p>
+    <div class="btn-row">
+      <button id="pickDriveFolder" class="btn ghost" type="button">Pick the App Backups folder in Google Drive…</button>
+    </div>
+    <div id="backupNoFolder" class="restore-review" hidden>
+      <p>Google only lets StudCraft see Drive folders it made itself, so it can't see an App Backups folder another app made. Pick yours in Google's folder picker (App Backups › StudCraft if it's there), or make a new App Backups.</p>
+      <div class="btn-row">
+        <button id="backupNewFolder" class="btn ghost" type="button">Make a new App Backups</button>
+      </div>
+    </div>
+    <p id="driveFolderStatus" class="hint" role="status"></p>
   </div>
   <div class="card">
     <h2>Encrypted settings backup</h2>
@@ -234,43 +303,6 @@
       </div>
     </div>
     <p id="backupStatus" class="hint" role="status"></p>
-  </div>
-  <div class="card">
-    <h2>Ask or create</h2>
-    <div id="chat" class="chat" aria-live="polite"></div>
-    <p id="aiNotice" class="hint" role="status"></p>
-    <textarea id="prompt" rows="3" maxlength="4000" placeholder="Ask about your mosaic, or describe an image to create"></textarea>
-    <div class="btn-row">
-      <button id="askBtn" class="btn" type="button">Ask</button>
-      <button id="createBtn" class="btn ghost" type="button">Create image</button>
-      <button id="designFromChat" class="btn ghost" type="button">Design mosaic</button>
-      <button id="clearChat" class="btn ghost" type="button">Clear</button>
-    </div>
-  </div>
-</section>
-
-<section id="tab-library" role="tabpanel" aria-labelledby="tabbtn-library" hidden>
-  <div id="securePanel" class="card secure-panel"></div>
-  <div id="libraryGuest" class="card">
-    <h2>Cloud Library</h2>
-    <p class="hint">Sign in with Google to keep mosaic settings in your account and open them on Android or here. Everything else in StudCraft works without an account.</p>
-    <div class="btn-row"><button id="librarySignIn" class="btn" type="button">Sign in with Google</button></div>
-  </div>
-  <div id="libraryMember" class="library" hidden>
-    <div class="card">
-      <h2>Save current mosaic</h2>
-      <p class="hint">Saves the title, notes, build settings, and totals to your account. These are not end-to-end encrypted. Images, AI keys, and settings backups are never uploaded.</p>
-      <label class="field">Title<input id="cloudTitle" type="text" maxlength="100" autocomplete="off" placeholder="Optional"></label>
-      <label class="field">Notes<textarea id="cloudNotes" rows="2" maxlength="1000"></textarea></label>
-      <div class="btn-row"><button id="cloudSave" class="btn" type="button">Save to Cloud Library</button></div>
-    </div>
-    <div class="card">
-      <div class="row-between"><h2>Your saved mosaics</h2><button id="cloudRefresh" class="btn ghost" type="button">Refresh</button></div>
-      <p class="hint">Saved mosaics do not include an image or manual stud edits. Samples can be rebuilt. For your own images, the settings are applied to the image open now. Brightness, contrast, and saturation are not saved.</p>
-      <p id="libraryStatus" class="hint library-status" role="status"></p>
-      <div id="libraryBulk"></div>
-      <div id="libraryList" class="list"></div>
-    </div>
   </div>
 </section>
 </main>
@@ -353,6 +385,34 @@
     </div>
   </div>
 </section>
+
+<dialog id="frameMakerDialog" class="frame-maker" aria-labelledby="frameMakerTitle">
+  <h2 id="frameMakerTitle">Frame Maker</h2>
+  <p class="hint">A brick wall that stands on the outer studs of any plate or baseplate area. It also holds baseplate edges together.</p>
+  <p class="fm-label">Size it goes around (studs)</p>
+  <div id="fmQuick" class="fm-quick"></div>
+  <div class="fm-row">
+    <label class="field">Width<input id="fmW" type="number" min="4" max="1024" step="1" value="48" inputmode="numeric"></label>
+    <label class="field">Height<input id="fmH" type="number" min="4" max="1024" step="1" value="48" inputmode="numeric"></label>
+  </div>
+  <p class="fm-label">Color: <span id="fmColorName"></span></p>
+  <div id="fmColors" class="plate-swatches" role="radiogroup" aria-label="Frame color"></div>
+  <div class="fm-row">
+    <label class="field">Bricks tall<select id="fmCourses"><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option></select></label>
+    <label class="switch"><input id="fmCap" type="checkbox" checked><span>Smooth tile top</span></label>
+  </div>
+  <label class="switch"><input id="fmHang" type="checkbox" checked><span>Hangable, for baseplates</span></label>
+  <p class="hint">Clamps the baseplate edges from front and back, and adds a brick-built wall hanger on the back.</p>
+  <p id="fmSize" class="hint"></p>
+  <p id="fmTotal" class="fm-total"></p>
+  <ol id="fmLines" class="fm-lines"></ol>
+  <div class="btn-row">
+    <button id="fmCopyXml" class="btn" type="button">Copy BrickLink Wanted List</button>
+    <button id="fmCopyText" class="btn ghost" type="button">Copy Parts List</button>
+    <button id="fmPdf" class="btn ghost" type="button">Save Instructions PDF</button>
+    <button id="fmDone" class="btn ghost" type="button">Done</button>
+  </div>
+</dialog>
 
 <dialog id="renameDialog" aria-labelledby="renameTitle">
   <h2 id="renameTitle">Rename project</h2>

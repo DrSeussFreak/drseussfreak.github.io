@@ -27,8 +27,13 @@ function classify(status, body) {
   return new DriveError('fatal', status, reason);
 }
 
-export function createDriveRest({ getToken, fetchFn = (...a) => globalThis.fetch(...a) }) {
+/**
+ * rememberedFolder/rememberFolder keep the folder picked on this device, so later saves go there before any StudCraft
+ * file exists in it.
+ */
+export function createDriveRest({ getToken, fetchFn = (...a) => globalThis.fetch(...a), rememberedFolder = async () => null, rememberFolder = async () => {} }) {
   let folder = null;
+  let allowNewTop = false;
 
   async function call(url, init = {}, retried = false) {
     const token = await getToken(false);
@@ -71,14 +76,30 @@ export function createDriveRest({ getToken, fetchFn = (...a) => globalThis.fetch
     for (const f of out.files ?? []) if (SAFE_ID.test(f.parents?.[0] ?? '')) return f.parents[0];
     return null;
   }
+  async function isLiveFolder(id) {
+    try {
+      const o = await json(`${API}/${id}?fields=${encodeURIComponent('id,mimeType,trashed')}`);
+      return o.mimeType === FOLDER && o.trashed !== true;
+    } catch (e) { if (e?.kind === 'notfound') return false; throw e; }
+  }
+  /**
+   * drive.file only shows folders this app made. When no App Backups is visible, ask the person rather than make a
+   * second one next to the App Backups another app made: they pick it (useFolder) or agree to a new one.
+   */
   async function ensureFolder() {
     if (folder) return folder;
     const sibling = await siblingFolder();
     if (sibling) { folder = sibling; return folder; }
-    // drive.file hides an "App Backups" folder that another app made, so first reuse StudCraft's own folder.
+    const remembered = await rememberedFolder();
+    if (typeof remembered === 'string' && SAFE_ID.test(remembered) && await isLiveFolder(remembered)) { folder = remembered; return folder; }
+    // StudCraft's own folder, wherever it is: drive.file may hide the App Backups it sits in.
     const own = await findFolder('StudCraft', null);
     if (own) { folder = own; return folder; }
-    const top = (await findFolder('App Backups', 'root')) ?? await makeFolder('App Backups', 'root');
+    let top = await findFolder('App Backups', 'root');
+    if (!top) {
+      if (!allowNewTop) throw new DriveError('nofolder');
+      top = await makeFolder('App Backups', 'root');
+    }
     folder = (await findFolder('StudCraft', top)) ?? await makeFolder('StudCraft', top);
     return folder;
   }
@@ -174,6 +195,19 @@ export function createDriveRest({ getToken, fetchFn = (...a) => globalThis.fetch
       return id;
     },
     forgetFolder() { folder = null; },
+    /** A folder picked in Google's folder picker: App Backups, or App Backups / StudCraft. */
+    async useFolder(id) {
+      if (!SAFE_ID.test(id ?? '')) throw new DriveError('fatal');
+      const o = await json(`${API}/${id}?fields=${encodeURIComponent('id,name,mimeType,trashed')}`);
+      if (o.mimeType !== FOLDER || o.trashed === true) throw new DriveError('nofolder');
+      // Another StudCraft client may have made App Backups / StudCraft, which stays hidden here even after the pick.
+      // Its files are visible, though, so their folder is the one to use; only make one when there is none.
+      const f = o.name === 'StudCraft' ? id : (await findFolder('StudCraft', id)) ?? (await siblingFolder()) ?? await makeFolder('StudCraft', id);
+      folder = f;
+      await rememberFolder(f);
+    },
+    /** Lets the next save make a new App Backups folder in My Drive. */
+    allowNewBackupsFolder() { allowNewTop = true; },
   };
 }
 

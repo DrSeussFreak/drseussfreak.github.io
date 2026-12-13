@@ -440,6 +440,7 @@ export class AutoSaver {
     if (e?.reason === 'LOCKED') { this.#set('locked'); return; }
     if (e?.reason === 'NOT_FOUND' || e?.reason === 'KEY_MISMATCH') { this.#set('error', e.message); return; }
     if (e?.kind === 'auth') { this.#set('error', 'Reconnect Google Drive to keep saving.'); return; }
+    if (e?.kind === 'nofolder') { this.#set('error', 'Pick your App Backups folder in Google Drive to keep saving. It stays encrypted on this device.'); return; }
     if (e?.kind === 'fatal' || e instanceof SecureError) { this.#set('error', 'This save was rejected. It stays encrypted on this device.'); return; }
     this.#set(e?.kind === 'offline' || !this.online() ? 'offline' : 'error', e?.kind === 'offline' ? '' : 'Google Drive is unavailable. Retrying.');
     const wait = Math.min(this.maxRetryMs, this.baseRetryMs * 2 ** this.#attempt);
