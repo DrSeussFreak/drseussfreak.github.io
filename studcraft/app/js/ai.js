@@ -338,7 +338,7 @@ const DESIGN_TIMEOUT = 150_000;
 
 /** Gemini first and Claude last; switched-on AIs before others with a saved key (the same backup rule as chat). */
 export function designOrder(settings) {
-  const rank = ['gemini', 'openai', 'claude'];
+  const rank = settings.order ?? ['gemini', 'openai', 'claude'];
   const keyed = rank.filter((p) => settings.withKeys().includes(p));
   const active = settings.active();
   return [...keyed.filter((p) => active.includes(p)), ...keyed.filter((p) => !active.includes(p))];
@@ -405,6 +405,22 @@ export function createCoordinator({ clients, verifyImage, renderScene, onChange 
     return user;
   };
 
+  // Drops failed replies after a request, so the next AI can try without an error showing.
+  const dropFailed = (userId) => {
+    const at = turns.findIndex((t) => t.id === userId);
+    if (at >= 0) turns = [...turns.slice(0, at + 1), ...turns.slice(at + 1).filter((t) => t.isUser || !t.isError)];
+    emit();
+  };
+
+  // One AI at a time, in the order chosen in Settings: a failure is dropped quietly unless it was the last one.
+  async function inOrder(chain, userId, tryOne) {
+    for (let i = 0; i < chain.length; i++) {
+      if (await tryOne(chain[i])) return true;
+      if (i < chain.length - 1) dropFailed(userId);
+    }
+    return false;
+  }
+
   async function askRound(providers, settings, system, prompt, backup = false) {
     const replies = addReplies(providers, '');
     const results = await Promise.all(replies.map(async (reply) => {
@@ -449,9 +465,8 @@ export function createCoordinator({ clients, verifyImage, renderScene, onChange 
       if (providers.length === 0) return 'Turn on an AI and add its API key above.';
       const system = 'You are the StudCraft Brick Mosaic Master Builder assistant. Answer concisely in natural spoken-friendly language (2-4 clear sentences, no markdown bullets).\n\n' + contextPrompt;
       const user = start(text);
-      const answered = await askRound(providers, settings, system, text);
-      const backups = settings.withKeys().filter((p) => !providers.includes(p));
-      if (!answered && backups.length) await askRound(backups, settings, system, text, true);
+      const chain = [...providers, ...settings.withKeys().filter((p) => !providers.includes(p))];
+      await inOrder(chain, user.id, (p) => askRound([p], settings, system, text, !providers.includes(p)));
       finish(user.id);
       return null;
     },
@@ -463,8 +478,7 @@ export function createCoordinator({ clients, verifyImage, renderScene, onChange 
       const backups = saved.filter((p) => !creators.includes(p));
       if (creators.length === 0 && backups.length === 0) return 'To create images, add a Gemini, Claude, or OpenAI key above.';
       const user = start(text);
-      const made = await imageRound(creators, settings, text);
-      if (!made && backups.length) await imageRound(backups, settings, text, true);
+      await inOrder([...creators, ...backups], user.id, (p) => imageRound([p], settings, text, !creators.includes(p)));
       finish(user.id);
       return null;
     },

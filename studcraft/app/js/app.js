@@ -930,14 +930,25 @@ async function setupEditor() {
 /* ---------- AI ---------- */
 const keys = new KeyStore();
 const enabled = new Set();
+/** The order AIs are tried in, one at a time (Gemini, OpenAI, Claude unless changed in Settings). */
+const AI_ORDER_KEY = 'studcraft.aiOrder';
+const DEFAULT_AI_ORDER = ['gemini', 'openai', 'claude'];
+function readAiOrder() {
+  let saved = [];
+  try { saved = JSON.parse(store.get(AI_ORDER_KEY) ?? '[]'); } catch { saved = []; }
+  const named = (Array.isArray(saved) ? saved : []).filter((p, i, a) => PROVIDER_IDS.includes(p) && a.indexOf(p) === i);
+  return [...named, ...DEFAULT_AI_ORDER.filter((p) => !named.includes(p) && PROVIDER_IDS.includes(p))];
+}
+let aiOrder = readAiOrder();
 
 const settings = {
   keys,
   get geminiModel() { return catalog.model('gemini'); },
   get claudeModel() { return catalog.model('claude'); },
   get openAiModel() { return catalog.model('openai'); },
-  active: () => PROVIDER_IDS.filter((p) => enabled.has(p) && keys.has(p)),
-  withKeys: () => PROVIDER_IDS.filter((p) => keys.has(p)),
+  active: () => aiOrder.filter((p) => enabled.has(p) && keys.has(p)),
+  withKeys: () => aiOrder.filter((p) => keys.has(p)),
+  get order() { return aiOrder; },
 };
 
 const call = createTransport({ fetchImpl: (...args) => window.fetch(...args), keys });
@@ -1057,7 +1068,40 @@ function renderModels(id) {
   $(`modelrefresh-${id}`).disabled = !has;
 }
 
+/** "Try in this order": up and down buttons that move an AI earlier or later. */
+function buildAiOrder() {
+  const host = $('ai-order');
+  if (!host) return;
+  host.replaceChildren(
+    el('div', { class: 'row-between' }, el('strong', { text: 'Try in this order' })),
+    el('p', { class: 'muted', text: "One AI at a time. If one can't answer, the next switched-on AI takes over without an error." }),
+    ...aiOrder.map((id, i) => el('div', { class: 'row-between' },
+      el('span', { text: `${i + 1}. ${PROVIDERS[id].title}` }),
+      el('span', {},
+        orderButton('↑', `Move ${PROVIDERS[id].title} up`, i === 0, () => moveAi(id, -1)),
+        orderButton('↓', `Move ${PROVIDERS[id].title} down`, i === aiOrder.length - 1, () => moveAi(id, 1))))));
+}
+
+function orderButton(text, label, off, onclick) {
+  const b = el('button', { type: 'button', class: 'btn ghost', text, 'aria-label': label, onclick });
+  b.disabled = off;
+  return b;
+}
+
+function moveAi(id, delta) {
+  const from = aiOrder.indexOf(id);
+  const to = Math.min(aiOrder.length - 1, Math.max(0, from + delta));
+  if (from < 0 || from === to) return;
+  const next = [...aiOrder];
+  next.splice(from, 1);
+  next.splice(to, 0, id);
+  aiOrder = next;
+  try { store.set(AI_ORDER_KEY, JSON.stringify(aiOrder)); } catch { /* the order still applies until the page closes */ }
+  buildAiOrder();
+}
+
 function buildProviders() {
+  buildAiOrder();
   $('providers').replaceChildren(...PROVIDER_IDS.map((id) => {
     const toggle = el('input', { type: 'checkbox', id: `enable-${id}`, onchange: (e) => {
       if (e.target.checked) enabled.add(id); else enabled.delete(id);
