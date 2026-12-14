@@ -6,7 +6,7 @@ import { BrickCheckerAuthError, createBrickChecker, explain, money, renderGoogle
 
 export const CREDIT = 'Set inventory data derived from the Rebrickable database (rebrickable.com). LEGO is a trademark of the LEGO Group, which does not sponsor or endorse this app.';
 const KEY = 'studcraft.sets';
-const blank = () => ({ mode: 'B', top: 0, right: 0, bottom: 0, left: 0, color: 1, fit: 'F', sets: {}, on: false, spares: false, stud: 'PREFER_ROUND', sharpen: 0, clarity: 0, separate: false, plate: null, show: true, part: null, frame: null, hanger: true, mix: [] });
+const blank = () => ({ mode: 'B', top: 0, right: 0, bottom: 0, left: 0, color: 1, fit: 'F', sets: {}, on: false, spares: false, stud: 'PREFER_ROUND', sharpen: 0, clarity: 0, separate: false, plate: null, show: true, part: null, frame: null, mix: [] });
 
 export function encodeExtras(x) {
   const out = [];
@@ -23,7 +23,7 @@ export function encodeExtras(x) {
   if (x.mix?.some((v) => v !== 0)) out.push(`m=${x.mix.join('+')}`);
   if (x.part) out.push(`u=${x.part}`);
   if (x.frame !== null && x.frame !== undefined) out.push(`f=${x.frame}`);
-  if (x.hanger === false) out.push('g=0');
+  if (x.frame !== null && x.frame !== undefined && x.hanger !== true) out.push('g=0');
   return out.join(';');
 }
 
@@ -48,6 +48,8 @@ export function decodeExtras(text) {
     else if (part[0] === 'f' && /^[0-9]{1,4}$/.test(value)) x.frame = +value;
     else if (part[0] === 'g' && value === '0') x.hanger = false;
   }
+  // A frame saved before the hanger was a choice has no 'g': it keeps the hanger it was made with.
+  if (x.frame !== null && x.frame !== undefined && x.hanger === undefined) x.hanger = true;
   return x;
 }
 
@@ -311,9 +313,9 @@ export function createExtras({ el, engine, store, colors, catalog, getSize, getS
     /** Frame color (BrickLink id), or null for no frame. */
     frame: () => x.frame,
     setFrame(id) { if ((x.frame ?? null) === (id ?? null)) return; x.frame = id ?? null; commit(0); },
-    /** Whether the frame gets a brick-built wall hanger on the back. */
-    hanger: () => x.hanger !== false,
-    setHanger(on) { if ((x.hanger !== false) === on) return; x.hanger = on; commit(0); },
+    /** Whether the frame gets a wall hanger on the back. Off unless asked for. */
+    hanger: () => x.hanger === true,
+    setHanger(on) { if ((x.hanger === true) === on) return; x.hanger = on; commit(0); },
     /** A Rebrickable 1x1 element for every stud (Rebrickable part number), or null for the style's own part. */
     studPart: () => x.part,
     setStudPart(rb) { if ((x.part ?? null) === (rb ?? null)) return; x.part = rb ?? null; commit(0); },

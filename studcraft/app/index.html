@@ -93,8 +93,8 @@
         <label class="switch"><input id="frameOn" type="checkbox"><span>Frame</span></label>
         <div id="frameSwatches" class="plate-swatches" role="radiogroup" aria-label="Frame color"></div>
         <div id="frameHangerRow" hidden>
-          <label class="switch"><input id="frameHanger" type="checkbox" checked><span>Wall hanger</span></label>
-          <p class="hint">Two 2x2 bricks and a Technic plate with holes on the back of the top edge. Hangs on a small nail or screw.</p>
+          <label class="switch"><input id="frameHanger" type="checkbox"><span>Add a wall hanger</span></label>
+          <p class="hint">Adds LEGO's wall hanger on the back of the top edge, pinned and clamped to the frame, plus bumpers so it hangs flat. Leave off for a frame that stands or lies flat.</p>
         </div>
         <p id="frameHint" class="hint"></p>
         <button id="frameMakerOpen" class="btn ghost" type="button">Just a frame, any size…</button>
@@ -229,6 +229,7 @@
 <section id="tab-settings" role="tabpanel" aria-labelledby="tabbtn-settings" hidden>
   <div class="card">
     <h2>AI keys</h2>
+    <div id="ai-order" class="provider"></div>
     <div id="providers" class="providers"></div>
     <div class="vault">
       <h3>Remember on this device (optional)</h3>
@@ -401,8 +402,8 @@
     <label class="field">Bricks tall<select id="fmCourses"><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option></select></label>
     <label class="switch"><input id="fmCap" type="checkbox" checked><span>Smooth tile top</span></label>
   </div>
-  <label class="switch"><input id="fmHang" type="checkbox" checked><span>Hangable, for baseplates</span></label>
-  <p class="hint">Clamps the baseplate edges from front and back, and adds a brick-built wall hanger on the back.</p>
+  <label class="switch"><input id="fmHang" type="checkbox"><span>Add a wall hanger</span></label>
+  <p class="hint">Adds a back ring that clamps baseplate edges, and a pinned wall hanger on the back of the top edge. Leave off for just the frame.</p>
   <p id="fmSize" class="hint"></p>
   <p id="fmTotal" class="fm-total"></p>
   <ol id="fmLines" class="fm-lines"></ol>
