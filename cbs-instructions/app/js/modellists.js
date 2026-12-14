@@ -2,16 +2,18 @@
 // Same rules as the Mac app's ModelLists.swift.
 
 export const DAY = 24 * 60 * 60 * 1000;
-export const PROVIDERS = ['gemini', 'claude'];
-const DEFAULTS = { gemini: 'gemini-3.8-flash', claude: 'claude-sonnet-5-5' };
+export const PROVIDERS = ['gemini', 'openai', 'claude'];
+const DEFAULTS = { gemini: 'gemini-3.8-flash', openai: 'gpt-6.2-sol', claude: 'claude-sonnet-5-5' };
 
 const SAFE = /^[a-zA-Z0-9._:-]{1,80}$/;
 const GEMINI_DROP = ['image', 'tts', 'audio', 'live', 'embedding', 'aqa', 'robotics', 'computer-use', 'gemma', '-exp', 'nano-banana', 'transcribe'];
+const OPENAI_DROP = ['audio', 'realtime', 'transcribe', 'tts', 'search', 'image', 'embedding', 'moderation', 'instruct'];
 
 /** Whether a listed id belongs in the provider's text-model dropdown. */
 export function offered(p, id) {
   if (typeof id !== 'string' || !SAFE.test(id)) return false;
   if (p === 'gemini') return id.startsWith('gemini') && !GEMINI_DROP.some((x) => id.includes(x)) && !/(-\d{2}-\d{2}|-\d{3})$/.test(id);
+  if (p === 'openai') return /^(gpt-|o\d)/.test(id) && !OPENAI_DROP.some((x) => id.includes(x)) && !/-\d{4}-\d{2}-\d{2}$/.test(id);
   return id.startsWith('claude-');
 }
 
@@ -48,7 +50,7 @@ export const title = (m) => (m.label && m.label !== m.id ? `${m.label} (${m.id})
 /** Newest stable model of the usual family (Flash, Sonnet), else its newest preview. `gone` holds ids that answered "no such model". */
 export function recommended(p, models, gone = new Set()) {
   const ids = models.map((m) => m.id).filter((id) => !gone.has(id));
-  const family = p === 'gemini' ? /^gemini-\d+(\.\d+)?-flash(-preview.*)?$/ : /^claude-(\d+-){0,2}sonnet(-\d+)*(-latest|-preview.*)?$/;
+  const family = { gemini: /^gemini-\d+(\.\d+)?-flash(-preview.*)?$/, openai: /^gpt-\d+(\.\d+)?-sol(-preview.*)?$/, claude: /^claude-(\d+-){0,2}sonnet(-\d+)*(-latest|-preview.*)?$/ }[p];
   const same = ids.filter((id) => family.test(id)).sort(stableFirst);
   if (same.length) return same[0];
   if (!gone.has(DEFAULTS[p])) return DEFAULTS[p];
@@ -62,7 +64,7 @@ async function keyHash(key) {
 
 /** Cached lists plus the picked model per provider. An empty pick means Recommended. */
 export function createModelCatalog({ storage = localStorage, fetcher = (u, o) => fetch(u, o), now = () => Date.now() } = {}) {
-  const gone = { gemini: new Set(), claude: new Set() };
+  const gone = Object.fromEntries(PROVIDERS.map((p) => [p, new Set()]));
   const listeners = new Set();
   const emit = (p) => { for (const fn of listeners) fn(p); };
   const keyOf = (p) => storage.getItem(`ai.${p}`) || '';
@@ -112,8 +114,8 @@ export function createModelCatalog({ storage = localStorage, fetcher = (u, o) =>
         const hash = await keyHash(key);
         const c = cached(p);
         if (!force && c && c.hash === hash && now() - c.at >= 0 && now() - c.at < DAY) return null;
-        const url = p === 'gemini' ? 'https://generativelanguage.googleapis.com/v1beta/models?pageSize=1000' : 'https://api.anthropic.com/v1/models?limit=1000';
-        const headers = p === 'gemini' ? { 'x-goog-api-key': key } : { 'x-api-key': key, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true' };
+        const url = { gemini: 'https://generativelanguage.googleapis.com/v1beta/models?pageSize=1000', openai: 'https://api.openai.com/v1/models', claude: 'https://api.anthropic.com/v1/models?limit=1000' }[p];
+        const headers = { gemini: { 'x-goog-api-key': key }, openai: { authorization: 'Bearer ' + key }, claude: { 'x-api-key': key, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true' } }[p];
         const r = await fetcher(url, { headers, signal: AbortSignal.timeout(15000) });
         if (!r.ok) return `Couldn't refresh the list (HTTP ${r.status})`;
         const models = parseList(p, await r.json());

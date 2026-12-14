@@ -1,19 +1,17 @@
 // CBS Instructions — web app. Everything runs in this browser; files never leave the device.
-import { loadColors, Library, key } from './ldraw.js?v=20261208104431';
-import { ModelBuild, STYLES } from './model.js?v=20261208104431';
-import { Pictures, docFromModel, renderPDF, fileName, piecesLabel, pieceCount } from './guide.js?v=20261208104431';
-import { docFromPDF, pagePNG, loadPDF } from './pdfin.js?v=20261208104431';
-import { saveModel } from './writer.js?v=20261208104431';
-import { sendToBrickLink, sendToRebrickable, rebrickableSignIn, rebrickableSignOut, rebrickableForgetKey, rbState, openExternal, RB_MOCS, brickLinkXML, rebrickableCSV, RB_IMPORT } from './share.js?v=20261208104431';
-import { fullCheck, loadElements, report as checkReport } from './buildcheck.js?v=20261208104431';
-// CBS Instructions or MOC Instructions (the plain-only edition): set by edition.js
-const MOC = window.EDITION === 'moc';
-const isPlain = () => MOC || !!S.doc?.plain;
+import { loadColors, Library, key } from './ldraw.js?v=20261214084308';
+import { ModelBuild, STYLES } from './model.js?v=20261214084308';
+import { Pictures, docFromModel, renderPDF, fileName, piecesLabel, pieceCount } from './guide.js?v=20261214084308';
+import { docFromPDF, pagePNG, loadPDF } from './pdfin.js?v=20261214084308';
+import { saveModel } from './writer.js?v=20261214084308';
+import { sendToBrickLink, sendToRebrickable, rebrickableSignIn, rebrickableSignOut, rebrickableForgetKey, rbState, openExternal, RB_MOCS, brickLinkXML, rebrickableCSV, RB_IMPORT } from './share.js?v=20261214084308';
+import { fullCheck, loadElements, report as checkReport } from './buildcheck.js?v=20261214084308';
+const isPlain = () => !!S.doc?.plain;
 const guidePDF = (d) => (isPlain() ? renderRebrickablePDF(d, S.pics, S.pdfBytes) : renderPDF(d, S.pics, S.pdfBytes));
 const guideName = (d) => (isPlain() ? `${rbSlug(d.title)}-v${rbMajor(d.version)}-instructions.pdf` : fileName(d));
-import { rebrickablePack, renderRebrickablePDF, cbsPackage, slug as rbSlug, major as rbMajor } from './rebrickable.js?v=20261208104431';
-import { createModelCatalog, title as modelTitle } from './modellists.js?v=20261208104431';
-import { createPriceChecker, renderGoogleButton, TrackerAuthError, PRICE_SOURCE, DEFAULT_TRACKER_URL, CBS_WEB_CLIENT_ID } from './pricecheck.js?v=20261208104431';
+import { rebrickablePack, renderRebrickablePDF, cbsPackage, slug as rbSlug, major as rbMajor } from './rebrickable.js?v=20261214084308';
+import { createModelCatalog, title as modelTitle } from './modellists.js?v=20261214084308';
+import { createPriceChecker, renderGoogleButton, TrackerAuthError, PRICE_SOURCE, DEFAULT_TRACKER_URL, CBS_WEB_CLIENT_ID } from './pricecheck.js?v=20261214084308';
 
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -174,7 +172,7 @@ async function pickFile() {
 }
 
 // ---------- new project ----------
-const DROP = '<div class="drop"><div>📄🧱</div><h2>Drop an instructions PDF or a Stud.io / LDraw model here</h2><p>' + (window.EDITION === 'moc' ? 'It\u2019s rebuilt as a clean, Rebrickable-ready guide.' : 'It\u2019s rebuilt in the Central Brick Society style.') + ' Files stay on this device. AI is optional and can be added after a run.</p></div>';
+const DROP = '<div class="drop"><div>📄🧱</div><h2>Drop an instructions PDF or a Stud.io / LDraw model here</h2><p>' + 'It\u2019s rebuilt in the Central Brick Society style.' + ' Files stay on this device. AI is optional and can be added after a run.</p></div>';
 function newProject() {
   if (S.busy) return;
   if (S.dirty && !confirm('Your step changes aren\u2019t saved into the model file yet. Start a new project anyway?')) return;
@@ -252,10 +250,30 @@ const ops = {
   unignore() { S.doc.ignoredIssues = []; S.doc.issues = fullCheck(S.build); saveRun(); renderAll(); },
 };
 
-// ---------- AI (optional; Gemini first, Claude only after a yes) ----------
+// ---------- AI (optional; Gemini, then OpenAI, then Claude; Claude only after a yes) ----------
+const AI_NAMES = { gemini: 'Gemini', openai: 'OpenAI', claude: 'Claude' };
 const AI = {
-  order: () => localStorage.getItem('ai.order') || 'gemini,claude',
-  gemini: () => localStorage.getItem('ai.gemini') || '', claude: () => localStorage.getItem('ai.claude') || '',
+  key: (p) => localStorage.getItem(`ai.${p}`) || '',
+  /** Every provider in the user's order ("Try in this order"); missing ones go in their usual place. */
+  order() {
+    AI.migrate();
+    const saved = (localStorage.getItem('ai.providerOrder') || '').split(',').filter((p, i, a) => AI_NAMES[p] && a.indexOf(p) === i);
+    return [...saved, ...Object.keys(AI_NAMES).filter((p) => !saved.includes(p))];
+  },
+  off() { AI.migrate(); return (localStorage.getItem('ai.providersOff') || '').split(',').filter((p) => AI_NAMES[p]); },
+  /** Switched-on providers, in order. */
+  active: () => { const off = AI.off(); return AI.order().filter((p) => !off.includes(p)); },
+  usable: () => AI.active().filter((p) => AI.key(p)),
+  /** The old Order picker ("gemini,claude", "gemini" ...) becomes an order with switches; OpenAI goes after Gemini. */
+  migrate() {
+    if (localStorage.getItem('ai.providerOrder') !== null) return;
+    const old = localStorage.getItem('ai.order') || 'gemini,claude';
+    const was = old.split(',');
+    const order = was[0] === 'claude' ? ['claude', 'gemini', 'openai'] : ['gemini', 'openai', 'claude'];
+    localStorage.setItem('ai.providerOrder', order.join(','));
+    localStorage.setItem('ai.providersOff', ['gemini', 'claude'].filter((p) => !was.includes(p)).join(','));
+    localStorage.removeItem('ai.order');
+  },
 };
 const models = createModelCatalog();
 /** A 404 means the model is gone (it costs nothing): drop it and try once more with Recommended. */
@@ -268,27 +286,45 @@ async function sendWithModel(p, send) {
 const PROMPT = `This is one step of a brick-building instruction booklet (new pieces outlined in gold, earlier ones faded, or a page from an existing booklet).
 Reply with JSON only: {"title": "1-4 words naming what the step does", "text": "1-3 short, plain, friendly sentences telling the builder what to do"}.
 Never mention software. Keep the parts as given.`;
+/** One AI's answer, as JSON. Throws with a status (429 = rate limited) when it fails. */
+async function sendAI(p, png64, prompt) {
+  const fail = async (r) => { let m = ''; try { m = (await r.json()).error?.message || ''; } catch { /* not JSON */ } const e = new Error(`HTTP ${r.status} ${m}`.trim()); e.status = r.status; return e; };
+  const parse = (t) => JSON.parse(t.slice(t.indexOf('{'), t.lastIndexOf('}') + 1));
+  if (p === 'gemini') {
+    const r = await sendWithModel('gemini', (model) => fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': AI.key('gemini') },
+      body: JSON.stringify({ contents: [{ role: 'user', parts: [{ inline_data: { mime_type: 'image/png', data: png64 } }, { text: prompt }] }], generationConfig: { responseMimeType: 'application/json', temperature: 0.2 } }) }));
+    if (!r.ok) throw await fail(r);
+    return parse((await r.json()).candidates[0].content.parts.map((x) => x.text || '').join(''));
+  }
+  if (p === 'openai') {
+    const r = await sendWithModel('openai', (model) => fetch('https://api.openai.com/v1/chat/completions', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + AI.key('openai') },
+      body: JSON.stringify({ model, max_completion_tokens: 4000, response_format: { type: 'json_object' }, messages: [{ role: 'user', content: [{ type: 'image_url', image_url: { url: 'data:image/png;base64,' + png64 } }, { type: 'text', text: prompt }] }] }) }));
+    if (!r.ok) throw await fail(r);
+    const t = (await r.json()).choices?.[0]?.message?.content;
+    if (!t) throw new Error('returned no text');
+    return parse(t);
+  }
+  const r = await sendWithModel('claude', (model) => fetch('https://api.anthropic.com/v1/messages', { method: 'POST', headers: { 'content-type': 'application/json', 'x-api-key': AI.key('claude'), 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true' },
+    body: JSON.stringify({ model, max_tokens: 1000, messages: [{ role: 'user', content: [{ type: 'image', source: { type: 'base64', media_type: 'image/png', data: png64 } }, { type: 'text', text: prompt }] }] }) }));
+  if (!r.ok) throw await fail(r);
+  return parse((await r.json()).content.map((x) => x.text || '').join(''));
+}
+/** Tries the switched-on AIs one at a time; a failure moves on quietly to the next. One error listing every reason only when all fail. */
 async function askAI(png64, context, note) {
   const prompt = PROMPT + (context ? `\nWhat the app has now: ${context}` : '') + (note ? `\nThe user asks: ${note}` : '');
-  let claudeOK = S.claudeOK; const errs = [];
-  for (const p of AI.order().split(',')) {
-    try {
-      if (p === 'gemini' && AI.gemini()) {
-        const r = await sendWithModel('gemini', (model) => fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': AI.gemini() },
-          body: JSON.stringify({ contents: [{ role: 'user', parts: [{ inline_data: { mime_type: 'image/png', data: png64 } }, { text: prompt }] }], generationConfig: { responseMimeType: 'application/json', temperature: 0.2 } }) }));
-        const j = await r.json(); if (!r.ok) throw new Error(`Gemini HTTP ${r.status} ${j.error?.message || ''}`);
-        return { used: 'Gemini', json: JSON.parse(j.candidates[0].content.parts.map((x) => x.text).join('').replace(/^```\w*|```$/g, '')) };
-      }
-      if (p === 'claude' && AI.claude()) {
-        if (!claudeOK) { claudeOK = confirm(`${errs.length ? 'Gemini didn’t work (' + errs[errs.length - 1] + ').' : 'Claude is first in your AI order.'}\n\nUse your Claude API key for the rest of this run?`); S.claudeOK = claudeOK; if (!claudeOK) { errs.push('Claude: not approved'); continue; } }
-        const r = await sendWithModel('claude', (model) => fetch('https://api.anthropic.com/v1/messages', { method: 'POST', headers: { 'content-type': 'application/json', 'x-api-key': AI.claude(), 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true' },
-          body: JSON.stringify({ model, max_tokens: 1000, messages: [{ role: 'user', content: [{ type: 'image', source: { type: 'base64', media_type: 'image/png', data: png64 } }, { type: 'text', text: prompt }] }] }) }));
-        const j = await r.json(); if (!r.ok) throw new Error(`Claude HTTP ${r.status} ${j.error?.message || ''}`);
-        const t = j.content.map((x) => x.text || '').join(''); return { used: 'Claude', json: JSON.parse(t.slice(t.indexOf('{'), t.lastIndexOf('}') + 1)) };
-      }
-    } catch (e) { errs.push(e.message); }
+  const errs = [];
+  for (const p of AI.active()) {
+    const name = AI_NAMES[p];
+    if (!AI.key(p)) { errs.push(`${name}: no API key in Settings`); continue; }
+    if (S.aiDown.has(p)) { errs.push(`${name}: unavailable earlier in this run`); continue; }
+    if (p === 'claude' && !S.claudeOK) {
+      S.claudeOK = confirm(`${errs.length ? 'The AI before it didn’t work:\n' + errs.join('\n') : 'Claude is first in your AI order.'}\n\nUse your Claude API key for the rest of this run?`);
+      if (!S.claudeOK) { errs.push('Claude: not approved'); continue; }
+    }
+    try { return { used: name, json: await sendAI(p, png64, prompt) }; }
+    catch (e) { errs.push(`${name}: ${e.message}`); if (e.status === 429) S.aiDown.add(p); }
   }
-  throw new Error(errs.join(' · ') || 'Add a Gemini (or Claude) API key in Settings first.');
+  throw new Error(errs.join(' · ') || 'Every AI is switched off in Settings.');
 }
 async function stepPNG(s) {
   let c;
@@ -297,21 +333,21 @@ async function stepPNG(s) {
   return c.toDataURL('image/png').split(',')[1];
 }
 async function aiFix(only) {
-  if (!AI.gemini() && !AI.claude()) return status('Add a Gemini (or Claude) API key in Settings first.');
-  S.claudeOK = false; busy(true);
+  if (!AI.usable().length) return status(AI.active().length ? 'Add a Gemini, OpenAI or Claude API key in Settings first.' : 'Every AI is switched off. Switch one on in Settings.');
+  S.claudeOK = false; S.aiDown = new Set(); busy(true);
   await models.refreshStale();
   const note = $('#aiNote')?.value || '';
   const list = only ? [only] : S.doc.steps;
-  let done = 0, used = '';
+  let done = 0; const used = [];
   for (const s of list) {
     status(`AI is rewording step ${s.number}…`);
     try {
       const ctx = `"${s.title}": ${s.text} Parts: ${s.parts.map((p) => `${p.qty}x ${p.name} ${p.color}`).join('; ')}`;
       const r = await askAI(await stepPNG(s), ctx, note);
-      if (r.json.title) s.title = r.json.title; if (r.json.text) s.text = r.json.text; s.aiFixed = true; done++; used = r.used;
+      if (r.json.title) s.title = r.json.title; if (r.json.text) s.text = r.json.text; s.aiFixed = true; done++; if (!used.includes(r.used)) used.push(r.used);
     } catch (e) { status('AI: ' + e.message); if (!done) break; }
   }
-  if (done) { S.doc.usedAI = used; status(`AI reworded ${done} step${done === 1 ? '' : 's'}.`); }
+  if (done) { S.doc.usedAI = used.join(' + '); status(`AI reworded ${done} step${done === 1 ? '' : 's'}.`); }
   busy(false); renderAll(); saveRun(); preview();
 }
 
@@ -398,7 +434,7 @@ function renderAll() {
       <label class="chk"><input type="checkbox" id="showChanges" ${d.showChanges !== false ? 'checked' : ''}> Show changes in the guide (marked "Changed" on the step page)</label></section>`);
   }
   if (S.notes.length) h.push(`<section class="card"><h3>Build check</h3><ul>${S.notes.map((n) => `<li>${esc(n)}</li>`).join('')}</ul></section>`);
-  h.push(`<section class="card"><h3>Guide</h3>${MOC ? '' : `<div class="seg"><label><input type="radio" name="style" value="cbs" ${d.plain ? '' : 'checked'}> CBS branded</label><label><input type="radio" name="style" value="plain" ${d.plain ? 'checked' : ''}> Non-CBS (plain)</label></div>`}
+  h.push(`<section class="card"><h3>Guide</h3>${`<div class="seg"><label><input type="radio" name="style" value="cbs" ${d.plain ? '' : 'checked'}> CBS branded</label><label><input type="radio" name="style" value="plain" ${d.plain ? 'checked' : ''}> Non-CBS (plain)</label></div>`}
     <label>Title<input data-f="title" value="${esc(d.title)}"></label>
     <label>Series<input data-f="series" value="${esc(d.series)}" placeholder="e.g. Fidget series"></label>
     <div class="row2"><label>Version<input data-f="version" value="${esc(d.version)}"></label><label>Date<input data-f="date" value="${esc(d.date)}"></label></div>
@@ -413,7 +449,7 @@ function renderAll() {
       <button data-act="mocRB">📤 Put the instructions on Rebrickable</button></div>
       <p class="sub">BrickLink: the list is copied and BrickLink's upload page opens; paste it there. Rebrickable part lists are made in your account directly${rbs.token ? ` (signed in as ${esc(rbs.user)})` : ' once you sign in under Settings'}. Rebrickable has no upload API for instructions, so the Rebrickable pack downloads and your MOCs page opens.</p></section>`);
   }
-  if (!MOC && d.parts.length) h.push(priceCard(d));
+  if (d.parts.length) h.push(priceCard(d));
   h.push(`<section class="card"><h3>AI (optional)</h3><label class="chk"><input type="checkbox" id="aiOnConvert" ${localStorage.getItem('ai.onConvert') === '1' ? 'checked' : ''}> Use AI when opening a new file</label>
     <input id="aiNote" placeholder='What should AI fix? (optional, e.g. "shorter step text")'><div class="row"><button data-act="aiall">✨ Reword the whole guide with AI</button><button class="link" data-act="settings">AI settings…</button></div></section>`);
   h.push(`<section class="card"><div class="row"><h3>Steps (${d.steps.length})</h3>${S.build ? `<select id="restep"><option value="">Step size…</option>${Object.entries(STYLES).map(([k, s]) => `<option value="${k}">${s.name}: up to ${s.maxParts} pieces</option>`).join('')}</select>` : ''}</div>`);
@@ -490,7 +526,21 @@ document.addEventListener('click', (e) => {
   if (a === 'startover' && S.file) { localStorage.removeItem(runKey()); openFile(S.file, S.handle); }
 });
 
-const PROVIDERS = ['gemini', 'claude'];
+const PROVIDERS = ['gemini', 'openai', 'claude'];
+/** "Try in this order": a switch per AI, and up/down buttons. Saved as soon as it changes. */
+function renderAIOrder() {
+  const host = $('#aiOrder'); if (!host) return;
+  const order = AI.order(), off = AI.off();
+  host.innerHTML = order.map((p, i) => `<div class="row aiorder"><label class="chk"><input type="checkbox" data-aion="${p}" ${off.includes(p) ? '' : 'checked'}> ${i + 1}. ${AI_NAMES[p]}</label><span><button type="button" data-aimove="${p}" data-by="-1" ${i ? '' : 'disabled'} aria-label="Move ${AI_NAMES[p]} up">↑</button><button type="button" data-aimove="${p}" data-by="1" ${i < order.length - 1 ? '' : 'disabled'} aria-label="Move ${AI_NAMES[p]} down">↓</button></span></div>`).join('');
+  for (const b of host.querySelectorAll('[data-aimove]')) b.onclick = () => {
+    const o = AI.order(), i = o.indexOf(b.dataset.aimove), j = Math.max(0, Math.min(o.length - 1, i + Number(b.dataset.by)));
+    [o[i], o[j]] = [o[j], o[i]]; localStorage.setItem('ai.providerOrder', o.join(',')); renderAIOrder();
+  };
+  for (const c of host.querySelectorAll('[data-aion]')) c.onchange = () => {
+    const rest = AI.off().filter((p) => p !== c.dataset.aion);
+    localStorage.setItem('ai.providersOff', (c.checked ? rest : [...rest, c.dataset.aion]).join(',')); renderAIOrder();
+  };
+}
 const modelField = (p, label) => `<label>${label}<span class="modelrow"><select data-model="${p}"></select><button type="button" data-refresh="${p}">Refresh list</button></span></label><p class="problem" data-problem="${p}" role="status"></p>`;
 /** The model dropdown: Recommended first, then the models this key can use, newest first. */
 function renderModels(p) {
@@ -512,20 +562,21 @@ function openSettings() {
   dlg.querySelector('form').innerHTML = `<h2>Settings</h2>
     <h3>Step size when opening a model</h3><select name="steps.style">${[['junior', 'Junior (4+): up to 3 pieces a step'], ['standard', 'Standard (8+): up to 8 pieces, 4 kinds'], ['expert', 'Expert (14+): up to 14 pieces, 6 kinds'], ['keep', 'Keep the designer’s steps']].map(([k, l]) => `<option value="${k}" ${get('steps.style', 'standard') === k ? 'selected' : ''}>${l}</option>`).join('')}</select>
     <h3>LDraw part library (for .ldr files)</h3><p class="sub">.io files carry their own part shapes. For .ldr, choose your LDraw folder (e.g. /Applications/Studio 2.0/ldraw). ${S.lib.hasFolder ? `Loaded: ${S.lib.folder.size} files.` : ''}</p><input type="file" id="ldrawFolder" webkitdirectory>
-    <h3>AI</h3><label>Order<select name="ai.order"><option value="gemini,claude">Gemini, then Claude</option><option value="gemini">Gemini only</option><option value="claude,gemini">Claude, then Gemini</option><option value="claude">Claude only</option></select></label>
+    <h3>AI</h3><b>Try in this order</b><div id="aiOrder"></div>
+    <p class="sub">One AI at a time: if one fails, the next one switched on is tried. Claude is never used without asking you first. Keys stay in this browser.</p>
     <label>Gemini API key<input type="password" name="ai.gemini" value="${esc(get('ai.gemini'))}"></label>${modelField('gemini', 'Gemini model')}
+    <label>OpenAI API key<input type="password" name="ai.openai" value="${esc(get('ai.openai'))}"></label>${modelField('openai', 'OpenAI model')}
     <label>Claude API key<input type="password" name="ai.claude" value="${esc(get('ai.claude'))}"></label>${modelField('claude', 'Claude model')}
-    <p class="sub">Claude is never used without asking you first. Keys stay in this browser.</p>
     <h3>Rebrickable</h3><label>API key (rebrickable.com → Settings → API)<input name="rb.key" value="${esc(get('rb.key'))}"></label>
     ${localStorage.getItem('rb.token') ? `<p class="sub" id="rbStatus">Signed in as ${esc(get('rb.user'))}.</p><button type="button" data-act="rbSignOut">Sign out of Rebrickable</button>` :
       `<input id="rbUser" placeholder="Rebrickable username or email" autocomplete="username" value="${esc(get('rb.user'))}"><input id="rbPass" type="password" placeholder="Password (not stored)" autocomplete="current-password" style="margin-top:6px"><button type="button" data-act="rbSignIn">Sign in to Rebrickable</button><p class="sub" id="rbStatus">Only Rebrickable's login token is kept, on this device.</p>`}
     ${get('rb.key') ? '<button type="button" class="link" data-act="rbForgetKey">Forget API key</button>' : ''}
-    ${MOC ? '' : (() => { const st = checker.state(); return `<h3>Prices (Brick Checker)</h3><label>Brick Checker web app URL<input id="pcUrl" value="${esc(st.url)}"></label>
+    ${(() => { const st = checker.state(); return `<h3>Prices (Brick Checker)</h3><label>Brick Checker web app URL<input id="pcUrl" value="${esc(st.url)}"></label>
       <p class="sub" id="pcStatus">${st.connected ? `Connected${st.email ? ' as ' + esc(st.email) : ''}.` : 'Not connected. Sign in with Google to use your Brick Checker.'}</p><div id="pcButton"></div>
       <div class="row"><button type="button" data-act="pcConnect">${st.connected ? 'Reconnect' : 'Connect with Google'}</button>${st.url ? '<button type="button" class="link" data-act="pcForget">Disconnect</button>' : ''}</div>`; })()}
-    ${MOC ? '' : `<h3>Branding</h3><label>Tagline<input name="brand.tagline" value="${esc(get('brand.tagline', 'Where all builders belong'))}"></label><label>Address<input name="brand.address" value="${esc(get('brand.address', '461 Central Ave, Highland Park, IL'))}"></label><label>Website<input name="brand.website" value="${esc(get('brand.website', 'centralbricksociety.com'))}"></label>`}
+    ${`<h3>Branding</h3><label>Tagline<input name="brand.tagline" value="${esc(get('brand.tagline', 'Where all builders belong'))}"></label><label>Address<input name="brand.address" value="${esc(get('brand.address', '461 Central Ave, Highland Park, IL'))}"></label><label>Website<input name="brand.website" value="${esc(get('brand.website', 'centralbricksociety.com'))}"></label>`}
     <div class="row"><span></span><button value="ok" class="gold">Done</button></div>`;
-  dlg.querySelector('[name="ai.order"]').value = get('ai.order', 'gemini,claude');
+  renderAIOrder();
   dlg.querySelector('#ldrawFolder').onchange = (e) => { S.lib.addFolder(e.target.files); status(`LDraw library: ${S.lib.folder.size} files ready. Reopen the .ldr to use it.`); };
   for (const p of PROVIDERS) {
     renderModels(p);
@@ -596,15 +647,6 @@ window.CBS = { openFile, state: S, renderAll };   // handy for testing from the 
 models.refreshStale();
 setInterval(() => models.refreshStale(), 3600000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) models.refreshStale(); });
-if (MOC) {
-  document.title = 'MOC Instructions';
-  $('#appName').textContent = 'MOC Instructions'; $('#appTag').textContent = 'Rebrickable-ready build guides';
-  $('#logo').src = 'assets/moc-icon-192.png'; document.querySelector('link[rel=icon]').href = 'assets/moc-icon-192.png';
-  document.body.classList.add('moc');
-  $('#exportPkg').parentElement.remove();
-  $('#export').textContent = '⬇ Export PDF';
-  $('#pages').innerHTML = DROP;
-}
 await loadColors();
 renderAll();
 status('Open an instructions PDF or a Stud.io / LDraw model to start.');
