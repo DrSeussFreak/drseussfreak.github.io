@@ -1,28 +1,28 @@
 // BrickCraft web UI. All text from files, AI, or the engine is written with textContent.
-import * as helpers from './engine.js?v=43a01668ab';
-import { PROVIDERS, PROVIDER_IDS, createTransport } from './ai.js?v=43a01668ab';
-import { UserError, redact, validateImageBytes } from './security.js?v=43a01668ab';
-import { SCENE_LIMITS, paintScene } from './drawing.js?v=43a01668ab';
-import { KeyStore, MIN_PASSPHRASE, clearVault, decryptKeys, encryptKeys, readVault, writeVault } from './vault.js?v=43a01668ab';
-import { createViewer, decodeFinish, decodeModel } from './viewer3d.js?v=43a01668ab';
-import { createViewFiller, missingSides } from './ai3d.js?v=43a01668ab';
-import { CropPaused, createAiCropper } from './aicrop.js?v=43a01668ab';
-import { openCropEditor } from './cropeditor.js?v=43a01668ab';
-import { LEGACY_DEFAULTS, createModelCatalog, title as modelTitle } from './model-lists.js?v=43a01668ab';
-import { SAMPLES } from './samples.js?v=43a01668ab';
-import { drawLayerPlan } from './layerplan.js?v=43a01668ab';
-import { createEditor } from './editor3d.js?v=43a01668ab';
-import { PRICE_SOURCE, TrackerAuthError, createPriceChecker, renderGoogleButton } from './pricecheck.js?v=43a01668ab';
-import { DRIVE_WEB_CLIENT_ID } from './drive-config.js?v=43a01668ab';
-import { createKeyFinder, requestKeyToken, bearerGet } from './gemini-key.js?v=43a01668ab';
-import { accountScope, cleanAi, createDeviceKeys } from './device-keys.js?v=43a01668ab';
-import { createLibrary, friendly } from './library.js?v=43a01668ab';
-import { createAccount, authMessage } from './account.js?v=43a01668ab';
-import { createBestKv } from './secure-store.js?v=43a01668ab';
-import { fromB64, randomId } from './secure-format.js?v=43a01668ab';
-import { entryOf } from './shared-sync.js?v=43a01668ab';
-import { FILE_NAME, VaultError, describePayload, openVault, passphraseProblem, sealVault, vaultTheme, webTheme } from './settings-vault.js?v=43a01668ab';
-import { StaleBackupError, backupVault, fetchVault, listVaults, markVaultRestored, trashVaults } from './settings-drive.js?v=43a01668ab';
+import * as helpers from './engine.js?v=53c98654f6';
+import { PROVIDERS, PROVIDER_IDS, createTransport } from './ai.js?v=53c98654f6';
+import { UserError, redact, validateImageBytes } from './security.js?v=53c98654f6';
+import { SCENE_LIMITS, paintScene } from './drawing.js?v=53c98654f6';
+import { KeyStore, MIN_PASSPHRASE, clearVault, decryptKeys, encryptKeys, readVault, writeVault } from './vault.js?v=53c98654f6';
+import { createViewer, decodeFinish, decodeModel } from './viewer3d.js?v=53c98654f6';
+import { createViewFiller, missingSides } from './ai3d.js?v=53c98654f6';
+import { CropPaused, createAiCropper } from './aicrop.js?v=53c98654f6';
+import { openCropEditor } from './cropeditor.js?v=53c98654f6';
+import { LEGACY_DEFAULTS, createModelCatalog, title as modelTitle } from './model-lists.js?v=53c98654f6';
+import { SAMPLES } from './samples.js?v=53c98654f6';
+import { drawLayerPlan } from './layerplan.js?v=53c98654f6';
+import { createEditor } from './editor3d.js?v=53c98654f6';
+import { PRICE_SOURCE, TrackerAuthError, createPriceChecker, renderGoogleButton } from './pricecheck.js?v=53c98654f6';
+import { DRIVE_WEB_CLIENT_ID } from './drive-config.js?v=53c98654f6';
+import { createKeyFinder, requestKeyToken, bearerGet } from './gemini-key.js?v=53c98654f6';
+import { accountScope, cleanAi, createDeviceKeys } from './device-keys.js?v=53c98654f6';
+import { createLibrary, friendly } from './library.js?v=53c98654f6';
+import { createAccount, authMessage } from './account.js?v=53c98654f6';
+import { createBestKv } from './secure-store.js?v=53c98654f6';
+import { fromB64, randomId } from './secure-format.js?v=53c98654f6';
+import { entryOf } from './shared-sync.js?v=53c98654f6';
+import { FILE_NAME, VaultError, describePayload, openVault, passphraseProblem, sealVault, vaultTheme, webTheme } from './settings-vault.js?v=53c98654f6';
+import { StaleBackupError, backupVault, fetchVault, listVaults, markVaultRestored, trashVaults } from './settings-drive.js?v=53c98654f6';
 
 const $ = (id) => document.getElementById(id);
 function el(tag, props = {}, ...children) {
@@ -57,7 +57,7 @@ function notify(message, isError = false, ms = 9000) {
 }
 
 /* ---------- worker ---------- */
-const worker = new Worker(new URL('./worker.js?v=43a01668ab', import.meta.url), { type: 'module' });
+const worker = new Worker(new URL('./worker.js?v=53c98654f6', import.meta.url), { type: 'module' });
 const waiting = new Map();
 let nextCall = 1;
 worker.onmessage = ({ data }) => {
@@ -158,19 +158,14 @@ async function backgroundCrop(bytes, side, original) {
   let bitmap = null;
   try {
     bitmap = await createImageBitmap(new Blob([bytes]));
-    const cut = await cropper.crop(bitmap, settings);
+    const cut = await cropper.crop(bitmap, settings, cropOrder());
     if (state.views.get(side) === original) {
       await decodeToView(cut, side, { mirror: original.mirror, rotate: original.rotate });
       renderViews();
       rebuild();
     }
   } catch (e) {
-    if (e instanceof CropPaused) {
-      // Said once; later photos just use the built-in cut-out.
-      if (!cropPauseShown) { cropPauseShown = true; notify(`AI crop is paused: ${e.message}. Photos use the built-in cut-out until then.`, true, 16000); }
-      return;
-    }
-    notify(`AI crop of the ${side.toLowerCase()} photo didn't work (${redact(e.message || 'unknown error', keys.values()).slice(0, 160)}). It uses the built-in cut-out instead.`, true);
+    // Every AI in the order was tried; the built-in cut-out stays, with no error to dismiss.
   } finally {
     bitmap?.close();
     cropsRunning--;
@@ -368,7 +363,16 @@ function showModel() {
     stat('Pick a Brick', money(m.pab)),
     stat('BrickLink', money(m.bl)),
   );
-  $('notes').replaceChildren(...m.notes.map((n) => el('li', { text: n.text })));
+  // Only the first note shows; the rest sit behind "How it was built" so the preview isn't buried in text.
+  const [first, ...rest] = m.notes;
+  const items = first ? [el('li', { text: first.text })] : [];
+  if (rest.length) {
+    const more = document.createElement('details');
+    const sum = document.createElement('summary'); sum.textContent = `How it was built (${rest.length} more)`;
+    const ul = document.createElement('ul'); ul.replaceChildren(...rest.map((n) => el('li', { text: n.text })));
+    more.append(sum, ul); items.push(more);
+  }
+  $('notes').replaceChildren(...items);
   renderParts();
   renderExports();
 }
@@ -537,7 +541,27 @@ async function renderScene(scene) {
 }
 const filler = createViewFiller({ call, helpers, renderScene });
 const cropper = createAiCropper({ call, helpers });
-const aiCropOn = () => $('aiCrop').checked && keys.has('gemini') && enabled.has('gemini');
+const cropOrder = () => aiOrder().filter((p) => p !== 'claude' && keys.has(p));
+const aiCropOn = () => $('aiCrop').checked && cropOrder().length > 0;
+
+const DEFAULT_AI_ORDER = 'gemini,openai,claude';
+const AI_NAMES = { gemini: 'Gemini', openai: 'OpenAI', claude: 'Claude' };
+/** Any order of the three AIs, each once; anything else is the default. */
+function validAiOrder(o) {
+  const list = String(o ?? '').split(',');
+  return list.length === PROVIDER_IDS.length && PROVIDER_IDS.every((p) => list.includes(p)) ? list.join(',') : DEFAULT_AI_ORDER;
+}
+function setAiOrder(o, save = true) {
+  $('aiOrder').value = validAiOrder(o);
+  if (save) store.set('brickcraft.aiOrder', $('aiOrder').value);
+  const list = $('aiOrder').value.split(',');
+  $('aiOrderList').replaceChildren(...list.map((p, i) => {
+    const move = (by) => { const l = [...list]; [l[i], l[i + by]] = [l[i + by], l[i]]; setAiOrder(l.join(',')); persistAi(); };
+    const up = el('button', { text: 'Move up' }); up.type = 'button'; up.className = 'link'; up.disabled = i === 0; up.onclick = () => move(-1);
+    const down = el('button', { text: 'Move down' }); down.type = 'button'; down.className = 'link'; down.disabled = i === list.length - 1; down.onclick = () => move(1);
+    const li = el('li', { text: AI_NAMES[p] ?? p }); li.append(' ', up, ' ', down); return li;
+  }));
+}
 
 function aiOrder() {
   const order = $('aiOrder').value.split(',').filter((p) => PROVIDER_IDS.includes(p));
@@ -547,7 +571,7 @@ function aiOrder() {
 /** Asks before every Claude call, as the user's settings require. */
 function confirmClaude(side) {
   const dialog = $('claudeAsk');
-  $('claudeAskText').textContent = `Gemini couldn't draw the ${side.toLowerCase()} side${keys.has('gemini') && enabled.has('gemini') ? '' : ' (no Gemini key is on)'}. Send your photos or description to Claude to draw it? This uses your Claude account.`;
+  $('claudeAskText').textContent = `Use Claude to draw the ${side.toLowerCase()} side? This uses your Claude account.`;
   return new Promise((resolve) => {
     const done = (answer) => { $('claudeYes').onclick = null; $('claudeNo').onclick = null; dialog.close(); resolve(answer); };
     $('claudeYes').onclick = () => done(true);
@@ -597,7 +621,7 @@ function forgetBuildHistory() { (state.buildHistory ??= []).length = 0; $('refin
 
 function confirmClaudeForEdit() {
   const dialog = $('claudeAsk');
-  $('claudeAskText').textContent = `Gemini couldn't make this change${keys.has('gemini') && enabled.has('gemini') ? '' : ' (no Gemini key is on)'}. Send the build (as text) and your request to Claude? This uses your Claude account.`;
+  $('claudeAskText').textContent = 'Use Claude to make this change? It gets the build as text and your request. This uses your Claude account.';
   return new Promise((resolve) => {
     const done = (answer) => { $('claudeYes').onclick = null; $('claudeNo').onclick = null; dialog.close(); resolve(answer); };
     $('claudeYes').onclick = () => done(true);
@@ -1103,7 +1127,7 @@ async function confirmRestore() {
     const p = payload.preferences ?? {};
     const theme = webTheme(p.themeMode);
     if (theme) { applyTheme(theme); store.set('brickcraft.theme', theme); }
-    if (typeof p.aiOrder === 'string' && [...$('aiOrder').options].some((o) => o.value === p.aiOrder)) { $('aiOrder').value = p.aiOrder; store.set('brickcraft.aiOrder', p.aiOrder); }
+    if (typeof p.aiOrder === 'string' && validAiOrder(p.aiOrder) === p.aiOrder && !(p.aiOrder === 'gemini,claude,openai')) setAiOrder(p.aiOrder);
     if (p.buildLongest !== undefined) {
       store.set(DEFAULTS_KEY, JSON.stringify({ longest: p.buildLongest, unit: p.buildUnit, palette: p.buildPalette, hollow: p.buildHollow, tolerance: p.buildTolerance, depth: p.buildDepth, clean: p.buildClean, guess: p.buildGuess }));
       describeDefaults();
@@ -1158,7 +1182,8 @@ function applyAi(ai) {
   for (const p of a.enabled) if (keys.has(p)) enabled.add(p);
   for (const id of PROVIDER_IDS) { $(`enable-${id}`).checked = enabled.has(id); refreshKeyField(id); }
   for (const id of PROVIDER_IDS) if (a.models.picked || a.models[id]) catalog.choose(id, a.models[id]);
-  if (a.order && [...$('aiOrder').options].some((o) => o.value === a.order)) { $('aiOrder').value = a.order; store.set('brickcraft.aiOrder', a.order); }
+  // The old default (Claude second) is never brought back from a backup: the user's order is Gemini, OpenAI, Claude.
+  if (a.order && validAiOrder(a.order) === a.order && a.order !== 'gemini,claude,openai') setAiOrder(a.order);
   if (a.trackerUrl && a.trackerUrl !== checker.state().url) { try { checker.setUrl(a.trackerUrl); } catch { /* invalid stays unset */ } renderTracker(); }
   session.loadedAt = Math.max(session.loadedAt, a.updatedAt);
 }
@@ -1401,9 +1426,10 @@ async function start() {
   $('saveVault').addEventListener('click', saveVault);
   $('unlockVault').addEventListener('click', unlockVault);
   $('forgetKeys').addEventListener('click', forgetKeys);
-  $('aiOrder').value = store.get('brickcraft.aiOrder') ?? 'gemini,claude,openai';
-  if (!$('aiOrder').value) $('aiOrder').value = 'gemini,claude,openai';
-  $('aiOrder').addEventListener('change', () => { store.set('brickcraft.aiOrder', $('aiOrder').value); persistAi(); });
+  // One-time move from the old default (Claude before OpenAI) to Gemini, OpenAI, Claude.
+  let savedOrder = store.get('brickcraft.aiOrder');
+  if (store.get('brickcraft.aiOrderV2') !== 'true') { if (!savedOrder || savedOrder === 'gemini,claude,openai') savedOrder = DEFAULT_AI_ORDER; store.set('brickcraft.aiOrderV2', 'true'); }
+  setAiOrder(savedOrder);
   $('aiCrop').checked = store.get('brickcraft.aiCrop') === 'on';
   $('cropEditor').checked = store.get('brickcraft.cropEditor') !== 'off';
   $('cropEditor').addEventListener('change', () => store.set('brickcraft.cropEditor', $('cropEditor').checked ? 'on' : 'off'));

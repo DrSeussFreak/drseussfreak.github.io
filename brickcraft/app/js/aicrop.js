@@ -1,7 +1,7 @@
 // AI crop: when a photo is added, Gemini finds the object and returns its outline as a mask. BrickCraft keeps only the
 // object, on a transparent background, cropped close. Gemini only: this runs on every upload, so it never asks for Claude.
 
-import { quotaReason, sendGemini } from './ai3d.js?v=43a01668ab';
+import { quotaReason, sendGemini } from './ai3d.js?v=53c98654f6';
 
 /** Set after a daily or free-tier refusal: AI crop stops asking until the page reloads. */
 export class CropPaused extends Error {}
@@ -38,7 +38,34 @@ export function readEntry(text) {
 function b64ToBytes(b64) { const s = atob(b64); const out = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) out[i] = s.charCodeAt(i); return out; }
 
 /** `call` and `helpers` are the same transport and model helpers the AI drawings use. */
+const BOX_PROMPT = 'Find the single main object being photographed (for example a figure, toy, or model), including all of its parts. ' +
+  'Exclude the backdrop, the floor or table, shadows, reflections, and any app or screenshot interface. ' +
+  'Return ONLY a JSON list with exactly one entry: [{"box_2d": [ymin, xmin, ymax, xmax], "label": "..."}], with the coordinates scaled 0 to 1000.';
+
 export function createAiCropper({ call, helpers }) {
+  /** OpenAI's outline: a box only (no mask). */
+  async function askOpenAi(b64, settings) {
+    const body = { max_completion_tokens: 2000,
+      messages: [{ role: 'user', content: [{ type: 'image_url', image_url: { url: `data:image/png;base64,${b64}` } }, { type: 'text', text: BOX_PROMPT }] }] };
+    const res = await call('openai', '/v1/chat/completions', { method: 'POST', body: { model: settings.models.model('openai'), ...body }, timeout: 45_000 });
+    if (!res.ok) throw new Error(`OpenAI HTTP ${res.code}`);
+    const entry = readEntry(parse(res.text)?.choices?.[0]?.message?.content ?? '');
+    if (!entry) throw new Error("OpenAI didn't find the object");
+    return entry;
+  }
+
+  /** Each AI in the user's order gets a turn (Claude skipped: it would ask before every photo). */
+  async function askAny(b64, settings, order) {
+    let last = new Error('no AI to crop with');
+    for (const p of order) {
+      try {
+        if (p === 'gemini') return await ask(b64, settings);
+        if (p === 'openai') return await askOpenAi(b64, settings);
+      } catch (e) { last = e; }
+    }
+    throw last;
+  }
+
   async function ask(b64, settings) {
     if (paused) throw new CropPaused(paused);
     const list = await call('gemini', '/v1beta/models?pageSize=200', { timeout: 10_000 });
@@ -102,14 +129,14 @@ export function createAiCropper({ call, helpers }) {
      * Returns PNG bytes of just the object (transparent around it, cropped with a small margin),
      * or throws with the reason. `bitmap` is the decoded photo.
      */
-    async crop(bitmap, settings) {
+    async crop(bitmap, settings, order = ['gemini']) {
       const s = Math.min(1, MAX_SEND / Math.max(bitmap.width, bitmap.height));
       const w = Math.max(1, Math.round(bitmap.width * s)); const h = Math.max(1, Math.round(bitmap.height * s));
       const send = document.createElement('canvas'); send.width = w; send.height = h;
       send.getContext('2d').drawImage(bitmap, 0, 0, w, h);
       const sendBlob = await new Promise((r) => send.toBlob(r, 'image/png'));
       const b64 = await new Promise((resolve) => { const fr = new FileReader(); fr.onload = () => resolve(String(fr.result).split(',')[1] ?? ''); fr.readAsDataURL(sendBlob); });
-      const { box, mask } = await ask(b64, settings);
+      const { box, mask } = await askAny(b64, settings, order);
 
       // Box in send-canvas pixels.
       const bx0 = Math.floor((box.x0 / 1000) * w); const by0 = Math.floor((box.y0 / 1000) * h);
