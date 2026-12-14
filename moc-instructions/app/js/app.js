@@ -1,19 +1,19 @@
 // CBS Instructions — web app. Everything runs in this browser; files never leave the device.
-import { loadColors, Library, key } from './ldraw.js?v=20261208104116';
-import { ModelBuild, STYLES } from './model.js?v=20261208104116';
-import { Pictures, docFromModel, renderPDF, fileName, piecesLabel, pieceCount } from './guide.js?v=20261208104116';
-import { docFromPDF, pagePNG, loadPDF } from './pdfin.js?v=20261208104116';
-import { saveModel } from './writer.js?v=20261208104116';
-import { sendToBrickLink, sendToRebrickable, rebrickableSignIn, rebrickableSignOut, rebrickableForgetKey, rbState, openExternal, RB_MOCS, brickLinkXML, rebrickableCSV, RB_IMPORT } from './share.js?v=20261208104116';
-import { fullCheck, loadElements, report as checkReport } from './buildcheck.js?v=20261208104116';
+import { loadColors, Library, key } from './ldraw.js?v=20261214084326';
+import { ModelBuild, STYLES } from './model.js?v=20261214084326';
+import { Pictures, docFromModel, renderPDF, fileName, piecesLabel, pieceCount } from './guide.js?v=20261214084326';
+import { docFromPDF, pagePNG, loadPDF } from './pdfin.js?v=20261214084326';
+import { saveModel } from './writer.js?v=20261214084326';
+import { sendToBrickLink, sendToRebrickable, rebrickableSignIn, rebrickableSignOut, rebrickableForgetKey, rbState, openExternal, RB_MOCS, brickLinkXML, rebrickableCSV, RB_IMPORT } from './share.js?v=20261214084326';
+import { fullCheck, loadElements, report as checkReport } from './buildcheck.js?v=20261214084326';
 // CBS Instructions or MOC Instructions (the plain-only edition): set by edition.js
 const MOC = window.EDITION === 'moc';
 const isPlain = () => MOC || !!S.doc?.plain;
 const guidePDF = (d) => (isPlain() ? renderRebrickablePDF(d, S.pics, S.pdfBytes) : renderPDF(d, S.pics, S.pdfBytes));
 const guideName = (d) => (isPlain() ? `${rbSlug(d.title)}-v${rbMajor(d.version)}-instructions.pdf` : fileName(d));
-import { rebrickablePack, renderRebrickablePDF, cbsPackage, slug as rbSlug, major as rbMajor } from './rebrickable.js?v=20261208104116';
-import { createModelCatalog, title as modelTitle } from './modellists.js?v=20261208104116';
-import { createPriceChecker, renderGoogleButton, TrackerAuthError, PRICE_SOURCE, DEFAULT_TRACKER_URL, CBS_WEB_CLIENT_ID } from './pricecheck.js?v=20261208104116';
+import { rebrickablePack, renderRebrickablePDF, cbsPackage, slug as rbSlug, major as rbMajor } from './rebrickable.js?v=20261214084326';
+import { createModelCatalog, title as modelTitle, PROVIDERS } from './modellists.js?v=20261214084326';
+import { createPriceChecker, renderGoogleButton, TrackerAuthError, PRICE_SOURCE, DEFAULT_TRACKER_URL, CBS_WEB_CLIENT_ID } from './pricecheck.js?v=20261214084326';
 
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -252,10 +252,30 @@ const ops = {
   unignore() { S.doc.ignoredIssues = []; S.doc.issues = fullCheck(S.build); saveRun(); renderAll(); },
 };
 
-// ---------- AI (optional; Gemini first, Claude only after a yes) ----------
+// ---------- AI (optional; Gemini, then OpenAI, then Claude; Claude only after a yes) ----------
+const AI_NAMES = { gemini: 'Gemini', openai: 'OpenAI', claude: 'Claude' };
 const AI = {
-  order: () => localStorage.getItem('ai.order') || 'gemini,claude',
-  gemini: () => localStorage.getItem('ai.gemini') || '', claude: () => localStorage.getItem('ai.claude') || '',
+  key: (p) => localStorage.getItem(`ai.${p}`) || '',
+  /** Every AI in the order to try. Moves the old "Order" choice over the first time. */
+  order() {
+    let raw = localStorage.getItem('ai.order');
+    if (raw !== null && !raw.includes('openai')) {
+      const old = raw.split(',').filter((p) => p === 'gemini' || p === 'claude');
+      const all = old[0] === 'claude' ? ['claude', 'gemini', 'openai'] : ['gemini', 'openai', 'claude'];
+      const off = all.filter((p) => p !== 'openai' && !old.includes(p));
+      if (old.length === 1 && old[0] === 'claude') off.push('openai');
+      localStorage.setItem('ai.order', all.join(',')); localStorage.setItem('ai.off', off.join(','));
+      raw = all.join(',');
+    }
+    const o = [...new Set((raw || '').split(',').filter((p) => PROVIDERS.includes(p)))];
+    for (const p of PROVIDERS) if (!o.includes(p)) o.push(p);
+    return o;
+  },
+  off: () => new Set((localStorage.getItem('ai.off') || '').split(',').filter(Boolean)),
+  save(order, off) { localStorage.setItem('ai.order', order.join(',')); localStorage.setItem('ai.off', order.filter((p) => off.has(p)).join(',')); },
+  /** Switched-on AIs, in order. */
+  enabled() { const off = AI.off(); return AI.order().filter((p) => !off.has(p)); },
+  usable: () => AI.enabled().some((p) => AI.key(p)),
 };
 const models = createModelCatalog();
 /** A 404 means the model is gone (it costs nothing): drop it and try once more with Recommended. */
@@ -268,27 +288,47 @@ async function sendWithModel(p, send) {
 const PROMPT = `This is one step of a brick-building instruction booklet (new pieces outlined in gold, earlier ones faded, or a page from an existing booklet).
 Reply with JSON only: {"title": "1-4 words naming what the step does", "text": "1-3 short, plain, friendly sentences telling the builder what to do"}.
 Never mention software. Keep the parts as given.`;
+const parseJSON = (t) => JSON.parse(t.slice(t.indexOf('{'), t.lastIndexOf('}') + 1));
+const SEND = {
+  async gemini(prompt, png64) {
+    const r = await sendWithModel('gemini', (model) => fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': AI.key('gemini') },
+      body: JSON.stringify({ contents: [{ role: 'user', parts: [{ inline_data: { mime_type: 'image/png', data: png64 } }, { text: prompt }] }], generationConfig: { responseMimeType: 'application/json', temperature: 0.2 } }) }));
+    const j = await r.json(); if (!r.ok) throw Object.assign(new Error(`HTTP ${r.status} ${j.error?.message || ''}`), { status: r.status });
+    return parseJSON(j.candidates[0].content.parts.map((x) => x.text).join(''));
+  },
+  async openai(prompt, png64) {
+    const r = await sendWithModel('openai', (model) => fetch('https://api.openai.com/v1/chat/completions', { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${AI.key('openai')}` },
+      body: JSON.stringify({ model, max_completion_tokens: 1000, response_format: { type: 'json_object' }, messages: [{ role: 'user', content: [{ type: 'text', text: prompt }, { type: 'image_url', image_url: { url: `data:image/png;base64,${png64}` } }] }] }) }));
+    const j = await r.json(); if (!r.ok) throw Object.assign(new Error(`HTTP ${r.status} ${j.error?.message || ''}`), { status: r.status });
+    return parseJSON(j.choices?.[0]?.message?.content || '');
+  },
+  async claude(prompt, png64) {
+    const r = await sendWithModel('claude', (model) => fetch('https://api.anthropic.com/v1/messages', { method: 'POST', headers: { 'content-type': 'application/json', 'x-api-key': AI.key('claude'), 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true' },
+      body: JSON.stringify({ model, max_tokens: 1000, messages: [{ role: 'user', content: [{ type: 'image', source: { type: 'base64', media_type: 'image/png', data: png64 } }, { type: 'text', text: prompt }] }] }) }));
+    const j = await r.json(); if (!r.ok) throw Object.assign(new Error(`HTTP ${r.status} ${j.error?.message || ''}`), { status: r.status });
+    return parseJSON(j.content.map((x) => x.text || '').join(''));
+  },
+};
+/** One switched-on AI at a time, in order. A failure moves on to the next without an error; only when all fail does the error list why each did. */
 async function askAI(png64, context, note) {
   const prompt = PROMPT + (context ? `\nWhat the app has now: ${context}` : '') + (note ? `\nThe user asks: ${note}` : '');
-  let claudeOK = S.claudeOK; const errs = [];
-  for (const p of AI.order().split(',')) {
-    try {
-      if (p === 'gemini' && AI.gemini()) {
-        const r = await sendWithModel('gemini', (model) => fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': AI.gemini() },
-          body: JSON.stringify({ contents: [{ role: 'user', parts: [{ inline_data: { mime_type: 'image/png', data: png64 } }, { text: prompt }] }], generationConfig: { responseMimeType: 'application/json', temperature: 0.2 } }) }));
-        const j = await r.json(); if (!r.ok) throw new Error(`Gemini HTTP ${r.status} ${j.error?.message || ''}`);
-        return { used: 'Gemini', json: JSON.parse(j.candidates[0].content.parts.map((x) => x.text).join('').replace(/^```\w*|```$/g, '')) };
-      }
-      if (p === 'claude' && AI.claude()) {
-        if (!claudeOK) { claudeOK = confirm(`${errs.length ? 'Gemini didn’t work (' + errs[errs.length - 1] + ').' : 'Claude is first in your AI order.'}\n\nUse your Claude API key for the rest of this run?`); S.claudeOK = claudeOK; if (!claudeOK) { errs.push('Claude: not approved'); continue; } }
-        const r = await sendWithModel('claude', (model) => fetch('https://api.anthropic.com/v1/messages', { method: 'POST', headers: { 'content-type': 'application/json', 'x-api-key': AI.claude(), 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true' },
-          body: JSON.stringify({ model, max_tokens: 1000, messages: [{ role: 'user', content: [{ type: 'image', source: { type: 'base64', media_type: 'image/png', data: png64 } }, { type: 'text', text: prompt }] }] }) }));
-        const j = await r.json(); if (!r.ok) throw new Error(`Claude HTTP ${r.status} ${j.error?.message || ''}`);
-        const t = j.content.map((x) => x.text || '').join(''); return { used: 'Claude', json: JSON.parse(t.slice(t.indexOf('{'), t.lastIndexOf('}') + 1)) };
-      }
-    } catch (e) { errs.push(e.message); }
+  const errs = []; let tried = 0;
+  for (const p of AI.enabled()) {
+    if (!AI.key(p)) continue;
+    tried++;
+    if (S.aiDown?.has(p)) { errs.push(`${AI_NAMES[p]}: rate-limited earlier in this run`); continue; }
+    if (p === 'claude' && !S.claudeOK) {
+      S.claudeOK = confirm(`${errs.length ? 'The other AIs didn’t work (' + errs.join('; ') + ').' : 'Claude is first in your AI order.'}\n\nUse your Claude API key for the rest of this run?`);
+      if (!S.claudeOK) { errs.push('Claude: not approved'); continue; }
+    }
+    try { return { used: AI_NAMES[p], json: await SEND[p](prompt, png64) }; }
+    catch (e) {
+      errs.push(`${AI_NAMES[p]}: ${e.message}`);
+      if (e.status === 429) (S.aiDown ||= new Set()).add(p);
+      status(`${AI_NAMES[p]} didn’t answer, trying the next AI…`);
+    }
   }
-  throw new Error(errs.join(' · ') || 'Add a Gemini (or Claude) API key in Settings first.');
+  throw new Error(tried ? errs.join(' · ') : 'Add an API key for a switched-on AI in Settings first.');
 }
 async function stepPNG(s) {
   let c;
@@ -297,21 +337,21 @@ async function stepPNG(s) {
   return c.toDataURL('image/png').split(',')[1];
 }
 async function aiFix(only) {
-  if (!AI.gemini() && !AI.claude()) return status('Add a Gemini (or Claude) API key in Settings first.');
-  S.claudeOK = false; busy(true);
+  if (!AI.usable()) return status('Add a Gemini, OpenAI or Claude API key in Settings first.');
+  S.claudeOK = false; S.aiDown = new Set(); busy(true);
   await models.refreshStale();
   const note = $('#aiNote')?.value || '';
   const list = only ? [only] : S.doc.steps;
-  let done = 0, used = '';
+  let done = 0; const used = new Set();
   for (const s of list) {
     status(`AI is rewording step ${s.number}…`);
     try {
       const ctx = `"${s.title}": ${s.text} Parts: ${s.parts.map((p) => `${p.qty}x ${p.name} ${p.color}`).join('; ')}`;
       const r = await askAI(await stepPNG(s), ctx, note);
-      if (r.json.title) s.title = r.json.title; if (r.json.text) s.text = r.json.text; s.aiFixed = true; done++; used = r.used;
+      if (r.json.title) s.title = r.json.title; if (r.json.text) s.text = r.json.text; s.aiFixed = true; done++; used.add(r.used);
     } catch (e) { status('AI: ' + e.message); if (!done) break; }
   }
-  if (done) { S.doc.usedAI = used; status(`AI reworded ${done} step${done === 1 ? '' : 's'}.`); }
+  if (done) { S.doc.usedAI = [...used].join(' + '); status(`AI reworded ${done} step${done === 1 ? '' : 's'}.`); }
   busy(false); renderAll(); saveRun(); preview();
 }
 
@@ -490,7 +530,6 @@ document.addEventListener('click', (e) => {
   if (a === 'startover' && S.file) { localStorage.removeItem(runKey()); openFile(S.file, S.handle); }
 });
 
-const PROVIDERS = ['gemini', 'claude'];
 const modelField = (p, label) => `<label>${label}<span class="modelrow"><select data-model="${p}"></select><button type="button" data-refresh="${p}">Refresh list</button></span></label><p class="problem" data-problem="${p}" role="status"></p>`;
 /** The model dropdown: Recommended first, then the models this key can use, newest first. */
 function renderModels(p) {
@@ -506,16 +545,28 @@ function renderModels(p) {
 }
 models.onChange(renderModels);
 
+/** "Try in this order": a switch per AI and up/down buttons. Saved straight away. */
+function renderAIOrder() {
+  const host = $('#aiOrder'); if (!host) return;
+  const order = AI.order(), off = AI.off();
+  host.innerHTML = order.map((p, i) => `<div class="airow"><label class="chk"><input type="checkbox" data-aion="${p}" ${off.has(p) ? '' : 'checked'}> ${i + 1}. ${AI_NAMES[p]}</label><span><button type="button" data-aimove="${p}" data-d="-1" aria-label="Move ${AI_NAMES[p]} up" ${i === 0 ? 'disabled' : ''}>↑</button><button type="button" data-aimove="${p}" data-d="1" aria-label="Move ${AI_NAMES[p]} down" ${i === order.length - 1 ? 'disabled' : ''}>↓</button></span></div>`).join('');
+  for (const c of host.querySelectorAll('[data-aion]')) c.onchange = () => { const o = AI.off(); if (c.checked) o.delete(c.dataset.aion); else o.add(c.dataset.aion); AI.save(AI.order(), o); };
+  for (const b of host.querySelectorAll('[data-aimove]')) b.onclick = () => {
+    const o = AI.order(), from = o.indexOf(b.dataset.aimove), to = from + Number(b.dataset.d);
+    if (to < 0 || to >= o.length) return;
+    o.splice(from, 1); o.splice(to, 0, b.dataset.aimove); AI.save(o, AI.off()); renderAIOrder();
+  };
+}
+
 function openSettings() {
   const dlg = $('#settings');
   const get = (k, d = '') => localStorage.getItem(k) || d;
   dlg.querySelector('form').innerHTML = `<h2>Settings</h2>
     <h3>Step size when opening a model</h3><select name="steps.style">${[['junior', 'Junior (4+): up to 3 pieces a step'], ['standard', 'Standard (8+): up to 8 pieces, 4 kinds'], ['expert', 'Expert (14+): up to 14 pieces, 6 kinds'], ['keep', 'Keep the designer’s steps']].map(([k, l]) => `<option value="${k}" ${get('steps.style', 'standard') === k ? 'selected' : ''}>${l}</option>`).join('')}</select>
     <h3>LDraw part library (for .ldr files)</h3><p class="sub">.io files carry their own part shapes. For .ldr, choose your LDraw folder (e.g. /Applications/Studio 2.0/ldraw). ${S.lib.hasFolder ? `Loaded: ${S.lib.folder.size} files.` : ''}</p><input type="file" id="ldrawFolder" webkitdirectory>
-    <h3>AI</h3><label>Order<select name="ai.order"><option value="gemini,claude">Gemini, then Claude</option><option value="gemini">Gemini only</option><option value="claude,gemini">Claude, then Gemini</option><option value="claude">Claude only</option></select></label>
-    <label>Gemini API key<input type="password" name="ai.gemini" value="${esc(get('ai.gemini'))}"></label>${modelField('gemini', 'Gemini model')}
-    <label>Claude API key<input type="password" name="ai.claude" value="${esc(get('ai.claude'))}"></label>${modelField('claude', 'Claude model')}
-    <p class="sub">Claude is never used without asking you first. Keys stay in this browser.</p>
+    <h3>AI: try in this order</h3><div id="aiOrder"></div>
+    <p class="sub">One AI at a time, in this order. If one can't answer, the next switched-on AI takes over without an error. Claude is never used without asking you first. Keys stay in this browser.</p>
+    ${AI.order().map((p) => `<label>${AI_NAMES[p]} API key<input type="password" name="ai.${p}" value="${esc(get('ai.' + p))}" autocomplete="off"></label>${modelField(p, AI_NAMES[p] + ' model')}`).join('')}
     <h3>Rebrickable</h3><label>API key (rebrickable.com → Settings → API)<input name="rb.key" value="${esc(get('rb.key'))}"></label>
     ${localStorage.getItem('rb.token') ? `<p class="sub" id="rbStatus">Signed in as ${esc(get('rb.user'))}.</p><button type="button" data-act="rbSignOut">Sign out of Rebrickable</button>` :
       `<input id="rbUser" placeholder="Rebrickable username or email" autocomplete="username" value="${esc(get('rb.user'))}"><input id="rbPass" type="password" placeholder="Password (not stored)" autocomplete="current-password" style="margin-top:6px"><button type="button" data-act="rbSignIn">Sign in to Rebrickable</button><p class="sub" id="rbStatus">Only Rebrickable's login token is kept, on this device.</p>`}
@@ -525,7 +576,7 @@ function openSettings() {
       <div class="row"><button type="button" data-act="pcConnect">${st.connected ? 'Reconnect' : 'Connect with Google'}</button>${st.url ? '<button type="button" class="link" data-act="pcForget">Disconnect</button>' : ''}</div>`; })()}
     ${MOC ? '' : `<h3>Branding</h3><label>Tagline<input name="brand.tagline" value="${esc(get('brand.tagline', 'Where all builders belong'))}"></label><label>Address<input name="brand.address" value="${esc(get('brand.address', '461 Central Ave, Highland Park, IL'))}"></label><label>Website<input name="brand.website" value="${esc(get('brand.website', 'centralbricksociety.com'))}"></label>`}
     <div class="row"><span></span><button value="ok" class="gold">Done</button></div>`;
-  dlg.querySelector('[name="ai.order"]').value = get('ai.order', 'gemini,claude');
+  renderAIOrder();
   dlg.querySelector('#ldrawFolder').onchange = (e) => { S.lib.addFolder(e.target.files); status(`LDraw library: ${S.lib.folder.size} files ready. Reopen the .ldr to use it.`); };
   for (const p of PROVIDERS) {
     renderModels(p);
