@@ -121,6 +121,18 @@ function buildFaces(model, bricks, maxLayer) {
     for (let dy = 0; dy < br.h && br.y + dy <= maxLayer; dy++) for (let dz = 0; dz < br.sz; dz++) for (let dx = 0; dx < br.sx; dx++) if ((!br.notch || br.notch[0] !== br.x + dx || br.notch[1] !== br.z + dz) && (!br.covers || br.covers(br.x + dx, br.z + dz))) owner[idx(br.x + dx, br.y + dy, br.z + dz)] = br.id;
   }
   const at = (x, y, z) => (x < 0 || y < 0 || z < 0 || x >= W || y >= H || z >= D ? -1 : owner[idx(x, y, z)]);
+  // Cells a part fills only partly (a slope's sloped cell, an inverted slope's hollow underside, a round column, a
+  // curved plate): they don't hide the face of a full cell beside them, or the preview shows holes past the slope.
+  const partial = new Uint8Array(W * H * D);
+  for (const br of bricks) {
+    if (br.y > maxLayer) continue;
+    const whole = !!(br.quarter || br.half);
+    for (let dy = 0; dy < br.h && br.y + dy <= maxLayer; dy++) for (let dz = 0; dz < br.sz; dz++) for (let dx = 0; dx < br.sx; dx++) {
+      const x = br.x + dx; const z = br.z + dz; const wg = br.wedge; const col = br.column;
+      const part = whole || (wg && x >= wg.x && x < wg.x + wg.sx && z >= wg.z && z < wg.z + wg.sz) || br.cutHalf?.(x, z) || br.archGap?.(x, z) || (col && x >= col[0] && x < col[0] + br.cs && z >= col[1] && z < col[1] + br.cs);
+      if (part && owner[idx(x, br.y + dy, z)] === br.id) partial[idx(x, br.y + dy, z)] = 1;
+    }
+  }
   const faces = [];
   for (let y = 0; y <= Math.min(maxLayer, H - 1); y++) for (let z = 0; z < D; z++) for (let x = 0; x < W; x++) {
     const id = owner[idx(x, y, z)];
@@ -146,7 +158,8 @@ function buildFaces(model, bricks, maxLayer) {
       // So does a cell under a cut wedge cell (the cut shows half of its top).
       const halfAbove = d === 2 && next >= 0 && bricks[next]?.cutHalf?.(x, z) && !bricks[id]?.cutHalf?.(x, z);
       const roundAbove = d === 2 && next >= 0 && bricks[next]?.cs >= 4 && bricks[id]?.cs !== bricks[next]?.cs; // a big round part doesn't fill its square
-      if (next >= 0 && !(d === 2 && (bricks[next]?.quarter || bricks[next]?.half) && !quarter) && !halfAbove && !roundAbove) continue;
+      const seeThrough = next >= 0 && next !== id && partial[idx(x + n[0], y + n[1], z + n[2])] && !partial[idx(x, y, z)];
+      if (next >= 0 && !seeThrough && !(d === 2 && (bricks[next]?.quarter || bricks[next]?.half) && !quarter) && !halfAbove && !roundAbove) continue;
       // Edge flags: draw an outline only where the neighbouring face belongs to another brick.
       const same = (o) => at(x + o[0], y + o[1], z + o[2]) === id && at(x + o[0] + n[0], y + o[1] + n[1], z + o[2] + n[2]) < 0;
       const edges = [!same([-a[0], -a[1], -a[2]]), !same(a), !same([-b[0], -b[1], -b[2]]), !same(b)];

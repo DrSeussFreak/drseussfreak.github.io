@@ -275,11 +275,10 @@ dialog .btn-row { margin-top: 12px; }
 .key-stud::after { content: ''; position: absolute; inset: 4px; border-radius: 50%; background: #e04a3c; border: 1px solid #7a1006; }
 .key-link { position: absolute; z-index: 1; left: 8px; top: 8px; width: 6px; height: 6px; border-radius: 50%; background: #16a34a; }
 .key-warn::before { content: ''; position: absolute; z-index: 1; inset: 1px; border-radius: 50%; border: 2px solid #e11d48; }
-.key-seam { background: #9db8de; border: 1.5px dashed var(--ink); }
+.key-seam { background: #eab3ad; border: 1px solid #b98a85; }
 .stepper { margin-bottom: 8px; }
 .step-row { display: grid; grid-template-columns: 22px 38px minmax(0, 1fr); align-items: center; gap: 8px; padding: 6px 4px; border-bottom: 1px solid var(--line); font-size: 13px; }
 .step-row small { display: block; color: var(--muted); }
-.key-seam { border-color: #2563eb; }
 .err-detail { margin: 4px 0 8px; font-size: 12px; color: var(--muted); }
 .err-detail code { display: block; margin-top: 4px; white-space: pre-wrap; word-break: break-all; }
 .tips { margin-top: 10px; font-size: 13px; color: var(--muted); }
