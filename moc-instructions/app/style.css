@@ -78,3 +78,4 @@ table.prices td:nth-child(n+2) { text-align: right; white-space: nowrap; }
 .report { margin: 8px 0; display: grid; gap: 4px; }
 .report .rrow { display: grid; grid-template-columns: 110px 1fr; gap: 6px; font-size: 12px; padding: 4px 6px; border-radius: 6px; background: #f3f6f2; }
 .report .rrow.bad { background: #fff4e5; }
+.airow { display: flex; align-items: center; justify-content: space-between; gap: 8px; } .airow .chk { margin: 2px 0; } .airow button { padding: 2px 8px; margin-left: 4px; }
