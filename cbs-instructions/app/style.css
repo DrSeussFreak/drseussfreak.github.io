@@ -65,12 +65,6 @@ ul { margin: 0; padding-left: 18px; }
 
 .seg { display: flex; gap: 12px; margin-bottom: 6px; } .seg label { display: flex; align-items: center; gap: 6px; color: var(--ink); font-size: 13px; margin: 0; } .seg input { width: auto; }
 button.gold.plain { background: #BF2933; color: #fff; border-color: #9c1f28; }
-body.moc header { background: #BF2933; }
-body.moc header .brand span { color: #ffe3e5; }
-body.moc header button, body.moc header button.gold { background: rgba(255,255,255,.14); color: #fff; border-color: rgba(255,255,255,.4); }
-body.moc button.gold { background: #BF2933; color: #fff; border-color: #9c1f28; }
-body.moc .logo { background: #fff; }
-body.moc header #newProject { background: rgba(255,255,255,.14); }
 .btns.col { display: grid; gap: 6px; } .btns.col button { text-align: left; }
 table.prices { width: 100%; border-collapse: collapse; font-size: 12px; margin: 6px 0; }
 table.prices td { padding: 3px 4px; border-top: 1px solid var(--line); vertical-align: top; }
@@ -78,3 +72,4 @@ table.prices td:nth-child(n+2) { text-align: right; white-space: nowrap; }
 .report { margin: 8px 0; display: grid; gap: 4px; }
 .report .rrow { display: grid; grid-template-columns: 110px 1fr; gap: 6px; font-size: 12px; padding: 4px 6px; border-radius: 6px; background: #f3f6f2; }
 .report .rrow.bad { background: #fff4e5; }
+.aiorder { justify-content: space-between; margin: 2px 0; } .aiorder button { padding: 2px 10px; margin-left: 4px; }
