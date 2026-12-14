@@ -1,28 +1,28 @@
 // BrickCraft web UI. All text from files, AI, or the engine is written with textContent.
-import * as helpers from './engine.js?v=53c98654f6';
-import { PROVIDERS, PROVIDER_IDS, createTransport } from './ai.js?v=53c98654f6';
-import { UserError, redact, validateImageBytes } from './security.js?v=53c98654f6';
-import { SCENE_LIMITS, paintScene } from './drawing.js?v=53c98654f6';
-import { KeyStore, MIN_PASSPHRASE, clearVault, decryptKeys, encryptKeys, readVault, writeVault } from './vault.js?v=53c98654f6';
-import { createViewer, decodeFinish, decodeModel } from './viewer3d.js?v=53c98654f6';
-import { createViewFiller, missingSides } from './ai3d.js?v=53c98654f6';
-import { CropPaused, createAiCropper } from './aicrop.js?v=53c98654f6';
-import { openCropEditor } from './cropeditor.js?v=53c98654f6';
-import { LEGACY_DEFAULTS, createModelCatalog, title as modelTitle } from './model-lists.js?v=53c98654f6';
-import { SAMPLES } from './samples.js?v=53c98654f6';
-import { drawLayerPlan } from './layerplan.js?v=53c98654f6';
-import { createEditor } from './editor3d.js?v=53c98654f6';
-import { PRICE_SOURCE, TrackerAuthError, createPriceChecker, renderGoogleButton } from './pricecheck.js?v=53c98654f6';
-import { DRIVE_WEB_CLIENT_ID } from './drive-config.js?v=53c98654f6';
-import { createKeyFinder, requestKeyToken, bearerGet } from './gemini-key.js?v=53c98654f6';
-import { accountScope, cleanAi, createDeviceKeys } from './device-keys.js?v=53c98654f6';
-import { createLibrary, friendly } from './library.js?v=53c98654f6';
-import { createAccount, authMessage } from './account.js?v=53c98654f6';
-import { createBestKv } from './secure-store.js?v=53c98654f6';
-import { fromB64, randomId } from './secure-format.js?v=53c98654f6';
-import { entryOf } from './shared-sync.js?v=53c98654f6';
-import { FILE_NAME, VaultError, describePayload, openVault, passphraseProblem, sealVault, vaultTheme, webTheme } from './settings-vault.js?v=53c98654f6';
-import { StaleBackupError, backupVault, fetchVault, listVaults, markVaultRestored, trashVaults } from './settings-drive.js?v=53c98654f6';
+import * as helpers from './engine.js?v=5545dda150';
+import { PROVIDERS, PROVIDER_IDS, createTransport } from './ai.js?v=5545dda150';
+import { UserError, redact, validateImageBytes } from './security.js?v=5545dda150';
+import { SCENE_LIMITS, paintScene } from './drawing.js?v=5545dda150';
+import { KeyStore, MIN_PASSPHRASE, clearVault, decryptKeys, encryptKeys, readVault, writeVault } from './vault.js?v=5545dda150';
+import { createViewer, decodeFinish, decodeModel } from './viewer3d.js?v=5545dda150';
+import { createViewFiller, missingSides } from './ai3d.js?v=5545dda150';
+import { CropPaused, createAiCropper } from './aicrop.js?v=5545dda150';
+import { openCropEditor } from './cropeditor.js?v=5545dda150';
+import { LEGACY_DEFAULTS, createModelCatalog, title as modelTitle } from './model-lists.js?v=5545dda150';
+import { SAMPLES } from './samples.js?v=5545dda150';
+import { drawLayerPlan } from './layerplan.js?v=5545dda150';
+import { createEditor } from './editor3d.js?v=5545dda150';
+import { PRICE_SOURCE, TrackerAuthError, createPriceChecker, renderGoogleButton } from './pricecheck.js?v=5545dda150';
+import { DRIVE_WEB_CLIENT_ID } from './drive-config.js?v=5545dda150';
+import { createKeyFinder, requestKeyToken, bearerGet } from './gemini-key.js?v=5545dda150';
+import { accountScope, cleanAi, createDeviceKeys } from './device-keys.js?v=5545dda150';
+import { createLibrary, friendly } from './library.js?v=5545dda150';
+import { createAccount, authMessage } from './account.js?v=5545dda150';
+import { createBestKv } from './secure-store.js?v=5545dda150';
+import { fromB64, randomId } from './secure-format.js?v=5545dda150';
+import { entryOf } from './shared-sync.js?v=5545dda150';
+import { FILE_NAME, VaultError, describePayload, openVault, passphraseProblem, sealVault, vaultTheme, webTheme } from './settings-vault.js?v=5545dda150';
+import { StaleBackupError, backupVault, fetchVault, listVaults, markVaultRestored, trashVaults } from './settings-drive.js?v=5545dda150';
 
 const $ = (id) => document.getElementById(id);
 function el(tag, props = {}, ...children) {
@@ -57,7 +57,7 @@ function notify(message, isError = false, ms = 9000) {
 }
 
 /* ---------- worker ---------- */
-const worker = new Worker(new URL('./worker.js?v=53c98654f6', import.meta.url), { type: 'module' });
+const worker = new Worker(new URL('./worker.js?v=5545dda150', import.meta.url), { type: 'module' });
 const waiting = new Map();
 let nextCall = 1;
 worker.onmessage = ({ data }) => {
@@ -568,17 +568,10 @@ function aiOrder() {
   return order.filter((p) => enabled.has(p));
 }
 
-/** Asks before every Claude call, as the user's settings require. */
 function confirmClaude(side) {
-  const dialog = $('claudeAsk');
-  $('claudeAskText').textContent = `Use Claude to draw the ${side.toLowerCase()} side? This uses your Claude account.`;
-  return new Promise((resolve) => {
-    const done = (answer) => { $('claudeYes').onclick = null; $('claudeNo').onclick = null; dialog.close(); resolve(answer); };
-    $('claudeYes').onclick = () => done(true);
-    $('claudeNo').onclick = () => done(false);
-    dialog.oncancel = () => done(false);
-    dialog.showModal();
-  });
+  // The user said (2026-12-14): "just don't ask, do it, or let me know all AI failed". Claude runs in its turn when
+  // it is switched on in the AI order; switching it off is how to keep it from being used.
+  return Promise.resolve(true);
 }
 
 async function fillViews() {
@@ -620,15 +613,9 @@ function updateRefineCard() {
 function forgetBuildHistory() { (state.buildHistory ??= []).length = 0; $('refineHint').textContent = ''; updateRefineCard(); }
 
 function confirmClaudeForEdit() {
-  const dialog = $('claudeAsk');
-  $('claudeAskText').textContent = 'Use Claude to make this change? It gets the build as text and your request. This uses your Claude account.';
-  return new Promise((resolve) => {
-    const done = (answer) => { $('claudeYes').onclick = null; $('claudeNo').onclick = null; dialog.close(); resolve(answer); };
-    $('claudeYes').onclick = () => done(true);
-    $('claudeNo').onclick = () => done(false);
-    dialog.oncancel = () => done(false);
-    dialog.showModal();
-  });
+  // The user said (2026-12-14): "just don't ask, do it, or let me know all AI failed". Claude runs in its turn when
+  // it is switched on in the AI order; switching it off is how to keep it from being used.
+  return Promise.resolve(true);
 }
 
 async function refineBuild() {

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; manifest-src 'self'; script-src 'self' https://apis.google.com/js/api.js https://apis.google.com/_/scs/ https://accounts.google.com/gsi/client; style-src 'self' https://accounts.google.com/gsi/style; img-src 'self' blob: data:; worker-src 'self'; connect-src 'self' https://cloudresourcemanager.googleapis.com https://apikeys.googleapis.com https://api.anthropic.com https://api.openai.com https://generativelanguage.googleapis.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://www.googleapis.com https://accounts.google.com/gsi/ https://script.google.com https://script.googleusercontent.com; frame-src https://brickcraft-a0770.firebaseapp.com https://accounts.google.com/gsi/; base-uri 'none'; form-action 'none'; object-src 'none'">
-<meta name="brickcraft-version" content="53c98654f6">
+<meta name="brickcraft-version" content="5545dda150">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
@@ -13,9 +13,9 @@
 <link rel="apple-touch-icon" href="assets/favicon-180.png">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#14213D">
-<link rel="stylesheet" href="styles.css?v=53c98654f6">
-<script src="js/guard.js?v=53c98654f6"></script>
-<script type="module" src="js/boot.js?v=53c98654f6"></script>
+<link rel="stylesheet" href="styles.css?v=5545dda150">
+<script src="js/guard.js?v=5545dda150"></script>
+<script type="module" src="js/boot.js?v=5545dda150"></script>
 </head>
 <body>
 <header class="topbar">
@@ -60,7 +60,7 @@
     </div>
     <div class="card">
       <h2>Describe it instead</h2>
-      <p class="hint">No photos? Describe what to build and AI draws its front, side, top and back for you. AIs are tried in your order from Settings; BrickCraft asks before using Claude.</p>
+      <p class="hint">No photos? Describe what to build and AI draws its front, side, top and back for you. AIs are tried in your order from Settings; if they all fail, BrickCraft says why.</p>
       <label class="field">What should BrickCraft build?<textarea id="describeText" rows="3" maxlength="400" placeholder="A red vintage pickup truck with round headlights"></textarea></label>
       <button id="describeBtn" class="btn full" type="button">Create with AI</button>
       <p id="describeHint" class="hint"></p>
@@ -68,7 +68,7 @@
     </div>
     <div class="card" id="refineCard" hidden>
       <h2>Refine this build with AI</h2>
-      <p class="hint">Tell the AI what to change in this build, like "make the eyes bigger", "remove the floor bits" or "add a stand". Each change builds on the last. AIs are tried in your order from Settings; BrickCraft asks before using Claude.</p>
+      <p class="hint">Tell the AI what to change in this build, like "make the eyes bigger", "remove the floor bits" or "add a stand". Each change builds on the last. AIs are tried in your order from Settings; if they all fail, BrickCraft says why.</p>
       <label class="field">What should change?<textarea id="refineText" rows="2" maxlength="400"></textarea></label>
       <button id="refineBtn" class="btn full" type="button">Change it with AI</button>
       <div class="btn-row">
@@ -183,13 +183,13 @@
 <section id="tab-ai" role="tabpanel" aria-labelledby="tabbtn-ai" hidden>
   <div class="card notice">
     <h2>Your AI, your account</h2>
-    <p>AI is optional. It's used only to draw missing sides when you ask. BrickCraft tries the AIs in the order you set below (Gemini, then OpenAI, then Claude by default) and asks before using Claude. Your photos go directly from this browser to the AI you use, and usage bills to that account. BrickCraft has no server and never sees your keys.</p>
+    <p>AI is optional. It's used only to draw missing sides when you ask. BrickCraft tries the AIs in the order you set below (Gemini, then OpenAI, then Claude by default). If every AI fails, it tells you why. Your photos go directly from this browser to the AI you use, and usage bills to that account. BrickCraft has no server and never sees your keys.</p>
   </div>
   <div class="card">
     <h2>AI keys</h2>
     <div id="providers" class="providers"></div>
     <div class="field">Try AIs in this order<input type="hidden" id="aiOrder" value="gemini,openai,claude"><ol id="aiOrderList" class="ai-order"></ol>
-      <p class="hint">If one fails, is switched off or has no key, the next one takes over. BrickCraft asks before every Claude request.</p></div>
+      <p class="hint">If one fails, is switched off or has no key, the next one takes over. You only see a message if every AI fails.</p></div>
     <label class="switch"><input id="cropEditor" type="checkbox" checked><span>Open the cut-out editor for each new photo (magic lasso and wand)</span></label>
     <label class="switch"><input id="aiCrop" type="checkbox"><span>When the editor is off, let Gemini crop new photos in the background (backup)</span></label>
     <div class="vault">
