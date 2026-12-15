@@ -97,6 +97,11 @@ export function decodeModel(model) {
       const x = c || dx <= 0 ? br.x : br.x + br.sx - k, z = c || dz <= 0 ? br.z : br.z + br.sz - k;
       // Inverted slopes: the same wedge upside down (studded flat top, sloped underneath).
       br.wedge = { x, z, sx: c || dx === 0 ? br.sx : k, sz: c || dz === 0 ? br.sz : k, dx, dz, curved: curved.has(br.part), onPlate: onPlate.has(br.part), inv: inverted.has(br.part) };
+      // A double slope (roof ridge) is drawn as two 45° halves sloping away from each other.
+      if (model.ridge?.includes(br.part)) {
+        const half = (hx, hz, sx, sz, ex, ez) => ({ x: hx, z: hz, sx, sz, dx: ex, dz: ez, curved: false, onPlate: false, inv: false });
+        br.halves = br.turn < 2 ? [half(br.x, br.z, 1, br.sz, -1, 0), half(br.x + 1, br.z, 1, br.sz, 1, 0)] : [half(br.x, br.z, br.sx, 1, 0, -1), half(br.x, br.z + 1, br.sx, 1, 0, 1)];
+      }
     }
   }
   return list;
@@ -221,7 +226,10 @@ export function createViewer(canvas, { colorOf, background = () => '#e3dec9' }) 
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     if (!model || faces.length === 0) return;
     const hs = model.layerMm / 8;
-    const { width: W, layers: H, depth: D } = model;
+    // Over a base plate, layer 0 is a plate (a third of a layer) and everything above it sits that much lower.
+    const ly = (y) => (!model.baseLayer ? y : y <= 1 ? y / 3 : y - 2 / 3);
+    const { width: W, depth: D } = model;
+    const H = ly(model.layers);
     const cy = Math.cos(view.yaw), sy = Math.sin(view.yaw), cp = Math.cos(view.pitch), sp = Math.sin(view.pitch);
     const rot = (x, y, z) => {
       const x1 = x * cy + z * sy;
@@ -232,7 +240,7 @@ export function createViewer(canvas, { colorOf, background = () => '#e3dec9' }) 
     const scale = (Math.min(canvas.width, canvas.height) / (2 * radius)) * 0.92 * view.zoom;
     const ox = canvas.width / 2, oy = canvas.height / 2;
     const toScreen = (x, y, z) => {
-      const p = rot(x - W / 2, y * hs - (H * hs) / 2, z - D / 2);
+      const p = rot(x - W / 2, ly(y) * hs - (H * hs) / 2, z - D / 2);
       return [ox + p[0] * scale, oy - p[1] * scale, p[2]];
     };
     const light = (() => { const l = [-0.35, 0.75, -0.55]; const m = Math.hypot(...l); return l.map((v) => v / m); })();
@@ -339,8 +347,8 @@ export function createViewer(canvas, { colorOf, background = () => '#e3dec9' }) 
     }
     // Slopes: the sloped cell is a wedge, from the top at the stud side down to a low lip on the outer side.
     for (const br of byId) {
-      const wg = br.wedge;
-      if (!wg || br.y > layerLimit) continue;
+      if (br.y > layerLimit) continue;
+      for (const wg of br.halves ?? (br.wedge ? [br.wedge] : [])) {
       const y0 = br.y, y1 = br.y + br.h, yl = y0 + (wg.onPlate ? 0.36 : 0.17) * br.h; // a long curved slope is a full brick tall with a low lip
       const L = wg.dx !== 0 ? wg.sx : wg.sz, V = wg.dx !== 0 ? wg.sz : wg.sx;
       const P = (u, v, y) => {
@@ -366,6 +374,7 @@ export function createViewer(canvas, { colorOf, background = () => '#e3dec9' }) 
         const nr = rot(n[0], wg.inv ? -n[1] : n[1], n[2]);
         if (nr[2] > 1e-6) continue;
         list.push({ f: null, wedge: true, pts, depth: pts.reduce((s, p) => s + p[2], 0) / pts.length, nr, brick: br });
+      }
       }
     }
     // Cut-corner wedge plates: each cut cell is a triangle (its outer corner cut off) with a diagonal side.

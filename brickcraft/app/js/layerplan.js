@@ -23,7 +23,7 @@ function touching(a, b) {
 /** Shade per part so neighbours of one colour never look like one block: base, lighter, darker, lighter still. */
 export function planShades(list) {
   const shade = [];
-  list.forEach((b, i) => { const used = new Set(); for (let j = 0; j < i; j++) if (touching(b, list[j])) used.add(shade[j]); shade.push([0, 1, 2, 3].find((k) => !used.has(k))); });
+  list.forEach((b, i) => { const used = new Set(); for (let j = 0; j < i; j++) if (touching(b, list[j])) used.add(shade[j]); shade.push([0, 1, 2, 3].find((k) => !used.has(k)) ?? i % 4); });
   return shade;
 }
 
@@ -112,7 +112,8 @@ export function drawLayerPlan(canvas, model, bricks, layer, colorOf, { backgroun
       if (w && !b.wedge.inv) {
         // Sloped top: a lighter face and an arrow pointing down the slope (screen y runs against z).
         ctx.fillStyle = css(mix(c, [255, 255, 255], 0.3)); ctx.fillRect(px + gap, py + gap, s - gap * 2, s - gap * 2);
-        const ux = b.wedge.dx, uy = -b.wedge.dz, r = s * 0.32;
+        const hw = b.halves?.find((h) => b.x + dx >= h.x && b.x + dx < h.x + h.sx && b.z + dz >= h.z && b.z + dz < h.z + h.sz) ?? b.wedge;
+        const ux = hw.dx, uy = -hw.dz, r = s * 0.32;
         ctx.beginPath();
         ctx.moveTo(cx + ux * r, cy + uy * r);
         ctx.lineTo(cx - ux * r * 0.6 - uy * r * 0.7, cy - uy * r * 0.6 + ux * r * 0.7);
