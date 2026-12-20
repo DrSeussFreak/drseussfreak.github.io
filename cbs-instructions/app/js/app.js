@@ -1,17 +1,17 @@
 // CBS Instructions — web app. Everything runs in this browser; files never leave the device.
-import { loadColors, Library, key } from './ldraw.js?v=20261220171331';
-import { ModelBuild, STYLES } from './model.js?v=20261220171331';
-import { Pictures, docFromModel, renderPDF, fileName, piecesLabel, pieceCount } from './guide.js?v=20261220171331';
-import { docFromPDF, pagePNG, loadPDF } from './pdfin.js?v=20261220171331';
-import { saveModel } from './writer.js?v=20261220171331';
-import { sendToBrickLink, sendToRebrickable, rebrickableSignIn, rebrickableSignOut, rebrickableForgetKey, rbState, openExternal, RB_MOCS, brickLinkXML, rebrickableCSV, RB_IMPORT } from './share.js?v=20261220171331';
-import { fullCheck, loadElements, report as checkReport } from './buildcheck.js?v=20261220171331';
+import { loadColors, Library, key } from './ldraw.js?v=20261220171839';
+import { ModelBuild, STYLES } from './model.js?v=20261220171839';
+import { Pictures, docFromModel, renderPDF, fileName, piecesLabel, pieceCount } from './guide.js?v=20261220171839';
+import { docFromPDF, pagePNG, loadPDF } from './pdfin.js?v=20261220171839';
+import { saveModel } from './writer.js?v=20261220171839';
+import { sendToBrickLink, sendToRebrickable, rebrickableSignIn, rebrickableSignOut, rebrickableForgetKey, rbState, openExternal, RB_MOCS, brickLinkXML, rebrickableCSV, RB_IMPORT } from './share.js?v=20261220171839';
+import { fullCheck, loadElements, report as checkReport } from './buildcheck.js?v=20261220171839';
 const isPlain = () => !!S.doc?.plain;
 const guidePDF = (d) => (isPlain() ? renderRebrickablePDF(d, S.pics, S.pdfBytes) : renderPDF(d, S.pics, S.pdfBytes));
 const guideName = (d) => (isPlain() ? `${rbSlug(d.title)}-v${rbMajor(d.version)}-instructions.pdf` : fileName(d));
-import { rebrickablePack, renderRebrickablePDF, cbsPackage, slug as rbSlug, major as rbMajor } from './rebrickable.js?v=20261220171331';
-import { createModelCatalog, title as modelTitle } from './modellists.js?v=20261220171331';
-import { createPriceChecker, renderGoogleButton, TrackerAuthError, PRICE_SOURCE, DEFAULT_TRACKER_URL, CBS_WEB_CLIENT_ID } from './pricecheck.js?v=20261220171331';
+import { rebrickablePack, renderRebrickablePDF, cbsPackage, slug as rbSlug, major as rbMajor } from './rebrickable.js?v=20261220171839';
+import { createModelCatalog, title as modelTitle } from './modellists.js?v=20261220171839';
+import { createPriceChecker, renderGoogleButton, TrackerAuthError, PRICE_SOURCE, DEFAULT_TRACKER_URL, CBS_WEB_CLIENT_ID } from './pricecheck.js?v=20261220171839';
 
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -317,11 +317,6 @@ async function askAI(png64, context, note) {
     const name = AI_NAMES[p];
     if (!AI.key(p)) { errs.push(`${name}: no API key in Settings`); continue; }
     if (S.aiDown.has(p)) { errs.push(`${name}: unavailable earlier in this run`); continue; }
-    if (p === 'claude' && S.claudeNo) { errs.push('Claude: not approved'); continue; }
-    if (p === 'claude' && !S.claudeOK) {
-      S.claudeOK = confirm(`${errs.length ? 'The AI before it didn’t work:\n' + errs.join('\n') : 'Claude is first in your AI order.'}\n\nUse your Claude API key for the rest of this run?`);
-      if (!S.claudeOK) { S.claudeNo = true; errs.push('Claude: not approved'); continue; }
-    }
     try { return { used: name, json: await sendAI(p, png64, prompt) }; }
     catch (e) { errs.push(`${name}: ${e.message}`); if (e.status === 429) S.aiDown.add(p); }
   }
@@ -335,7 +330,7 @@ async function stepPNG(s) {
 }
 async function aiFix(only) {
   if (!AI.usable().length) return status(AI.active().length ? 'Add a Gemini, OpenAI or Claude API key in Settings first.' : 'Every AI is switched off. Switch one on in Settings.');
-  S.claudeOK = false; S.claudeNo = false; S.aiDown = new Set(); busy(true);
+  S.aiDown = new Set(); busy(true);
   await models.refreshStale();
   const note = $('#aiNote')?.value || '';
   const list = only ? [only] : S.doc.steps;
@@ -564,7 +559,7 @@ function openSettings() {
     <h3>Step size when opening a model</h3><select name="steps.style">${[['junior', 'Junior (4+): up to 3 pieces a step'], ['standard', 'Standard (8+): up to 8 pieces, 4 kinds'], ['expert', 'Expert (14+): up to 14 pieces, 6 kinds'], ['keep', 'Keep the designer’s steps']].map(([k, l]) => `<option value="${k}" ${get('steps.style', 'standard') === k ? 'selected' : ''}>${l}</option>`).join('')}</select>
     <h3>LDraw part library (for .ldr files)</h3><p class="sub">.io files carry their own part shapes. For .ldr, choose your LDraw folder (e.g. /Applications/Studio 2.0/ldraw). ${S.lib.hasFolder ? `Loaded: ${S.lib.folder.size} files.` : ''}</p><input type="file" id="ldrawFolder" webkitdirectory>
     <h3>AI</h3><b>Try in this order</b><div id="aiOrder"></div>
-    <p class="sub">One AI at a time: if one fails, the next one switched on is tried. Claude is never used without asking you first. Keys stay in this browser.</p>
+    <p class="sub">One AI at a time: if one fails, the next one switched on is tried. Claude is used automatically when it's next in line; switch it off to never use it. Keys stay in this browser.</p>
     <label>Gemini API key<input type="password" name="ai.gemini" value="${esc(get('ai.gemini'))}"></label>${modelField('gemini', 'Gemini model')}
     <label>OpenAI API key<input type="password" name="ai.openai" value="${esc(get('ai.openai'))}"></label>${modelField('openai', 'OpenAI model')}
     <label>Claude API key<input type="password" name="ai.claude" value="${esc(get('ai.claude'))}"></label>${modelField('claude', 'Claude model')}
