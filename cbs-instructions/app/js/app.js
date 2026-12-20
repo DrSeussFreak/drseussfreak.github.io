@@ -1,17 +1,17 @@
 // CBS Instructions — web app. Everything runs in this browser; files never leave the device.
-import { loadColors, Library, key } from './ldraw.js?v=20261220170207';
-import { ModelBuild, STYLES } from './model.js?v=20261220170207';
-import { Pictures, docFromModel, renderPDF, fileName, piecesLabel, pieceCount } from './guide.js?v=20261220170207';
-import { docFromPDF, pagePNG, loadPDF } from './pdfin.js?v=20261220170207';
-import { saveModel } from './writer.js?v=20261220170207';
-import { sendToBrickLink, sendToRebrickable, rebrickableSignIn, rebrickableSignOut, rebrickableForgetKey, rbState, openExternal, RB_MOCS, brickLinkXML, rebrickableCSV, RB_IMPORT } from './share.js?v=20261220170207';
-import { fullCheck, loadElements, report as checkReport } from './buildcheck.js?v=20261220170207';
+import { loadColors, Library, key } from './ldraw.js?v=20261220171331';
+import { ModelBuild, STYLES } from './model.js?v=20261220171331';
+import { Pictures, docFromModel, renderPDF, fileName, piecesLabel, pieceCount } from './guide.js?v=20261220171331';
+import { docFromPDF, pagePNG, loadPDF } from './pdfin.js?v=20261220171331';
+import { saveModel } from './writer.js?v=20261220171331';
+import { sendToBrickLink, sendToRebrickable, rebrickableSignIn, rebrickableSignOut, rebrickableForgetKey, rbState, openExternal, RB_MOCS, brickLinkXML, rebrickableCSV, RB_IMPORT } from './share.js?v=20261220171331';
+import { fullCheck, loadElements, report as checkReport } from './buildcheck.js?v=20261220171331';
 const isPlain = () => !!S.doc?.plain;
 const guidePDF = (d) => (isPlain() ? renderRebrickablePDF(d, S.pics, S.pdfBytes) : renderPDF(d, S.pics, S.pdfBytes));
 const guideName = (d) => (isPlain() ? `${rbSlug(d.title)}-v${rbMajor(d.version)}-instructions.pdf` : fileName(d));
-import { rebrickablePack, renderRebrickablePDF, cbsPackage, slug as rbSlug, major as rbMajor } from './rebrickable.js?v=20261220170207';
-import { createModelCatalog, title as modelTitle } from './modellists.js?v=20261220170207';
-import { createPriceChecker, renderGoogleButton, TrackerAuthError, PRICE_SOURCE, DEFAULT_TRACKER_URL, CBS_WEB_CLIENT_ID } from './pricecheck.js?v=20261220170207';
+import { rebrickablePack, renderRebrickablePDF, cbsPackage, slug as rbSlug, major as rbMajor } from './rebrickable.js?v=20261220171331';
+import { createModelCatalog, title as modelTitle } from './modellists.js?v=20261220171331';
+import { createPriceChecker, renderGoogleButton, TrackerAuthError, PRICE_SOURCE, DEFAULT_TRACKER_URL, CBS_WEB_CLIENT_ID } from './pricecheck.js?v=20261220171331';
 
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -421,6 +421,7 @@ function renderAll() {
   const h = [];
   h.push(`<section class="card"><div class="row"><div><b>${esc(S.file.name)}</b><div class="sub">${S.build ? `Model · ${pieceCount(d)} pieces` : 'PDF'}${d.usedAI ? ' · AI: ' + esc(d.usedAI) : ' · no AI'}</div></div>
     <button data-act="startover">Start over</button></div></section>`);
+  if (d.parts.length) h.push(priceCard(d));
   if (S.build) {
     h.push(`<section class="card"><h3>${errors.length ? `⚠️ ${errors.length} build problem${errors.length === 1 ? '' : 's'}` : issues.length ? '✅ Buildable, with notes' : '✅ Every part locks onto studs'}</h3>`);
     issues.slice(0, 30).forEach((iss, n) => h.push(`<div class="issue ${iss.severity}"><p>${esc(iss.message)}</p><div class="btns">${iss.fixes.map((f, k) => `<button data-act="fix" data-i="${n}" data-f="${k}">${esc(f.label)}</button>`).join('')}<button class="link" data-act="ignore" data-i="${n}">Ignore, it's meant to be like this</button></div></div>`));
@@ -450,7 +451,6 @@ function renderAll() {
       <button data-act="mocRB">📤 Put the instructions on Rebrickable</button></div>
       <p class="sub">BrickLink: the list is copied and BrickLink's upload page opens; paste it there. Rebrickable part lists are made in your account directly${rbs.token ? ` (signed in as ${esc(rbs.user)})` : ' once you sign in under Settings'}. Rebrickable has no upload API for instructions, so the Rebrickable pack downloads and your MOCs page opens.</p></section>`);
   }
-  if (d.parts.length) h.push(priceCard(d));
   h.push(`<section class="card"><h3>AI (optional)</h3><label class="chk"><input type="checkbox" id="aiOnConvert" ${localStorage.getItem('ai.onConvert') === '1' ? 'checked' : ''}> Use AI when opening a new file</label>
     <input id="aiNote" placeholder='What should AI fix? (optional, e.g. "shorter step text")'><div class="row"><button data-act="aiall">✨ Reword the whole guide with AI</button><button class="link" data-act="settings">AI settings…</button></div></section>`);
   h.push(`<section class="card"><div class="row"><h3>Steps (${d.steps.length})</h3>${S.build ? `<select id="restep"><option value="">Step size…</option>${Object.entries(STYLES).map(([k, s]) => `<option value="${k}">${s.name}: up to ${s.maxParts} pieces</option>`).join('')}</select>` : ''}</div>`);
