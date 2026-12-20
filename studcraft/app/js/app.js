@@ -233,6 +233,28 @@ function fillSelect(id, items) {
 }
 
 /** Sets the mosaic size boxes and their sliders. The sliders' range grows to fit, up to the safety ceiling. */
+/* A grid of a different shape than the picture cuts off its sides or top and bottom (the mosaic always shows
+   the middle). After a size change, offer the size that fits the whole picture, once per size. */
+let sizeAsked = '';
+function suggestSize() {
+  if (!state.source) return;
+  const w = readInt('gridW', 32), h = readInt('gridH', 32);
+  const key = `${w}x${h}`;
+  if (key === sizeAsked) return;
+  const pic = state.source.width / state.source.height, grid = w / h;
+  const kept = Math.min(pic, grid) / Math.max(pic, grid);
+  if (kept >= 0.95) return;
+  const [sw, sh] = fitDimensions(state.source.width, state.source.height);
+  if (sw === w && sh === h) return;
+  sizeAsked = key;
+  $('sizeSuggestText').textContent = `At ${w}×${h} the mosaic shows the middle of the picture and cuts off about ${Math.round((1 - kept) * 100)}% of it. This picture would be better at ${sw}×${sh}, which fits all of it.`;
+  $('sizeSuggestUse').textContent = `Use ${sw}×${sh}`;
+  $('sizeSuggestKeep').textContent = `Keep ${w}×${h}`;
+  $('sizeSuggestUse').onclick = () => { $('sizeSuggestDialog').close(); setSize(sw, sh); syncPreset(); scheduleConvert(true); };
+  $('sizeSuggestKeep').onclick = () => $('sizeSuggestDialog').close();
+  if (!$('sizeSuggestDialog').open) $('sizeSuggestDialog').showModal();
+}
+
 function setSize(w, h) {
   $('gridW').value = w;
   $('gridH').value = h;
@@ -1820,17 +1842,18 @@ function wire() {
   $('frameHanger').addEventListener('change', (e) => extras?.setHanger(e.target.checked));
   for (const id of ['tolerance', 'brightness', 'contrast', 'saturation']) $(id).addEventListener('input', () => scheduleConvert());
   for (const id of ['gridW', 'gridH']) {
-    $(id).addEventListener('change', () => { $(id).value = readInt(id, 32); syncSizeSliders(); syncPreset(); scheduleConvert(true); });
+    $(id).addEventListener('change', () => { $(id).value = readInt(id, 32); syncSizeSliders(); syncPreset(); scheduleConvert(true); suggestSize(); });
     const range = $(`${id}Range`);
     range.addEventListener('input', () => { $(id).value = fitBacking(side(Number(range.value))); syncPreset(); scheduleConvert(); });
     // Let go near the end and the slider makes room to go bigger.
-    range.addEventListener('change', () => { syncSizeSliders(); scheduleConvert(true); });
+    range.addEventListener('change', () => { syncSizeSliders(); scheduleConvert(true); suggestSize(); });
   }
   $('sizePreset').addEventListener('change', (e) => {
     if (e.target.value === 'custom') return;
     const [w, h] = e.target.value.split('x');
     setSize(w, h);
     scheduleConvert(true);
+    suggestSize();
   });
   $('fitBtn').addEventListener('click', () => {
     if (!state.source) { notify('Open an image first.', true); return; }
@@ -1884,7 +1907,7 @@ function wire() {
   $('deleteBackupDrive').addEventListener('click', askDeleteBackup);
   $('pickDriveFolder').addEventListener('pointerenter', () => secure?.prepareDrive(), { passive: true });
   $('pickDriveFolder').addEventListener('click', () => driveFolderAction('chooseDriveFolder'));
-  $('backupNewFolder').addEventListener('click', () => driveFolderAction('makeNewBackupsFolder'));
+  $('backupNewFolder').addEventListener('click', () => { if (confirm('Only do this if your Google Drive has no App Backups folder. If it has one, this makes a duplicate. Make App Backups?')) driveFolderAction('makeNewBackupsFolder'); });
   $('deleteBackupYes').addEventListener('click', confirmDeleteBackup);
   $('deleteBackupNo').addEventListener('click', () => { pendingVaultDelete = null; $('deleteBackupConfirm').hidden = true; });
   $('backupReplace').addEventListener('click', () => backupToDrive(true));

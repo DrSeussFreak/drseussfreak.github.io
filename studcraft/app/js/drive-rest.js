@@ -76,6 +76,19 @@ export function createDriveRest({ getToken, fetchFn = (...a) => globalThis.fetch
     for (const f of out.files ?? []) if (SAFE_ID.test(f.parents?.[0] ?? '')) return f.parents[0];
     return null;
   }
+  /**
+   * STRICT: StudCraft saves only in App Backups/StudCraft. True when a folder is at the top of My Drive or inside a folder
+   * with any other name, such as "App Backups (1)". A folder or parent StudCraft can't see is fine: with drive.file, that
+   * is what an App Backups made by another app looks like.
+   */
+  async function misplaced(id) {
+    const look = async (x) => { try { return await json(`${API}/${x}?fields=${encodeURIComponent('id,name,parents')}`); } catch (e) { if (e?.kind === 'notfound') return null; throw e; } };
+    const o = await look(id);
+    if (!o) return false;
+    if (o.name !== 'StudCraft' || (await findFolder('StudCraft', 'root')) === id) return true;
+    const up = SAFE_ID.test(o.parents?.[0] ?? '') ? await look(o.parents[0]) : null;
+    return !!up && up.name !== 'App Backups';
+  }
   async function isLiveFolder(id) {
     try {
       const o = await json(`${API}/${id}?fields=${encodeURIComponent('id,mimeType,trashed')}`);
@@ -89,12 +102,12 @@ export function createDriveRest({ getToken, fetchFn = (...a) => globalThis.fetch
   async function ensureFolder() {
     if (folder) return folder;
     const sibling = await siblingFolder();
-    if (sibling) { folder = sibling; return folder; }
+    if (sibling && !(await misplaced(sibling))) { folder = sibling; return folder; }
     const remembered = await rememberedFolder();
-    if (typeof remembered === 'string' && SAFE_ID.test(remembered) && await isLiveFolder(remembered)) { folder = remembered; return folder; }
+    if (typeof remembered === 'string' && SAFE_ID.test(remembered) && await isLiveFolder(remembered) && !(await misplaced(remembered))) { folder = remembered; return folder; }
     // StudCraft's own folder, wherever it is: drive.file may hide the App Backups it sits in.
     const own = await findFolder('StudCraft', null);
-    if (own) { folder = own; return folder; }
+    if (own && !(await misplaced(own))) { folder = own; return folder; }
     let top = await findFolder('App Backups', 'root');
     if (!top) {
       if (!allowNewTop) throw new DriveError('nofolder');
@@ -200,9 +213,11 @@ export function createDriveRest({ getToken, fetchFn = (...a) => globalThis.fetch
       if (!SAFE_ID.test(id ?? '')) throw new DriveError('fatal');
       const o = await json(`${API}/${id}?fields=${encodeURIComponent('id,name,mimeType,trashed')}`);
       if (o.mimeType !== FOLDER || o.trashed === true) throw new DriveError('nofolder');
+      if (o.name !== 'App Backups' && (o.name !== 'StudCraft' || await misplaced(id))) throw new DriveError('nofolder');
+      const near = o.name === 'StudCraft' ? null : await siblingFolder();
       // Another StudCraft client may have made App Backups / StudCraft, which stays hidden here even after the pick.
       // Its files are visible, though, so their folder is the one to use; only make one when there is none.
-      const f = o.name === 'StudCraft' ? id : (await findFolder('StudCraft', id)) ?? (await siblingFolder()) ?? await makeFolder('StudCraft', id);
+      const f = o.name === 'StudCraft' ? id : (await findFolder('StudCraft', id)) ?? (near && !(await misplaced(near)) ? near : null) ?? await makeFolder('StudCraft', id);
       folder = f;
       await rememberFolder(f);
     },

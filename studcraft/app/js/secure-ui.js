@@ -14,7 +14,7 @@ export const SAMPLE_NOT_SAVED = "Samples aren't saved. Open your own image to ma
 const PREF = 'studcraft.secureAutosave';
 /** The Drive folder picked on this browser profile. Not secret: a Drive folder id. */
 const FOLDER_KEY = 'driveFolder';
-export const NO_FOLDER_TEXT = "StudCraft can't see your App Backups folder in Google Drive. Pick it, or make a new one. Nothing was changed.";
+export const NO_FOLDER_TEXT = "StudCraft can't see your App Backups folder in Google Drive. Pick it (named exactly App Backups, with no number), or make a new one. Nothing was changed.";
 const IMAGE_PREF = 'studcraft.secureImage';
 
 export function scopedKv(kv, owner) {
@@ -102,7 +102,7 @@ export function createSecurePanel({ host, el, kv, durable, prefs, notify, snapsh
   /** Shown when Google Drive shows StudCraft no App Backups folder (per-file access hides folders other apps made). */
   const folderChooser = () => el('div', { class: 'secure-conflict', id: 'driveFolderChooser' },
     el('p', { class: 'secure-warning', text: "Google only lets StudCraft see Drive folders it made itself, so it can't see an App Backups folder another app made. Pick yours in Google's folder picker (App Backups › StudCraft if it's there), or make a new App Backups." }),
-    el('div', { class: 'btn-row' }, button('Pick App Backups in Google Drive…', chooseDriveFolder, 'btn', { id: 'driveFolderPick' }), button('Make a new App Backups', makeNewBackupsFolder, 'btn ghost', { id: 'driveFolderNew' })));
+    el('div', { class: 'btn-row' }, button('Pick App Backups in Google Drive…', chooseDriveFolder, 'btn', { id: 'driveFolderPick' }), button('Make a new App Backups', () => { if (confirm('Only do this if your Google Drive has no App Backups folder. If it has one, this makes a duplicate. Make App Backups?')) makeNewBackupsFolder(); }, 'btn ghost', { id: 'driveFolderNew' })));
 
   function makeSaver() {
     saver?.disable();
