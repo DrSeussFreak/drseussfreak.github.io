@@ -39,12 +39,20 @@ export async function remembered(drive) {
   const id = drive.memory?.load();
   if (!id) return null;
   const item = await drive.get(id);
-  if (item && item.mimeType === FOLDER_MIME) return id;
+  if (item && item.mimeType === FOLDER_MIME && !(await misplaced(drive, item))) return id;
   drive.memory.save(null);
   return null;
 }
 
 /** RecipeBox's folder: picked here, else App Backups/RecipeBox (made inside a visible App Backups). Never makes App Backups. */
+// STRICT: Recipe Box saves only in App Backups/RecipeBox. True when its folder is at the top of My Drive or inside a folder
+// with any other name, such as "App Backups (1)". A parent it can't see is an App Backups another app made.
+async function misplaced(drive, item) {
+  if (await isTop(drive, item)) return true;
+  const parent = item.parents?.[0] ? await drive.get(item.parents[0]) : null;
+  return !!parent && parent.name !== APP_BACKUPS_FOLDER;
+}
+
 export async function ensureAppFolder(drive) {
   const id = (await remembered(drive)) || (await findAppFolder(drive));
   if (id) return id;
@@ -55,12 +63,15 @@ export async function ensureAppFolder(drive) {
 
 /**
  * A folder picked in Google's folder picker (which also lets Recipe Box open it). RecipeBox (or the old "Recipe Box",
- * renamed) is used as it is; any other folder is taken as App Backups, with RecipeBox found or made inside. Remembered.
+ * renamed) is used as it is; in App Backups, RecipeBox is found or made. Any other folder is refused. Remembered.
  */
 export async function usePicked(drive, id) {
   const item = await drive.get(id);
   if (!item) throw new Error("Google Drive didn't let Recipe Box open that folder. Try picking it again.");
   if (item.mimeType !== FOLDER_MIME) throw new Error("That isn't a folder. Pick App Backups, or the RecipeBox folder inside it.");
+  const own = item.name === APP_FOLDER || OLD_FOLDER_NAMES.includes(item.name);
+  if (!own && item.name !== APP_BACKUPS_FOLDER) throw new Error(`“${item.name}” can't be used. The folder has to be named exactly App Backups.`);
+  if (own && await misplaced(drive, item)) throw new Error(`That ${item.name} folder isn't inside App Backups. Pick App Backups instead.`);
   let folder;
   if (item.name === APP_FOLDER) folder = item.id;
   else if (OLD_FOLDER_NAMES.includes(item.name)) { await drive.rename(item.id, APP_FOLDER); folder = item.id; }
@@ -77,7 +88,7 @@ export async function usePicked(drive, id) {
 
 /** The person chose "Make a new App Backups": App Backups at the top of My Drive, RecipeBox inside. */
 export async function makeNewAppBackups(drive) {
-  return remember(drive, await drive.createFolder(APP_FOLDER, await drive.createFolder(APP_BACKUPS_FOLDER, "root")));
+  return remember(drive, (await findAppFolder(drive)) || await drive.createFolder(APP_FOLDER, (await visibleAppBackups(drive)) || await drive.createFolder(APP_BACKUPS_FOLDER, "root")));
 }
 
 /**
