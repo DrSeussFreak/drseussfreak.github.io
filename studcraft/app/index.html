@@ -438,6 +438,11 @@
   <div class="btn-row"><button id="discardYes" class="btn danger" type="button">Discard and rebuild</button><button id="discardNo" class="btn" type="button">Keep edits</button></div>
 </dialog>
 
+<dialog id="conditionDialog" aria-labelledby="conditionTitle">
+  <h2 id="conditionTitle">New or used parts?</h2>
+  <p class="hint">Which parts should sellers offer for this list?</p>
+  <div class="btn-row"><button class="btn" type="button" data-condition="NEW">New</button><button class="btn" type="button" data-condition="USED">Used</button><button class="btn" type="button" data-condition="MIXED">Mixed (new or used)</button><button class="btn ghost" type="button" data-condition="">Cancel</button></div>
+</dialog>
 <dialog id="sizeSuggestDialog" aria-labelledby="sizeSuggestTitle">
   <h2 id="sizeSuggestTitle">A better size for this picture</h2>
   <p id="sizeSuggestText" class="hint"></p>

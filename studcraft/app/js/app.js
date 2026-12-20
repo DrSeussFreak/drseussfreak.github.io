@@ -642,7 +642,13 @@ function setupFrameMaker() {
   $('frameMakerOpen').addEventListener('click', openFrameMaker);
   $('fmDone').addEventListener('click', () => $('frameMakerDialog').close());
   for (const id of ['fmW', 'fmH', 'fmCourses', 'fmCap', 'fmHang']) $(id).addEventListener('input', renderFrameMaker);
-  $('fmCopyXml').addEventListener('click', () => frameMaker.kit && copy(frameMaker.kit.xml, 'BrickLink wanted list copied. On BrickLink: Want > Upload, then paste.'));
+  $('fmCopyXml').addEventListener('click', async () => {
+    if (!frameMaker.kit) return;
+    const condition = await askCondition();
+    if (!condition) return;
+    const xml = condition === 'NEW' ? frameMaker.kit.xml : frameMaker.kit[`xml${condition}`];
+    copy(xml, `BrickLink wanted list (${condition === 'MIXED' ? 'new or used' : condition.toLowerCase()}) copied. On BrickLink: Want > Upload, then paste.`);
+  });
   $('fmCopyText').addEventListener('click', () => frameMaker.kit && copy(frameMaker.kit.text, 'Parts list copied.'));
   $('fmPdf').addEventListener('click', async () => {
     const kit = frameMaker.kit;
@@ -762,7 +768,9 @@ function renderExports() {
     el('div', {}, el('strong', { text: f.title }), el('p', { text: f.description })),
     el('div', { class: 'list-actions' }, el('button', { class: 'btn ghost', type: 'button', text: 'Download CSV', 'data-csv': f.id, onclick: async () => {
       if (!needResult()) return;
-      const out = await callWorker('csv', { format: f.id });
+      const condition = asksCondition(f.id) ? await askCondition() : 'NEW';
+      if (!condition) return;
+      const out = await callWorker('csv', { format: f.id, condition });
       download(out.text, out.name, 'text/csv;charset=utf-8');
     } })))));
   const quotes = new Map((state.result?.quotes ?? []).map((q) => [q.id, q]));
@@ -775,17 +783,35 @@ function renderExports() {
       el('div', { class: 'list-actions' },
         el('button', { class: 'btn ghost', type: 'button', text: 'Download', onclick: async () => {
           if (!needResult()) return;
-          const out = await callWorker('cart', { marketplace: m.id });
+          const condition = asksCondition(m.id) ? await askCondition() : 'NEW';
+          if (!condition) return;
+          const out = await callWorker('cart', { marketplace: m.id, condition });
           download(out.text, out.name, out.name.endsWith('.xml') ? 'application/xml' : 'text/csv;charset=utf-8');
         } }),
         el('button', { class: 'btn ghost', type: 'button', text: 'Copy', onclick: async () => {
           if (!needResult()) return;
-          const out = await callWorker('cart', { marketplace: m.id });
+          const condition = asksCondition(m.id) ? await askCondition() : 'NEW';
+          if (!condition) return;
+          const out = await callWorker('cart', { marketplace: m.id, condition });
           copy(out.text, 'Copied.');
         } }),
         link));
   }));
 }
+
+/** Asks "New, used or mixed?" before a BrickLink or BrickOwl list. Resolves to NEW, USED, MIXED, or null for Cancel. */
+function askCondition() {
+  const d = $('conditionDialog');
+  return new Promise((resolve) => {
+    const done = (value) => { d.removeEventListener('close', onClose); for (const b of buttons) b.onclick = null; if (d.open) d.close(); resolve(value); };
+    const onClose = () => done(null);
+    const buttons = [...d.querySelectorAll('[data-condition]')];
+    for (const b of buttons) b.onclick = () => done(b.dataset.condition || null);
+    d.addEventListener('close', onClose);
+    d.showModal();
+  });
+}
+const asksCondition = (id) => ['BRICKLINK_BRICKOWL', 'BRICKLINK', 'BRICKOWL'].includes(id);
 
 /* ---------- stud editor ---------- */
 let editor = null;

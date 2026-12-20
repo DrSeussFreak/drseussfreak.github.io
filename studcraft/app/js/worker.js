@@ -14,9 +14,9 @@ const ALLOWED = {
     new Int32Array(argb), width, height, c.width, c.height, c.style, c.backing, c.palette, c.rarity,
     c.tolerance, c.dither, c.legal, c.brightness, c.contrast, c.saturation,
   )),
-  csv: ({ format }) => ({ text: sanitizeCsv(engine.exportCsv(format)), name: engine.exportCsvName(format) }),
-  cart: ({ marketplace }) => {
-    const text = engine.exportCart(marketplace);
+  csv: ({ format, condition = 'NEW' }) => ({ text: sanitizeCsv(engine.exportCsv(format, condition)), name: engine.exportCsvName(format) }),
+  cart: ({ marketplace, condition = 'NEW' }) => {
+    const text = engine.exportCart(marketplace, condition);
     const name = engine.exportCartName(marketplace);
     return { text: name.endsWith('.csv') ? sanitizeCsv(text) : text, name };
   },
