@@ -1,19 +1,19 @@
 // CBS Instructions — web app. Everything runs in this browser; files never leave the device.
-import { loadColors, Library, key } from './ldraw.js?v=20261214084326';
-import { ModelBuild, STYLES } from './model.js?v=20261214084326';
-import { Pictures, docFromModel, renderPDF, fileName, piecesLabel, pieceCount } from './guide.js?v=20261214084326';
-import { docFromPDF, pagePNG, loadPDF } from './pdfin.js?v=20261214084326';
-import { saveModel } from './writer.js?v=20261214084326';
-import { sendToBrickLink, sendToRebrickable, rebrickableSignIn, rebrickableSignOut, rebrickableForgetKey, rbState, openExternal, RB_MOCS, brickLinkXML, rebrickableCSV, RB_IMPORT } from './share.js?v=20261214084326';
-import { fullCheck, loadElements, report as checkReport } from './buildcheck.js?v=20261214084326';
+import { loadColors, Library, key } from './ldraw.js?v=20261220171142';
+import { ModelBuild, STYLES } from './model.js?v=20261220171142';
+import { Pictures, docFromModel, renderPDF, fileName, piecesLabel, pieceCount } from './guide.js?v=20261220171142';
+import { docFromPDF, pagePNG, loadPDF } from './pdfin.js?v=20261220171142';
+import { saveModel } from './writer.js?v=20261220171142';
+import { sendToBrickLink, sendToRebrickable, rebrickableSignIn, rebrickableSignOut, rebrickableForgetKey, rbState, openExternal, RB_MOCS, brickLinkXML, rebrickableCSV, RB_IMPORT } from './share.js?v=20261220171142';
+import { fullCheck, loadElements, report as checkReport } from './buildcheck.js?v=20261220171142';
 // CBS Instructions or MOC Instructions (the plain-only edition): set by edition.js
 const MOC = window.EDITION === 'moc';
 const isPlain = () => MOC || !!S.doc?.plain;
 const guidePDF = (d) => (isPlain() ? renderRebrickablePDF(d, S.pics, S.pdfBytes) : renderPDF(d, S.pics, S.pdfBytes));
 const guideName = (d) => (isPlain() ? `${rbSlug(d.title)}-v${rbMajor(d.version)}-instructions.pdf` : fileName(d));
-import { rebrickablePack, renderRebrickablePDF, cbsPackage, slug as rbSlug, major as rbMajor } from './rebrickable.js?v=20261214084326';
-import { createModelCatalog, title as modelTitle, PROVIDERS } from './modellists.js?v=20261214084326';
-import { createPriceChecker, renderGoogleButton, TrackerAuthError, PRICE_SOURCE, DEFAULT_TRACKER_URL, CBS_WEB_CLIENT_ID } from './pricecheck.js?v=20261214084326';
+import { rebrickablePack, renderRebrickablePDF, cbsPackage, slug as rbSlug, major as rbMajor } from './rebrickable.js?v=20261220171142';
+import { createModelCatalog, title as modelTitle, PROVIDERS } from './modellists.js?v=20261220171142';
+import { createPriceChecker, renderGoogleButton, TrackerAuthError, PRICE_SOURCE, DEFAULT_TRACKER_URL, CBS_WEB_CLIENT_ID } from './pricecheck.js?v=20261220171142';
 
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -317,9 +317,10 @@ async function askAI(png64, context, note) {
     if (!AI.key(p)) continue;
     tried++;
     if (S.aiDown?.has(p)) { errs.push(`${AI_NAMES[p]}: rate-limited earlier in this run`); continue; }
+    if (p === 'claude' && S.claudeNo) { errs.push('Claude: not approved'); continue; }
     if (p === 'claude' && !S.claudeOK) {
       S.claudeOK = confirm(`${errs.length ? 'The other AIs didn’t work (' + errs.join('; ') + ').' : 'Claude is first in your AI order.'}\n\nUse your Claude API key for the rest of this run?`);
-      if (!S.claudeOK) { errs.push('Claude: not approved'); continue; }
+      if (!S.claudeOK) { S.claudeNo = true; errs.push('Claude: not approved'); continue; }
     }
     try { return { used: AI_NAMES[p], json: await SEND[p](prompt, png64) }; }
     catch (e) {
@@ -338,7 +339,7 @@ async function stepPNG(s) {
 }
 async function aiFix(only) {
   if (!AI.usable()) return status('Add a Gemini, OpenAI or Claude API key in Settings first.');
-  S.claudeOK = false; S.aiDown = new Set(); busy(true);
+  S.claudeOK = false; S.claudeNo = false; S.aiDown = new Set(); busy(true);
   await models.refreshStale();
   const note = $('#aiNote')?.value || '';
   const list = only ? [only] : S.doc.steps;
