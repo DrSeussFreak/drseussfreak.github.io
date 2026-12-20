@@ -1,9 +1,9 @@
 // Your Brick Checker web app (Google Apps Script): live BrickLink sold prices per part and color.
-// Same calls as BrickVault's tracker client. Sign-in is a one-time Google identity token for CBS Instructions'
+// Same calls as BrickVault's tracker client. Sign-in is a one-time Google identity token for the app's
 // own Google client, traded for a 30-day session; the tracker decides who may use it.
 
-const STORE_KEY = 'cbs.priceChecker';
-const CACHE_KEY = 'cbs.priceCache'; // 2: prices picked by the highest-of-BL3/BL6/BE rule
+const STORE_KEY = 'moc.priceChecker';
+const CACHE_KEY = 'moc.priceCache'; // 2: prices picked by the highest-of-BL3/BL6/BE rule
 const CACHE_MS = 24 * 60 * 60 * 1000;
 
 export class TrackerAuthError extends Error {}
@@ -131,7 +131,7 @@ export function renderGoogleButton(host, clientId) {
   });
 }
 
-/** The Brick Checker deployment CBS uses; it can be changed in Settings. */
+/** The Brick Checker deployment used by default; it can be changed in Settings. */
 export const DEFAULT_TRACKER_URL = 'https://script.google.com/macros/s/AKfycbyjF-O3A2y1jhYslO3JpnUkoyZgah84iUhFxwFSUZYiXQf1zau7gdfMAJLM-JsznMD1/exec';
-/** CBS Instructions' own Google sign-in (web client), on Brick Checker's EXTRA_CLIENT_IDS list. */
-export const CBS_WEB_CLIENT_ID = '797910032478-74bin7q0kbtotlmdjtg90egfhbo3mhpb.apps.googleusercontent.com';
+/** Google sign-in web client (shared with CBS Instructions), on Brick Checker's EXTRA_CLIENT_IDS list. */
+export const WEB_CLIENT_ID = '797910032478-74bin7q0kbtotlmdjtg90egfhbo3mhpb.apps.googleusercontent.com';
