@@ -19,6 +19,8 @@ import { NO_FOLDER_TEXT, SAMPLE_NOT_SAVED, createSecurePanel } from './secure-ui
 import { StaleBackupError, backupVault, fetchVault, listVaults, markVaultRestored, trashVaults } from './settings-drive.js';
 import { createExtras } from './extras.js';
 import { createModelCatalog, title as modelTitle } from './model-lists.js';
+import { KEY_PAGES, bearerGet, createKeyFinder, requestKeyToken } from './gemini-key.js';
+import { DRIVE_WEB_CLIENT_ID } from './drive-config.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -1191,6 +1193,38 @@ function buildProviders() {
     } });
     box.append(el('label', { class: 'field' }, 'Model', select), refresh,
       el('p', { class: 'hint', id: `modelstate-${id}`, role: 'status' }));
+    const keyLinks = el('div', { class: 'key-row' },
+      el('a', { href: KEY_PAGES[id], target: '_blank', rel: 'noopener noreferrer', class: 'key-link', text: `Get ${id === 'openai' ? 'an' : 'a'} ${PROVIDERS[id].title} key` }));
+    box.append(keyLinks);
+    if (id === 'gemini') {
+      // Get my key from Google: one-off read-only Google Cloud access, never stored.
+      const status = (t, cls = 'pill') => { $(`keystate-${id}`).textContent = t; $(`keystate-${id}`).className = cls; };
+      const pick = el('select', { id: 'cloudkeys', 'aria-label': 'Your Google Cloud API keys', hidden: true });
+      const use = el('button', { type: 'button', class: 'btn ghost', text: 'Use this key', hidden: true });
+      let finder = null; let found = [];
+      const save = async (k) => {
+        status('Reading the key…');
+        try { input.value = await finder.read(k); commit(); pick.hidden = true; use.hidden = true; }
+        catch (e) { status(e.message || "Couldn't read the key.", 'pill error'); }
+      };
+      use.addEventListener('click', () => { const k = found[Number(pick.value)]; if (k) save(k); });
+      const fetchBtn = el('button', { type: 'button', class: 'btn ghost', id: 'getGeminiKey', text: 'Get my key from Google', onclick: async () => {
+        fetchBtn.disabled = true; status('Waiting for Google…');
+        try {
+          finder = createKeyFinder(bearerGet(await requestKeyToken(DRIVE_WEB_CLIENT_ID)));
+          found = await finder.list();
+          const gemini = found.filter((k) => k.gemini);
+          if (gemini.length === 1) await save(gemini[0]);
+          else {
+            pick.replaceChildren(...found.map((k, i) => el('option', { value: String(i), text: `${k.label} — ${k.project}${k.gemini ? ' (Gemini)' : ''}` })));
+            pick.hidden = false; use.hidden = false; status('Pick a key');
+          }
+        } catch (e) { status(e.message || "Couldn't get the key.", 'pill error'); }
+        fetchBtn.disabled = false;
+      } });
+      keyLinks.append(fetchBtn);
+      box.append(el('div', { class: 'key-row' }, pick, use));
+    }
     return box;
   }));
   PROVIDER_IDS.forEach(refreshKeyField);

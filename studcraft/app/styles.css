@@ -97,6 +97,8 @@ select:focus-visible, input:focus-visible, textarea:focus-visible, button:focus-
 .provider { display: grid; gap: 6px; padding: 10px; border-radius: 10px; background: var(--surface-2); }
 .provider .row-between { margin: 0; }
 .provider .switch { margin: 0; }
+.provider .key-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.provider .key-link { font-size: 0.85em; color: var(--accent, #d97706); }
 .vault { margin-top: 6px; }
 .vault input { margin-top: 8px; }
 .chat { display: grid; gap: 8px; margin-bottom: 6px; }
