@@ -260,3 +260,9 @@ dialog.frame-maker { max-width: min(520px, calc(100vw - 32px)); }
 .plate-mix-grid button.own { border: 2px solid var(--accent, var(--ink)); }
 #plateMixReset { margin-top: 6px; }
 
+/* "Could be built from set X" note (2026-12-20) */
+.set-idea { display: flex; gap: 10px; align-items: flex-start; width: 100%; margin: 0 0 10px; padding: 10px 12px; border: 0; border-radius: 10px; background: var(--amber-soft); color: inherit; font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
+.set-idea[hidden] { display: none; }
+.set-idea-flag { color: #d97706; font-size: 16px; line-height: 1.2; }
+.set-idea b { display: block; }
+.set-idea small { display: block; opacity: .8; margin-top: 2px; }

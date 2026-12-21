@@ -293,6 +293,14 @@ export function createExtras({ el, engine, store, colors, catalog, getSize, getS
   return {
     open,
     text,
+    /** Picks one set (with copies) as a starting point and shows the Sets tab. The Build switch is left as it is. */
+    useSet(num, copies) {
+      for (const k of Object.keys(x.sets)) delete x.sets[k];
+      x.sets[num] = copies;
+      x.on = false;
+      renderSets(); renderPool(); renderEdge(); commit(0);
+      open('sets');
+    },
     /** Shows saved extras. The set selection on this device is replaced only when the project has one. */
     load(saved) {
       const next = decodeExtras(saved);

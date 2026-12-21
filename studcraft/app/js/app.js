@@ -540,6 +540,17 @@ function swatch(colorId) {
   return canvas;
 }
 
+/** "Could be built from the pieces in set X": one set's 1x1 pieces cover every colour (2026-12-20). */
+function renderSetIdea(r) {
+  const ideas = r.setIdeas ?? [];
+  $('setIdea').hidden = ideas.length === 0;
+  if (!ideas.length) return;
+  $('setIdeaMain').textContent = `Could be built from the pieces in ${ideas[0].label}`;
+  const others = ideas.slice(1).map((i) => i.label);
+  $('setIdeaMore').textContent = `${others.length ? `Or ${others.join(' or ')}. ` : ''}Every colour is in the set. Click to pick it in Build from Sets.`;
+  $('setIdea').onclick = () => extras?.useSet(ideas[0].num, ideas[0].copies);
+}
+
 function renderAll() {
   const r = state.result;
   renderDesign();
@@ -550,6 +561,7 @@ function renderAll() {
     stat(money(r.pricing.pab), r.setReport ? 'additional parts' : 'Pick a Brick est.'),
     stat(`${r.validation.score}%`, 'build score'),
   );
+  renderSetIdea(r);
   renderSetParts(r);
   renderPlate();
   renderFrame();
