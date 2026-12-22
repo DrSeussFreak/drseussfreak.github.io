@@ -19,7 +19,7 @@ import { NO_FOLDER_TEXT, SAMPLE_NOT_SAVED, createSecurePanel } from './secure-ui
 import { StaleBackupError, backupVault, fetchVault, listVaults, markVaultRestored, trashVaults } from './settings-drive.js';
 import { createExtras } from './extras.js';
 import { createModelCatalog, title as modelTitle } from './model-lists.js';
-import { KEY_PAGES, bearerGet, createKeyFinder, requestKeyToken } from './gemini-key.js';
+import { KEY_PAGES, bearerGet, createKeyFinder, startKeyRedirect, takeKeyRedirect } from './gemini-key.js';
 import { DRIVE_WEB_CLIENT_ID } from './drive-config.js';
 
 const $ = (id) => document.getElementById(id);
@@ -1208,10 +1208,10 @@ function buildProviders() {
         catch (e) { status(e.message || "Couldn't read the key.", 'pill error'); }
       };
       use.addEventListener('click', () => { const k = found[Number(pick.value)]; if (k) save(k); });
-      const fetchBtn = el('button', { type: 'button', class: 'btn ghost', id: 'getGeminiKey', text: 'Get my key from Google', onclick: async () => {
-        fetchBtn.disabled = true; status('Waiting for Google…');
+      const findWith = async (token) => {
+        fetchBtn.disabled = true; status('Looking for your keys…');
         try {
-          finder = createKeyFinder(bearerGet(await requestKeyToken(DRIVE_WEB_CLIENT_ID)));
+          finder = createKeyFinder(bearerGet(token));
           found = await finder.list();
           const gemini = found.filter((k) => k.gemini);
           if (gemini.length === 1) await save(gemini[0]);
@@ -1221,7 +1221,16 @@ function buildProviders() {
           }
         } catch (e) { status(e.message || "Couldn't get the key.", 'pill error'); }
         fetchBtn.disabled = false;
+      };
+      const fetchBtn = el('button', { type: 'button', class: 'btn ghost', id: 'getGeminiKey', text: 'Get my key from Google', onclick: () => {
+        if (!confirm('StudCraft will open Google in this tab and come back here. Save your mosaic first if you have changes. Go to Google?')) return;
+        status('Going to Google…');
+        startKeyRedirect(DRIVE_WEB_CLIENT_ID, location.origin + location.pathname);
       } });
+      // Back from Google: carry on where the button left off.
+      let returned = null;
+      try { returned = takeKeyRedirect(); } catch (e) { queueMicrotask(() => { showTab('settings'); status(e.message, 'pill error'); }); }
+      if (returned) queueMicrotask(() => { showTab('settings'); findWith(returned); });
       keyLinks.append(fetchBtn);
       box.append(el('div', { class: 'key-row' }, pick, use));
     }
