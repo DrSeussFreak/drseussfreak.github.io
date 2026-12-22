@@ -1,17 +1,18 @@
 // CBS Instructions — web app. Everything runs in this browser; files never leave the device.
-import { loadColors, Library, key } from './ldraw.js?v=20261220171839';
-import { ModelBuild, STYLES } from './model.js?v=20261220171839';
-import { Pictures, docFromModel, renderPDF, fileName, piecesLabel, pieceCount } from './guide.js?v=20261220171839';
-import { docFromPDF, pagePNG, loadPDF } from './pdfin.js?v=20261220171839';
-import { saveModel } from './writer.js?v=20261220171839';
-import { sendToBrickLink, sendToRebrickable, rebrickableSignIn, rebrickableSignOut, rebrickableForgetKey, rbState, openExternal, RB_MOCS, brickLinkXML, rebrickableCSV, RB_IMPORT } from './share.js?v=20261220171839';
-import { fullCheck, loadElements, report as checkReport } from './buildcheck.js?v=20261220171839';
+import { loadColors, Library, key } from './ldraw.js?v=20261221191032';
+import { ModelBuild, STYLES } from './model.js?v=20261221191032';
+import { Pictures, docFromModel, renderPDF, fileName, piecesLabel, pieceCount } from './guide.js?v=20261221191032';
+import { docFromPDF, pagePNG, loadPDF } from './pdfin.js?v=20261221191032';
+import { saveModel } from './writer.js?v=20261221191032';
+import { sendToBrickLink, sendToRebrickable, rebrickableSignIn, rebrickableSignOut, rebrickableForgetKey, rbState, openExternal, RB_MOCS, brickLinkXML, rebrickableCSV, RB_IMPORT } from './share.js?v=20261221191032';
+import { fullCheck, loadElements, report as checkReport } from './buildcheck.js?v=20261221191032';
 const isPlain = () => !!S.doc?.plain;
 const guidePDF = (d) => (isPlain() ? renderRebrickablePDF(d, S.pics, S.pdfBytes) : renderPDF(d, S.pics, S.pdfBytes));
 const guideName = (d) => (isPlain() ? `${rbSlug(d.title)}-v${rbMajor(d.version)}-instructions.pdf` : fileName(d));
-import { rebrickablePack, renderRebrickablePDF, cbsPackage, slug as rbSlug, major as rbMajor } from './rebrickable.js?v=20261220171839';
-import { createModelCatalog, title as modelTitle } from './modellists.js?v=20261220171839';
-import { createPriceChecker, renderGoogleButton, TrackerAuthError, PRICE_SOURCE, DEFAULT_TRACKER_URL, CBS_WEB_CLIENT_ID } from './pricecheck.js?v=20261220171839';
+import { rebrickablePack, renderRebrickablePDF, cbsPackage, slug as rbSlug, major as rbMajor } from './rebrickable.js?v=20261221191032';
+import { createModelCatalog, title as modelTitle } from './modellists.js?v=20261221191032';
+import { KEY_PAGES, bearerGet, cloudKeyToken, createKeyFinder } from './geminikey.js?v=20261221191032';
+import { createPriceChecker, renderGoogleButton, TrackerAuthError, PRICE_SOURCE, DEFAULT_TRACKER_URL, CBS_WEB_CLIENT_ID } from './pricecheck.js?v=20261221191032';
 
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -560,9 +561,14 @@ function openSettings() {
     <h3>LDraw part library (for .ldr files)</h3><p class="sub">.io files carry their own part shapes. For .ldr, choose your LDraw folder (e.g. /Applications/Studio 2.0/ldraw). ${S.lib.hasFolder ? `Loaded: ${S.lib.folder.size} files.` : ''}</p><input type="file" id="ldrawFolder" webkitdirectory>
     <h3>AI</h3><b>Try in this order</b><div id="aiOrder"></div>
     <p class="sub">One AI at a time: if one fails, the next one switched on is tried. Claude is used automatically when it's next in line; switch it off to never use it. Keys stay in this browser.</p>
-    <label>Gemini API key<input type="password" name="ai.gemini" value="${esc(get('ai.gemini'))}"></label>${modelField('gemini', 'Gemini model')}
-    <label>OpenAI API key<input type="password" name="ai.openai" value="${esc(get('ai.openai'))}"></label>${modelField('openai', 'OpenAI model')}
-    <label>Claude API key<input type="password" name="ai.claude" value="${esc(get('ai.claude'))}"></label>${modelField('claude', 'Claude model')}
+    <label>Gemini API key<input type="password" name="ai.gemini" value="${esc(get('ai.gemini'))}"></label>
+    <div class="row keylinks"><a href="${KEY_PAGES.gemini}" target="_blank" rel="noopener noreferrer">Get a Gemini key</a><button type="button" class="link" data-act="geminiFetch">Get my key from Google</button></div>
+    <div class="row" id="cloudKeyPick" hidden><select id="cloudKeys" aria-label="Your Google Cloud API keys"></select><button type="button" data-act="cloudKeyUse">Use this key</button></div>
+    <p class="sub" id="cloudKeyStatus" role="status"></p>${modelField('gemini', 'Gemini model')}
+    <label>OpenAI API key<input type="password" name="ai.openai" value="${esc(get('ai.openai'))}"></label>
+    <div class="row keylinks"><a href="${KEY_PAGES.openai}" target="_blank" rel="noopener noreferrer">Get an OpenAI key</a></div>${modelField('openai', 'OpenAI model')}
+    <label>Claude API key<input type="password" name="ai.claude" value="${esc(get('ai.claude'))}"></label>
+    <div class="row keylinks"><a href="${KEY_PAGES.claude}" target="_blank" rel="noopener noreferrer">Get a Claude key</a></div>${modelField('claude', 'Claude model')}
     <h3>Rebrickable</h3><label>API key (rebrickable.com → Settings → API)<input name="rb.key" value="${esc(get('rb.key'))}"></label>
     ${localStorage.getItem('rb.token') ? `<p class="sub" id="rbStatus">Signed in as ${esc(get('rb.user'))}.</p><button type="button" data-act="rbSignOut">Sign out of Rebrickable</button>` :
       `<input id="rbUser" placeholder="Rebrickable username or email" autocomplete="username" value="${esc(get('rb.user'))}"><input id="rbPass" type="password" placeholder="Password (not stored)" autocomplete="current-password" style="margin-top:6px"><button type="button" data-act="rbSignIn">Sign in to Rebrickable</button><p class="sub" id="rbStatus">Only Rebrickable's login token is kept, on this device.</p>`}
@@ -589,6 +595,35 @@ function openSettings() {
     };
     models.refresh(p);
   }
+  // Get my key from Google: one-off read-only Google Cloud access, never stored.
+  let finder = null; let found = [];
+  const cloudNote = (t) => { dlg.querySelector('#cloudKeyStatus').textContent = t; };
+  const useCloudKey = async (k) => {
+    cloudNote('Reading the key…');
+    try {
+      const key = await finder.read(k);
+      const input = dlg.querySelector('[name="ai.gemini"]');
+      input.value = key; input.onchange({ target: input });
+      dlg.querySelector('#cloudKeyPick').hidden = true;
+      cloudNote('Gemini key saved from Google.');
+    } catch (e) { cloudNote(e.message || "Couldn't read the key."); }
+  };
+  dlg.querySelector('[data-act="geminiFetch"]').onclick = async (e) => {
+    e.target.disabled = true; cloudNote('Waiting for Google…');
+    try {
+      finder = createKeyFinder(bearerGet(await cloudKeyToken(CBS_WEB_CLIENT_ID)));
+      cloudNote('Looking for your keys…');
+      found = await finder.list();
+      const gemini = found.filter((k) => k.gemini);
+      if (gemini.length === 1) await useCloudKey(gemini[0]);
+      else {
+        dlg.querySelector('#cloudKeys').replaceChildren(...found.map((k, i) => new Option(`${k.label} — ${k.project}${k.gemini ? ' (Gemini)' : ''}`, String(i))));
+        dlg.querySelector('#cloudKeyPick').hidden = false; cloudNote('Pick a key.');
+      }
+    } catch (err) { cloudNote(err.message || "Couldn't get the key."); }
+    e.target.disabled = false;
+  };
+  dlg.querySelector('[data-act="cloudKeyUse"]').onclick = () => { const k = found[Number(dlg.querySelector('#cloudKeys').value)]; if (k) useCloudKey(k); };
   dlg.onclose = () => { for (const el of dlg.querySelectorAll('[name]')) localStorage.setItem(el.name, el.type === 'password' ? el.value.trim() : el.value); schedulePreview(); models.refreshStale(); };
   dlg.showModal();
 }

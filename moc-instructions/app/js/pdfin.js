@@ -1,6 +1,6 @@
 // Turns an instructions PDF into a guide without AI: reads the text layer and finds pictures.
-import * as pdfjs from '../vendor/pdf.min.mjs?v=20261220171954';
-import { newDoc } from './guide.js?v=20261220171954';
+import * as pdfjs from '../vendor/pdf.min.mjs?v=20261221191032';
+import { newDoc } from './guide.js?v=20261221191032';
 pdfjs.GlobalWorkerOptions.workerSrc = new URL('../vendor/pdf.worker.min.mjs', import.meta.url).href;
 
 const NOISE = ['made with', 'studcraft', 'stud.io', 'bricklink studio', 'lego is a trademark', 'lego® is a trademark', 'does not sponsor', 'rebrickable.com', 'building instructions'];
