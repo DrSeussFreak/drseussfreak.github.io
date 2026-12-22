@@ -1,20 +1,21 @@
 // CBS Instructions — web app. Everything runs in this browser; files never leave the device.
-import { loadColors, Library, key } from './ldraw.js?v=20261221205506';
-import { ModelBuild, STYLES } from './model.js?v=20261221205506';
-import { Pictures, docFromModel, renderPDF, fileName, piecesLabel, pieceCount } from './guide.js?v=20261221205506';
-import { docFromPDF, pagePNG, loadPDF } from './pdfin.js?v=20261221205506';
-import { saveModel } from './writer.js?v=20261221205506';
-import { sendToBrickLink, sendToRebrickable, rebrickableSignIn, rebrickableSignOut, rebrickableForgetKey, rbState, openExternal, RB_MOCS, brickLinkXML, rebrickableCSV, RB_IMPORT } from './share.js?v=20261221205506';
-import { fullCheck, loadElements, report as checkReport } from './buildcheck.js?v=20261221205506';
+import { PER_PAGE_CHOICES, perPageLabel, stepsPerPage, appStepsPerPage } from './steplayout.js?v=20261222165414';
+import { loadColors, Library, key } from './ldraw.js?v=20261222165414';
+import { ModelBuild, STYLES } from './model.js?v=20261222165414';
+import { Pictures, docFromModel, renderPDF, fileName, piecesLabel, pieceCount } from './guide.js?v=20261222165414';
+import { docFromPDF, pagePNG, loadPDF } from './pdfin.js?v=20261222165414';
+import { saveModel } from './writer.js?v=20261222165414';
+import { sendToBrickLink, sendToRebrickable, rebrickableSignIn, rebrickableSignOut, rebrickableForgetKey, rbState, openExternal, RB_MOCS, brickLinkXML, rebrickableCSV, RB_IMPORT } from './share.js?v=20261222165414';
+import { fullCheck, loadElements, report as checkReport } from './buildcheck.js?v=20261222165414';
 // CBS Instructions or MOC Instructions (the plain-only edition): set by edition.js
 const MOC = window.EDITION === 'moc';
 const isPlain = () => MOC || !!S.doc?.plain;
 const guidePDF = (d) => (isPlain() ? renderRebrickablePDF(d, S.pics, S.pdfBytes) : renderPDF(d, S.pics, S.pdfBytes));
 const guideName = (d) => (isPlain() ? `${rbSlug(d.title)}-v${rbMajor(d.version)}-instructions.pdf` : fileName(d));
-import { rebrickablePack, renderRebrickablePDF, cbsPackage, slug as rbSlug, major as rbMajor } from './rebrickable.js?v=20261221205506';
-import { createModelCatalog, title as modelTitle, PROVIDERS } from './modellists.js?v=20261221205506';
-import { KEY_PAGES, bearerGet, cloudKeyToken, createKeyFinder, takeKeyRedirect } from './geminikey.js?v=20261221205506';
-import { createPriceChecker, renderGoogleButton, TrackerAuthError, PRICE_SOURCE, DEFAULT_TRACKER_URL, WEB_CLIENT_ID } from './pricecheck.js?v=20261221205506';
+import { rebrickablePack, renderRebrickablePDF, cbsPackage, slug as rbSlug, major as rbMajor } from './rebrickable.js?v=20261222165414';
+import { createModelCatalog, title as modelTitle, PROVIDERS } from './modellists.js?v=20261222165414';
+import { KEY_PAGES, bearerGet, cloudKeyToken, createKeyFinder, takeKeyRedirect } from './geminikey.js?v=20261222165414';
+import { createPriceChecker, renderGoogleButton, TrackerAuthError, PRICE_SOURCE, DEFAULT_TRACKER_URL, WEB_CLIENT_ID } from './pricecheck.js?v=20261222165414';
 
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -123,7 +124,7 @@ function saveRun() {
 function loadRun() { try { return JSON.parse(localStorage.getItem(runKey()) || 'null'); } catch { return null; } }
 function restoreInto(d, old) {
   if (!old) return;
-  for (const k of ['title', 'series', 'version', 'date', 'about', 'finishedTagline', 'includeAbout', 'includeParts', 'includeFinished', 'usedAI', 'ignoredIssues', 'buildAnyway', 'changes', 'showChanges', 'plain']) if (old[k] !== undefined) d[k] = old[k];
+  for (const k of ['title', 'series', 'version', 'date', 'about', 'finishedTagline', 'includeAbout', 'includeParts', 'includeFinished', 'usedAI', 'ignoredIssues', 'buildAnyway', 'changes', 'showChanges', 'plain', 'stepsPerPage']) if (old[k] !== undefined) d[k] = old[k];
   if (old.steps && old.steps.length === d.steps.length) d.steps.forEach((s, i) => { Object.assign(s, { title: old.steps[i].title, text: old.steps[i].text, badge: old.steps[i].badge, aiFixed: old.steps[i].aiFixed }); });
 }
 
@@ -196,7 +197,7 @@ async function redraw(msg) {
   const old = S.doc;
   S.pics = new Pictures();
   S.doc = await docFromModel(b, S.pics, status);
-  for (const k of ['title', 'series', 'version', 'date', 'about', 'finishedTagline', 'includeAbout', 'includeParts', 'includeFinished', 'usedAI', 'ignoredIssues', 'buildAnyway', 'specs', 'changes', 'showChanges', 'plain']) if (old[k] !== undefined) S.doc[k] = old[k];
+  for (const k of ['title', 'series', 'version', 'date', 'about', 'finishedTagline', 'includeAbout', 'includeParts', 'includeFinished', 'usedAI', 'ignoredIssues', 'buildAnyway', 'specs', 'changes', 'showChanges', 'plain', 'stepsPerPage']) if (old[k] !== undefined) S.doc[k] = old[k];
   attachChanges();
   S.doc.issues = fullCheck(b, new Set(S.doc.ignoredIssues || []));
   if (S.report) S.report = checkReport(b, S.doc, S.doc.issues);
@@ -353,11 +354,14 @@ async function aiFix(only) {
 }
 
 // ---------- preview / export / save ----------
-let previewTimer = null;
+let previewTimer = null, previewRun = 0;
+const perPageStatus = () => { if (S.doc) status(`Steps per page: ${perPageLabel(stepsPerPage(S.doc))}${S.doc.stepsPerPage == null ? ' (from Settings)' : ' for this guide'}.`); };
 function schedulePreview() { clearTimeout(previewTimer); previewTimer = setTimeout(preview, 700); }
 async function preview() {
   if (!S.doc) return;
+  const run = ++previewRun, stale = () => run !== previewRun; // a newer preview replaces one still drawing
   const bytes = await guidePDF(S.doc);
+  if (stale()) return;
   S.lastPDF = bytes;
   const pdf = await loadPDF(bytes);
   const box = $('#pages'); const frag = document.createDocumentFragment();
@@ -365,6 +369,7 @@ async function preview() {
     const page = await pdf.getPage(i); const vp = page.getViewport({ scale: Math.min(2, (box.clientWidth - 40) / 792) * (window.devicePixelRatio || 1) });
     const c = document.createElement('canvas'); c.width = vp.width; c.height = vp.height; c.className = 'page';
     await page.render({ canvasContext: c.getContext('2d'), viewport: vp }).promise; frag.appendChild(c);
+    if (stale()) return;
   }
   box.replaceChildren(frag);
   if (S.jumpTo && S.doc.stepPages) {
@@ -442,7 +447,8 @@ function renderAll() {
     <div class="row2"><label>Version<input data-f="version" value="${esc(d.version)}"></label><label>Date<input data-f="date" value="${esc(d.date)}"></label></div>
     <label>About this build<textarea data-f="about" rows="4">${esc(d.about.join('\n\n'))}</textarea></label>
     <label>Finished line<input data-f="finishedTagline" value="${esc(d.finishedTagline)}" placeholder="Press it, pop it, press it again."></label>
-    <div class="chks"><label class="chk"><input type="checkbox" data-b="includeAbout" ${d.includeAbout ? 'checked' : ''}>About page</label><label class="chk"><input type="checkbox" data-b="includeParts" ${d.includeParts ? 'checked' : ''}>Parts list</label><label class="chk"><input type="checkbox" data-b="includeFinished" ${d.includeFinished ? 'checked' : ''}>Finished page</label></div></section>`);
+    <div class="chks"><label class="chk"><input type="checkbox" data-b="includeAbout" ${d.includeAbout ? 'checked' : ''}>About page</label><label class="chk"><input type="checkbox" data-b="includeParts" ${d.includeParts ? 'checked' : ''}>Parts list</label><label class="chk"><input type="checkbox" data-b="includeFinished" ${d.includeFinished ? 'checked' : ''}>Finished page</label></div>
+    <label>Steps per page<select id="stepsPerPage"><option value="" ${d.stepsPerPage == null ? 'selected' : ''}>From Settings: ${perPageLabel(appStepsPerPage())}</option>${PER_PAGE_CHOICES.map(([v, l]) => `<option value="${v}" ${d.stepsPerPage === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label></section>`);
   if (d.parts.length) {
     const rbs = rbState();
     h.push(`<section class="card"><h3>Send</h3>
@@ -486,6 +492,7 @@ document.addEventListener('change', (e) => {
   if (t.id === 'anyway') { S.doc.buildAnyway = t.checked; saveRun(); }
   if (t.name === 'style') { S.doc.plain = t.value === 'plain'; saveRun(); renderAll(); status('Redrawing the preview…'); preview().then(() => status(S.doc.plain ? 'Showing the non-CBS (plain) guide.' : 'Showing the CBS branded guide.')); }
   if (t.id === 'showChanges') { S.doc.showChanges = t.checked; saveRun(); schedulePreview(); }
+  if (t.id === 'stepsPerPage') { S.doc.stepsPerPage = t.value === '' ? null : +t.value; saveRun(); status('Redrawing the preview…'); preview().then(perPageStatus); }
   if (t.id === 'aiOnConvert') localStorage.setItem('ai.onConvert', t.checked ? '1' : '0');
   if (t.id === 'restep' && t.value) ops.restep(t.value);
   if (t.dataset.stepop !== undefined && t.value) {
@@ -559,6 +566,8 @@ function openSettings(cloud = null) {
   const dlg = $('#settings');
   const get = (k, d = '') => localStorage.getItem(k) || d;
   dlg.querySelector('form').innerHTML = `<h2>Settings</h2>
+    <h3>Steps per page</h3><select name="steps.perPage">${PER_PAGE_CHOICES.map(([v, l]) => `<option value="${v}" ${appStepsPerPage() === v ? 'selected' : ''}>${v ? l : 'Auto: up to 4 a page, spread evenly (default)'}</option>`).join('')}</select>
+    <p class="sub">Every guide uses this unless you pick a number for that guide (Guide → Steps per page). In Auto, a step with callouts or more than 8 kinds of parts gets a page of its own.</p>
     <h3>Step size when opening a model</h3><select name="steps.style">${[['junior', 'Junior (4+): up to 3 pieces a step'], ['standard', 'Standard (8+): up to 8 pieces, 4 kinds'], ['expert', 'Expert (14+): up to 14 pieces, 6 kinds'], ['keep', 'Keep the designer’s steps']].map(([k, l]) => `<option value="${k}" ${get('steps.style', 'standard') === k ? 'selected' : ''}>${l}</option>`).join('')}</select>
     <h3>LDraw part library (for .ldr files)</h3><p class="sub">.io files carry their own part shapes. For .ldr, choose your LDraw folder (e.g. /Applications/Studio 2.0/ldraw). ${S.lib.hasFolder ? `Loaded: ${S.lib.folder.size} files.` : ''}</p><input type="file" id="ldrawFolder" webkitdirectory>
     <h3>AI: try in this order</h3><div id="aiOrder"></div>
@@ -625,7 +634,8 @@ function openSettings(cloud = null) {
     findWith(e.target, cloudKeyToken(WEB_CLIENT_ID));
   };
   dlg.querySelector('[data-act="cloudKeyUse"]').onclick = () => { const k = found[Number(dlg.querySelector('#cloudKeys').value)]; if (k) useCloudKey(k); };
-  dlg.onclose = () => { for (const el of dlg.querySelectorAll('[name]')) localStorage.setItem(el.name, el.type === 'password' ? el.value.trim() : el.value); schedulePreview(); models.refreshStale(); };
+  const perPageBefore = S.doc && stepsPerPage(S.doc);
+  dlg.onclose = () => { for (const el of dlg.querySelectorAll('[name]')) localStorage.setItem(el.name, el.type === 'password' ? el.value.trim() : el.value); if (S.doc) { renderAll(); schedulePreview(); if (stepsPerPage(S.doc) !== perPageBefore) perPageStatus(); } models.refreshStale(); };
   dlg.showModal();
   // back from Google's page: carry on finding keys (or say why not)
   if (cloud?.token) findWith(null, Promise.resolve(cloud.token));
