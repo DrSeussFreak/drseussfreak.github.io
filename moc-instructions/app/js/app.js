@@ -1,20 +1,20 @@
 // CBS Instructions — web app. Everything runs in this browser; files never leave the device.
-import { loadColors, Library, key } from './ldraw.js?v=20261221191032';
-import { ModelBuild, STYLES } from './model.js?v=20261221191032';
-import { Pictures, docFromModel, renderPDF, fileName, piecesLabel, pieceCount } from './guide.js?v=20261221191032';
-import { docFromPDF, pagePNG, loadPDF } from './pdfin.js?v=20261221191032';
-import { saveModel } from './writer.js?v=20261221191032';
-import { sendToBrickLink, sendToRebrickable, rebrickableSignIn, rebrickableSignOut, rebrickableForgetKey, rbState, openExternal, RB_MOCS, brickLinkXML, rebrickableCSV, RB_IMPORT } from './share.js?v=20261221191032';
-import { fullCheck, loadElements, report as checkReport } from './buildcheck.js?v=20261221191032';
+import { loadColors, Library, key } from './ldraw.js?v=20261221205506';
+import { ModelBuild, STYLES } from './model.js?v=20261221205506';
+import { Pictures, docFromModel, renderPDF, fileName, piecesLabel, pieceCount } from './guide.js?v=20261221205506';
+import { docFromPDF, pagePNG, loadPDF } from './pdfin.js?v=20261221205506';
+import { saveModel } from './writer.js?v=20261221205506';
+import { sendToBrickLink, sendToRebrickable, rebrickableSignIn, rebrickableSignOut, rebrickableForgetKey, rbState, openExternal, RB_MOCS, brickLinkXML, rebrickableCSV, RB_IMPORT } from './share.js?v=20261221205506';
+import { fullCheck, loadElements, report as checkReport } from './buildcheck.js?v=20261221205506';
 // CBS Instructions or MOC Instructions (the plain-only edition): set by edition.js
 const MOC = window.EDITION === 'moc';
 const isPlain = () => MOC || !!S.doc?.plain;
 const guidePDF = (d) => (isPlain() ? renderRebrickablePDF(d, S.pics, S.pdfBytes) : renderPDF(d, S.pics, S.pdfBytes));
 const guideName = (d) => (isPlain() ? `${rbSlug(d.title)}-v${rbMajor(d.version)}-instructions.pdf` : fileName(d));
-import { rebrickablePack, renderRebrickablePDF, cbsPackage, slug as rbSlug, major as rbMajor } from './rebrickable.js?v=20261221191032';
-import { createModelCatalog, title as modelTitle, PROVIDERS } from './modellists.js?v=20261221191032';
-import { KEY_PAGES, bearerGet, cloudKeyToken, createKeyFinder } from './geminikey.js?v=20261221191032';
-import { createPriceChecker, renderGoogleButton, TrackerAuthError, PRICE_SOURCE, DEFAULT_TRACKER_URL, WEB_CLIENT_ID } from './pricecheck.js?v=20261221191032';
+import { rebrickablePack, renderRebrickablePDF, cbsPackage, slug as rbSlug, major as rbMajor } from './rebrickable.js?v=20261221205506';
+import { createModelCatalog, title as modelTitle, PROVIDERS } from './modellists.js?v=20261221205506';
+import { KEY_PAGES, bearerGet, cloudKeyToken, createKeyFinder, takeKeyRedirect } from './geminikey.js?v=20261221205506';
+import { createPriceChecker, renderGoogleButton, TrackerAuthError, PRICE_SOURCE, DEFAULT_TRACKER_URL, WEB_CLIENT_ID } from './pricecheck.js?v=20261221205506';
 
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -555,7 +555,7 @@ function renderAIOrder() {
   };
 }
 
-function openSettings() {
+function openSettings(cloud = null) {
   const dlg = $('#settings');
   const get = (k, d = '') => localStorage.getItem(k) || d;
   dlg.querySelector('form').innerHTML = `<h2>Settings</h2>
@@ -605,10 +605,10 @@ function openSettings() {
       cloudNote('Gemini key saved from Google.');
     } catch (e) { cloudNote(e.message || "Couldn't read the key."); }
   };
-  dlg.querySelector('[data-act="geminiFetch"]').onclick = async (e) => {
-    e.target.disabled = true; cloudNote('Waiting for Google…');
+  const findWith = async (button, token) => {
+    if (button) button.disabled = true;
     try {
-      finder = createKeyFinder(bearerGet(await cloudKeyToken(WEB_CLIENT_ID)));
+      finder = createKeyFinder(bearerGet(await token));
       cloudNote('Looking for your keys…');
       found = await finder.list();
       const gemini = found.filter((k) => k.gemini);
@@ -617,15 +617,23 @@ function openSettings() {
         dlg.querySelector('#cloudKeys').replaceChildren(...found.map((k, i) => new Option(`${k.label} — ${k.project}${k.gemini ? ' (Gemini)' : ''}`, String(i))));
         dlg.querySelector('#cloudKeyPick').hidden = false; cloudNote('Pick a key.');
       }
-    } catch (err) { cloudNote(err.message || "Couldn't get the key."); }
-    e.target.disabled = false;
+    } catch (err) { cloudNote(err.message ?? "Couldn't get the key."); }
+    if (button) button.disabled = false;
+  };
+  dlg.querySelector('[data-act="geminiFetch"]').onclick = (e) => {
+    cloudNote(window.AndroidBridge?.googleCloudToken ? 'Waiting for Google…' : 'Going to Google…');
+    findWith(e.target, cloudKeyToken(WEB_CLIENT_ID));
   };
   dlg.querySelector('[data-act="cloudKeyUse"]').onclick = () => { const k = found[Number(dlg.querySelector('#cloudKeys').value)]; if (k) useCloudKey(k); };
   dlg.onclose = () => { for (const el of dlg.querySelectorAll('[name]')) localStorage.setItem(el.name, el.type === 'password' ? el.value.trim() : el.value); schedulePreview(); models.refreshStale(); };
   dlg.showModal();
+  // back from Google's page: carry on finding keys (or say why not)
+  if (cloud?.token) findWith(null, Promise.resolve(cloud.token));
+  else if (cloud?.error) cloudNote(cloud.error);
 }
 
 // ---------- start ----------
+try { const t = takeKeyRedirect(); if (t) queueMicrotask(() => openSettings({ token: t })); } catch (e) { queueMicrotask(() => openSettings({ error: e.message })); }
 $('#open').onclick = pickFile;
 $('#newProject').onclick = newProject;
 $('#fileInput').onchange = (e) => { const f = e.target.files[0]; if (f) openFile(f); e.target.value = ''; };

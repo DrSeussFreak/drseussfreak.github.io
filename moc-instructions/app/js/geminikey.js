@@ -69,24 +69,39 @@ export function createKeyFinder(get) {
   };
 }
 
-/** Asks Google (from a click) for a one-off read-only token with Google Identity Services. */
-export async function requestKeyToken(clientId, documentRef = document) {
-  if (!globalThis.google?.accounts?.oauth2) {
-    await new Promise((resolve, reject) => {
-      const s = documentRef.createElement('script');
-      s.src = 'https://accounts.google.com/gsi/client'; s.async = true; s.onload = resolve;
-      s.onerror = () => reject(new KeyFetchError("Google sign-in couldn't load. You may be offline."));
-      documentRef.head.append(s);
-    });
-  }
-  return new Promise((resolve, reject) => {
-    const client = globalThis.google.accounts.oauth2.initTokenClient({
-      client_id: clientId, scope: KEY_SCOPE, include_granted_scopes: false,
-      callback: (r) => (r?.access_token && globalThis.google.accounts.oauth2.hasGrantedAllScopes(r, KEY_SCOPE)) ? resolve(r.access_token) : reject(new KeyFetchError('Google Cloud access was not allowed.')),
-      error_callback: () => reject(new KeyFetchError('Google sign-in was closed.')),
-    });
-    client.requestAccessToken({ prompt: 'consent' });
+const STATE_KEY = 'moc.geminiKeyState';
+
+/**
+ * Same-tab Google sign-in for "Get my key from Google". Google's popup failed in some browsers (Brave lost
+ * Google's answer), so the tab goes to Google and comes back to [redirectUri] with a one-off token.
+ */
+export function startKeyRedirect(clientId, redirectUri, { loc = globalThis.location, store = globalThis.sessionStorage, random = () => globalThis.crypto.randomUUID() } = {}) {
+  const state = random();
+  store.setItem(STATE_KEY, state);
+  const q = new URLSearchParams({
+    client_id: clientId, redirect_uri: redirectUri, response_type: 'token', scope: KEY_SCOPE,
+    include_granted_scopes: 'false', prompt: 'consent', state,
   });
+  loc.assign(`https://accounts.google.com/o/oauth2/v2/auth?${q}`);
+}
+
+/**
+ * Reads Google's answer after the tab comes back. Returns the token, null when this load isn't a return
+ * from Google, or throws KeyFetchError. The token is wiped from the address bar straight away.
+ */
+export function takeKeyRedirect({ loc = globalThis.location, store = globalThis.sessionStorage, hist = globalThis.history } = {}) {
+  const hash = String(loc.hash || '').replace(/^#/, '');
+  if (!hash) return null;
+  const p = new URLSearchParams(hash);
+  if (!p.has('state') || !(p.has('access_token') || p.has('error'))) return null;
+  const expected = store.getItem(STATE_KEY);
+  store.removeItem(STATE_KEY);
+  hist.replaceState(null, '', loc.pathname + loc.search);
+  if (!expected || p.get('state') !== expected) throw new KeyFetchError("Google's answer didn't match this request. Try again.");
+  if (p.get('error')) throw new KeyFetchError(p.get('error') === 'access_denied' ? 'Google access was not allowed.' : `Google sign-in failed (${p.get('error')}).`);
+  const scopes = String(p.get('scope') || '').split(' ');
+  if (!scopes.includes(KEY_SCOPE)) throw new KeyFetchError('Google Cloud access was not allowed.');
+  return p.get('access_token');
 }
 
 export const bearerGet = (token, fetchFn = (...a) => globalThis.fetch(...a)) => async (url) => {
@@ -94,7 +109,10 @@ export const bearerGet = (token, fetchFn = (...a) => globalThis.fetch(...a)) => 
   return { status: res.status, text: await res.text() };
 };
 
-/** A one-off read-only token: Android asks natively (WebViews can't show Google's pages), elsewhere Google's popup. */
+/**
+ * A one-off read-only token: Android asks natively (WebViews can't show Google's pages). Elsewhere the tab
+ * goes to Google and comes back (see takeKeyRedirect), so the promise only settles on Android or a "no".
+ */
 export function cloudKeyToken(clientId) {
   if (window.AndroidBridge?.googleCloudToken) {
     return new Promise((resolve, reject) => {
@@ -102,5 +120,9 @@ export function cloudKeyToken(clientId) {
       window.AndroidBridge.googleCloudToken(KEY_SCOPE);
     });
   }
-  return requestKeyToken(clientId);
+  if (!confirm('MOC Instructions will open Google in this tab and come back here. An open model will need opening again, so export or save your work first. Go to Google?')) {
+    return Promise.reject(new KeyFetchError(''));
+  }
+  startKeyRedirect(clientId, location.origin + location.pathname);
+  return new Promise(() => {});
 }
