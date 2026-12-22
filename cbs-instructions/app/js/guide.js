@@ -1,7 +1,8 @@
 // Builds the guide (doc) from a model, and draws it as a CBS-branded PDF (US Letter landscape),
 // matching CBS-Button-Build-v1.0.pdf.
-import { key, color, partNumber } from './ldraw.js?v=20261221205506';
-import { Renderer3D } from './render3d.js?v=20261221205506';
+import { key, color, partNumber } from './ldraw.js?v=20261222170125';
+import { Renderer3D } from './render3d.js?v=20261222170125';
+import { stepPages, cellBoxes, firstLines } from './steplayout.js?v=20261222170125';
 
 const { PDFDocument, rgb } = window.PDFLib;
 
@@ -336,57 +337,107 @@ export async function renderPDF(d, pics, sourcePdfBytes = null) {
     footer();
   };
   await infoAt(-1);
-  // steps
+  // steps: several to a page by default (Settings → Steps per page; a guide can choose its own)
   d.stepPages = {};
-  for (const [i, s] of steps.entries()) {
-    begin();
-    if (s.modelStep) d.stepPages[s.modelStep] = pageNo;
-    const n = steps.length;
-    if (n > 32) {
-      text(`STEP ${i + 1} OF ${n}`, 556, 36, 200, F.demi, 8, C.stepGray, { align: 'right', kern: 0.6 });
-      round(636, 50, 120, 3.5, 1.75, C.dotOff); round(636, 50, Math.max(3.5, 120 * (i + 1) / n), 3.5, 1.75, C.gold);
-    } else if (n > 1) {
-      const dd = 6.4, gap = 12.2, sx = 756 - dd - (n - 1) * gap;
-      for (let k = 0; k < n; k++) page.drawCircle({ x: sx + k * gap + dd / 2, y: Y(36.6 + dd / 2), size: dd / 2, color: k <= i ? C.gold : C.dotOff });
-    }
-    text(String(s.number), 37, 38, 300, F.display, 66, C.ink);
-    text((s.title || '').toUpperCase(), 40, 111, 230, F.demi, 10.5, C.stepGray, { kern: 0.15 });
-    y = 134;
-    if (s.parts.length) {
-      const cols = s.parts.length > 3 ? 2 : 1, list = s.parts.slice(0, 12);
-      const rows = Math.ceil(list.length / cols), rowH = cols === 1 ? (list.length === 1 ? 58 : 46) : 42, ch = rows * rowH + 8;
-      round(40, y, 235, ch, 7, C.white, C.line, 0.7);
-      fill(41, y, 233, 3.2, C.gold);
-      for (const [k, p] of list.entries()) {
-        const cx = 48 + (k % cols) * 114, cy = y + 7 + Math.floor(k / cols) * rowH, iw = cols === 1 ? 58 : 36;
-        await partIcon(p, cx + 3, cy + 4, iw, rowH - 10);
-        const tx = cx + iw + (cols === 1 ? 21 : 8), tw = cols === 1 ? 140 : 66;
-        let ty = cy + (cols === 1 && list.length === 1 ? 13 : 6);
-        ty += text(`${p.qty}x`, tx, ty, tw, F.bold, cols === 1 ? 10.5 : 9, C.ink);
-        ty += text(p.name, tx, ty, tw, F.medium, 6.4, C.ink, { maxLines: 2 });
-        if (p.color) text(p.color, tx, ty + 0.5, tw, F.text, 6, C.muted);
+  const progress = (i) => {
+      const n = steps.length;
+      if (n > 32) {
+        text(`STEP ${i + 1} OF ${n}`, 556, 36, 200, F.demi, 8, C.stepGray, { align: 'right', kern: 0.6 });
+        round(636, 50, 120, 3.5, 1.75, C.dotOff); round(636, 50, Math.max(3.5, 120 * (i + 1) / n), 3.5, 1.75, C.gold);
+      } else if (n > 1) {
+        const dd = 6.4, gap = 12.2, sx = 756 - dd - (n - 1) * gap;
+        for (let k = 0; k < n; k++) page.drawCircle({ x: sx + k * gap + dd / 2, y: Y(36.6 + dd / 2), size: dd / 2, color: k <= i ? C.gold : C.dotOff });
       }
-      y += ch + 16;
+  };
+  const singleStep = async (s) => {
+      text(String(s.number), 37, 38, 300, F.display, 66, C.ink);
+      text((s.title || '').toUpperCase(), 40, 111, 230, F.demi, 10.5, C.stepGray, { kern: 0.15 });
+      y = 134;
+      if (s.parts.length) {
+        const cols = s.parts.length > 3 ? 2 : 1, list = s.parts.slice(0, 12);
+        const rows = Math.ceil(list.length / cols), rowH = cols === 1 ? (list.length === 1 ? 58 : 46) : 42, ch = rows * rowH + 8;
+        round(40, y, 235, ch, 7, C.white, C.line, 0.7);
+        fill(41, y, 233, 3.2, C.gold);
+        for (const [k, p] of list.entries()) {
+          const cx = 48 + (k % cols) * 114, cy = y + 7 + Math.floor(k / cols) * rowH, iw = cols === 1 ? 58 : 36;
+          await partIcon(p, cx + 3, cy + 4, iw, rowH - 10);
+          const tx = cx + iw + (cols === 1 ? 21 : 8), tw = cols === 1 ? 140 : 66;
+          let ty = cy + (cols === 1 && list.length === 1 ? 13 : 6);
+          ty += text(`${p.qty}x`, tx, ty, tw, F.bold, cols === 1 ? 10.5 : 9, C.ink);
+          ty += text(p.name, tx, ty, tw, F.medium, 6.4, C.ink, { maxLines: 2 });
+          if (p.color) text(p.color, tx, ty + 0.5, tw, F.text, 6, C.muted);
+        }
+        y += ch + 16;
+      }
+      if (s.text) y += text(s.text, 40, y, 235, F.text, 9.4, C.body, { gap: 3 }) + 14;
+      if (s.badge) { round(40, y, 150, 19.5, 9.75, C.blue); text(s.badge.toUpperCase(), 52, y + 6.3, 140, F.medium, 5.6, C.ink, { kern: 0.2 }); y += 32; }
+      // a fix accepted from the build check: say what changed, right on the page
+      if (d.showChanges !== false && (s.changes || []).length) {
+        const notes = s.changes.slice(0, 3);
+        const lines = notes.reduce((n, t) => n + wrap(t, F.text, 7.6, 211).length, 0);
+        const h = 22 + lines * 10.5 + (notes.length - 1) * 4;
+        round(40, y, 235, h, 6, rgb(0.99, 0.965, 0.89), C.gold, 1);
+        text('CHANGED', 52, y + 7, 200, F.demi, 7.5, rgb(0.6, 0.45, 0.12), { kern: 0.6 });
+        let ny = y + 18;
+        for (const t of notes) ny += text(t, 52, ny, 211, F.text, 7.6, C.body) + 4;
+        y += h + 12;
+      }
+      const co = (s.callouts || [])[0];
+      if (co && y < 400) { if (co.caption) text(co.caption, 40, 413, 200, F.text, 6.1, C.muted); round(40, 427, 206, 150, 8, C.white, C.gold, 1.2); await picture(co.pic, 50, 437, 186, 130, { maxScale: 4 }); }
+      await picture(s.pic, 305, 62, 451, 512);
+  };
+  // one step in a slot of a multi-step page: number + title, a strip of parts, the picture, then the words
+  const tile = async (s, b) => {
+    const small = b.h < 300, pad = 12, iw = b.w - 2 * pad;
+    round(b.x, b.y, b.w, b.h, 8, C.white, C.line, 0.7);
+    page.drawSvgPath(`M ${b.x + 1.2} ${b.y + 3} Q ${b.x + 3.1} ${b.y} ${b.x + 8} ${b.y} L ${b.x + b.w - 8} ${b.y} Q ${b.x + b.w - 3.1} ${b.y} ${b.x + b.w - 1.2} ${b.y + 3} Z`, { x: 0, y: H, color: C.gold }); // follows the card's round corners
+    const ns = small ? 28 : 36;
+    text(String(s.number), b.x + pad, b.y + 9, 80, F.display, ns, C.ink);
+    const nw = F.display.widthOfTextAtSize(String(s.number), ns) + 8;
+    // short slots: up to 4 kinds of parts sit on the number row, which leaves the picture much bigger
+    const inline = small && s.parts.length > 0 && s.parts.length * 50 <= iw - nw - 96;
+    text((s.title || '').toUpperCase(), b.x + pad + nw, b.y + 9 + ns * 0.42, iw - nw - (inline ? s.parts.length * 50 + 8 : 0), F.demi, 8, C.stepGray, { kern: 0.15, maxLines: 2 });
+    let y = b.y + 15 + ns;
+    if (s.parts.length) {
+      const cw = 50, per = inline ? s.parts.length : Math.max(1, Math.floor(iw / cw)), rows = small ? 1 : 2;
+      const px = inline ? b.x + b.w - pad - s.parts.length * cw : b.x + pad; if (inline) y = b.y + 9;
+      const shown = s.parts.slice(0, per * rows - (s.parts.length > per * rows ? 1 : 0));
+      for (const [k, p] of shown.entries()) {
+        const cx = px + (k % per) * cw, cy = y + Math.floor(k / per) * 44;
+        await partIcon(p, cx + 2, cy, cw - 6, 28);
+        text(`${p.qty}x`, cx, cy + 30, cw - 2, F.bold, 8, C.ink, { align: 'center' });
+      }
+      if (shown.length < s.parts.length) {
+        const k = shown.length, cx = b.x + pad + (k % per) * cw, cy = y + Math.floor(k / per) * 44;
+        text(`+${s.parts.length - shown.length} more`, cx, cy + 12, cw, F.medium, 7, C.muted, { align: 'center' });
+      }
+      y += Math.ceil(Math.min(s.parts.length, shown.length + (shown.length < s.parts.length ? 1 : 0)) / per) * 44 + 4;
+      if (!inline) { fill(b.x + pad, y, iw, 0.6, C.line); y += 6; }
     }
-    if (s.text) y += text(s.text, 40, y, 235, F.text, 9.4, C.body, { gap: 3 }) + 14;
-    if (s.badge) { round(40, y, 150, 19.5, 9.75, C.blue); text(s.badge.toUpperCase(), 52, y + 6.3, 140, F.medium, 5.6, C.ink, { kern: 0.2 }); y += 32; }
-    // a fix accepted from the build check: say what changed, right on the page
-    if (d.showChanges !== false && (s.changes || []).length) {
-      const notes = s.changes.slice(0, 3);
-      const lines = notes.reduce((n, t) => n + wrap(t, F.text, 7.6, 211).length, 0);
-      const h = 22 + lines * 10.5 + (notes.length - 1) * 4;
-      round(40, y, 235, h, 6, rgb(0.99, 0.965, 0.89), C.gold, 1);
-      text('CHANGED', 52, y + 7, 200, F.demi, 7.5, rgb(0.6, 0.45, 0.12), { kern: 0.6 });
-      let ny = y + 18;
-      for (const t of notes) ny += text(t, 52, ny, 211, F.text, 7.6, C.body) + 4;
-      y += h + 12;
-    }
-    const co = (s.callouts || [])[0];
-    if (co && y < 400) { if (co.caption) text(co.caption, 40, 413, 200, F.text, 6.1, C.muted); round(40, 427, 206, 150, 8, C.white, C.gold, 1.2); await picture(co.pic, 50, 437, 186, 130, { maxScale: 4 }); }
-    await picture(s.pic, 305, 62, 451, 512);
+    // words along the bottom: the step text, then any "Changed" note and badge
+    const tl = s.text ? firstLines(wrap(s.text, F.text, 7.6, iw), small ? 2 : 4) : [];
+    const notes = d.showChanges !== false ? (s.changes || []).slice(0, 2) : [];
+    const nl = notes.map((t) => firstLines(wrap('CHANGED: ' + t, F.text, 7, iw), 2));
+    const textH = tl.length * 11.3 + nl.reduce((k, l) => k + l.length * 10, 0) + (s.badge ? 16 : 0);
+    const bottom = b.y + b.h - pad;
+    await picture(s.pic, b.x + pad, y, iw, Math.max(40, bottom - textH - y - (textH ? 6 : 0)));
+    let ty = bottom - textH;
+    if (s.badge) { round(b.x + pad, ty, Math.min(iw, 130), 13, 6.5, C.blue); text(s.badge.toUpperCase(), b.x + pad + 8, ty + 3.8, 120, F.medium, 5.4, C.ink, { kern: 0.2 }); ty += 16; }
+    if (tl.length) ty += text(tl.join('\n'), b.x + pad, ty, iw, F.text, 7.6, C.body, { gap: 2 });
+    for (const l of nl) ty += text(l.join('\n'), b.x + pad, ty, iw, F.text, 7, rgb(0.6, 0.45, 0.12));
+  };
+  for (const pg of stepPages(d)) {
+    begin();
+    for (const i of pg.steps) if (steps[i].modelStep) d.stepPages[steps[i].modelStep] = pageNo;
+    progress(pg.steps[pg.steps.length - 1]);
+    if (pg.cells === 1) await singleStep(steps[pg.steps[0]]);
+    else { const boxes = cellBoxes(pg.cells); for (const [k, i] of pg.steps.entries()) await tile(steps[i], boxes[k]); }
     footer();
-    await infoAt(s.number);
+    await infoAt(steps[pg.steps[pg.steps.length - 1]].number);
   }
+  // info pages placed after the last step (rebrickable.js and the Mac app draw these too)
+  const lastStep = steps.length ? steps[steps.length - 1].number : 0;
+  for (const p of d.infoPages.filter((x) => x.afterStep > Math.max(0, lastStep))) await infoPage(p);
   // finished + back
   if (d.includeFinished) {
     begin(); heading('Finished', d.finishedTagline || 'Nice work. Time to show it off.');

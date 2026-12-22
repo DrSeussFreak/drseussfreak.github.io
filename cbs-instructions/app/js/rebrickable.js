@@ -1,6 +1,7 @@
 // The Rebrickable upload pack (same shape as the Mac app and the hand-made Rebrickable/v1 folders):
 // plain instructions PDF, Rebrickable CSV, BrickLink wanted list, 5:4 picture, README, model copy.
-import { pieceCount } from './guide.js?v=20261221205506';
+import { pieceCount } from './guide.js?v=20261222170125';
+import { stepPages, cellBoxes, firstLines } from './steplayout.js?v=20261222170125';
 
 const { PDFDocument, StandardFonts, rgb } = window.PDFLib;
 const W = 792, H = 612;
@@ -13,7 +14,7 @@ const safe = (s) => String(s ?? '').replace(/[–—]/g, '-').replace(/[‘’]/
 
 export function totalPages(d) {
   const all = [...d.parts, ...d.extraParts];
-  return 1 + (d.includeParts && all.length ? Math.ceil(all.length / 15) : 0) + d.infoPages.length + d.steps.length + (d.includeFinished ? 1 : 0);
+  return 1 + (d.includeParts && all.length ? Math.ceil(all.length / 15) : 0) + d.infoPages.length + stepPages(d).length + (d.includeFinished ? 1 : 0);
 }
 
 export async function renderRebrickablePDF(d, pics, srcBytes) {
@@ -78,9 +79,7 @@ export async function renderRebrickablePDF(d, pics, srcBytes) {
   const info = async (p) => { begin(); text(p.heading || 'Notes', 40, 34, 600, B, 20, INK); text(p.subtitle, 40, 60, 700, F, 9, MUTED); if (!p.text) await pic(p.pic, 40, 90, 712, 480); else { text(p.text, 40, 94, p.pic ? 260 : 600, F, 9, INK, { gap: 3 }); await pic(p.pic, 320, 90, 432, 480); } end(); };
   for (const p of d.infoPages.filter((x) => x.afterStep <= 0)) await info(p);
   d.stepPages = {};
-  for (const s of d.steps) {
-    begin();
-    if (s.modelStep) d.stepPages[s.modelStep] = n;
+  const singleStep = async (s) => {
     text(String(s.number), 36, 26, 200, B, 40, INK);
     text(s.title, 36 + B.widthOfTextAtSize(String(s.number), 40) + 8, 40, 400, F, 12, MUTED);
     y = 90;
@@ -102,8 +101,52 @@ export async function renderRebrickablePDF(d, pics, srcBytes) {
     }
     const co = (s.callouts || [])[0];
     if (co && y < 420) { if (co.caption) text(co.caption, 36, 432, 196, F, 7, MUTED); box(32, 446, 196, 128, 8); await pic(co.pic, 40, 454, 180, 112, 4); }
-    await pic(s.pic, 250, 70, 506, 500); end();
-    for (const p of d.infoPages.filter((x) => x.afterStep === s.number)) await info(p);
+    await pic(s.pic, 250, 70, 506, 500);
+  };
+  // one step in a slot of a multi-step page (several a page is the default: Settings → Steps per page)
+  const tile = async (s, b) => {
+    const small = b.h < 300, pad = 12, iw = b.w - 2 * pad;
+    box(b.x, b.y, b.w, b.h, 8);
+    const ns = small ? 24 : 30;
+    text(String(s.number), b.x + pad, b.y + 10, 80, B, ns, INK);
+    const nw = B.widthOfTextAtSize(String(s.number), ns) + 8;
+    // short slots: up to 4 kinds of parts sit on the number row, which leaves the picture much bigger
+    const inline = small && s.parts.length > 0 && s.parts.length * 50 <= iw - nw - 96;
+    text(s.title, b.x + pad + nw, b.y + 10 + ns * 0.35, iw - nw - (inline ? s.parts.length * 50 + 8 : 0), F, 9, MUTED, { max: 2 });
+    let y = b.y + 18 + ns;
+    if (s.parts.length) {
+      const cw = 50, per = inline ? s.parts.length : Math.max(1, Math.floor(iw / cw)), rows = small ? 1 : 2;
+      const px = inline ? b.x + b.w - pad - s.parts.length * cw : b.x + pad; if (inline) y = b.y + 9;
+      const shown = s.parts.slice(0, per * rows - (s.parts.length > per * rows ? 1 : 0));
+      for (const [k, p] of shown.entries()) {
+        const cx = px + (k % per) * cw, cy = y + Math.floor(k / per) * 44;
+        await pic(p.pic, cx + 2, cy, cw - 6, 28, 3);
+        const q = `${p.qty}x`; text(q, cx + (cw - 2 - B.widthOfTextAtSize(q, 8)) / 2, cy + 30, cw, B, 8, INK);
+      }
+      const more = s.parts.length - shown.length;
+      if (more) { const k = shown.length; text(`+${more} more`, b.x + pad + (k % per) * cw + 4, y + Math.floor(k / per) * 44 + 12, cw, F, 7, MUTED); }
+      y += Math.ceil((shown.length + (more ? 1 : 0)) / per) * 44 + 4;
+      if (!inline) { page.drawLine({ start: { x: b.x + pad, y: Y(y) }, end: { x: b.x + pad + iw, y: Y(y) }, thickness: 0.6, color: LINE }); y += 6; }
+    }
+    const tl = s.text ? firstLines(wrap(s.text, F, 7.6, iw), small ? 2 : 4) : [];
+    const notes = d.showChanges !== false ? (s.changes || []).slice(0, 2) : [];
+    const nl = notes.map((t) => firstLines(wrap('CHANGED: ' + t, F, 7, iw), 2));
+    const textH = tl.length * 11.1 + nl.reduce((k, l) => k + l.length * 10.4, 0) + (s.badge ? 12 : 0);
+    const bottom = b.y + b.h - pad;
+    await pic(s.pic, b.x + pad, y, iw, Math.max(40, bottom - textH - y - (textH ? 6 : 0)));
+    let ty = bottom - textH;
+    if (s.badge) ty += text(s.badge, b.x + pad, ty, iw, B, 7, INK, { max: 1 });
+    for (const l of tl) ty += text(l, b.x + pad, ty, iw, F, 7.6, INK, { max: 1 });
+    for (const l of nl) for (const x of l) ty += text(x, b.x + pad, ty, iw, F, 7, RED, { max: 1 });
+  };
+  for (const pg of stepPages(d)) {
+    begin();
+    for (const i of pg.steps) if (d.steps[i].modelStep) d.stepPages[d.steps[i].modelStep] = n;
+    if (pg.cells === 1) await singleStep(d.steps[pg.steps[0]]);
+    else { const boxes = cellBoxes(pg.cells, 30, 574); for (const [k, i] of pg.steps.entries()) await tile(d.steps[i], boxes[k]); }
+    end();
+    const lastNo = d.steps[pg.steps[pg.steps.length - 1]].number;
+    for (const p of d.infoPages.filter((x) => x.afterStep === lastNo)) await info(p);
   }
   const last = d.steps.length ? d.steps[d.steps.length - 1].number : 0;
   for (const p of d.infoPages.filter((x) => x.afterStep > last)) await info(p);
