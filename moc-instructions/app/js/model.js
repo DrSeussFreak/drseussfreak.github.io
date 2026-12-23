@@ -1,5 +1,5 @@
 // Model build: steps, sub-assemblies, clean-up, step sizes, build check. Mirrors the Mac app.
-import { key, M, parse, splitMPD, Library, color, partNumber } from './ldraw.js?v=20261222182212';
+import { key, M, parse, splitMPD, Library, color, partNumber } from './ldraw.js?v=20261222190109';
 
 let uid = 0;
 const newId = () => 'p' + (++uid) + '_' + Math.random().toString(36).slice(2, 7);
@@ -115,8 +115,8 @@ export class ModelBuild {
         else cur.parts.push({ id: newId(), file: l.file, color: l.c, m: l.m, src: k });
         k++;
       } else if (l.t === 'meta') {
-        if (l.s.startsWith('!CBS TITLE ')) cur.title = l.s.slice(11);
-        if (l.s.startsWith('!CBS TEXT ')) cur.text = l.s.slice(10);
+        // any three-letter app tag is read, so older files keep their wording
+        const w = l.s.match(/^![A-Z]{3} (TITLE|TEXT) (.*)$/); if (w) cur[w[1].toLowerCase()] = w[2];
       }
     }
     return out.filter((s) => s.parts.length || s.subs.length);

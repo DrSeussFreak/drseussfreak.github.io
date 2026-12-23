@@ -1,6 +1,6 @@
 // Writes edited steps back into .ldr / .mpd / .io. Part lines stay untouched except parts a
-// build-check fix moved; step titles/text you changed go in as "0 !CBS TITLE/TEXT" comments.
-import { key } from './ldraw.js?v=20261222182212';
+// build-check fix moved; step titles/text you changed go in as "0 !MOC TITLE/TEXT" comments.
+import { key } from './ldraw.js?v=20261222190109';
 
 const oneLine = (s) => String(s).replace(/[\r\n]+/g, ' ');
 const refLines = (body) => body.split(/\r\n|\r|\n/).map((l) => l.trim()).filter((l) => l.startsWith('1 ') || l.startsWith('11 '));
@@ -31,15 +31,15 @@ function section(raw, refs, specs, moved) {
   for (const line of raw.split(/\r\n|\r|\n/)) {
     const t = line.trim();
     if (t.startsWith('1 ') || t.startsWith('11 ') || t === '0 STEP' || t.startsWith('0 ROTSTEP') || t.startsWith('0 NOFILE')) break;
-    if (t.startsWith('0 !CBS ')) continue;
+    if (/^0 ![A-Z]{3} (TITLE|TEXT) /.test(t)) continue;
     header.push(line);
   }
   while (header.length && !header[header.length - 1].trim()) header.pop();
   const out = [...header];
   for (const s of specs) {
     for (const i of [...s.parts, ...s.subs]) if (i >= 0 && i < refs.length) out.push(moved.has(i) ? retoken(refs[i], moved.get(i).m, moved.get(i).recolored ? moved.get(i).color : null) : refs[i]);
-    if (s.title) out.push('0 !CBS TITLE ' + oneLine(s.title));
-    if (s.text) out.push('0 !CBS TEXT ' + oneLine(s.text));
+    if (s.title) out.push('0 !MOC TITLE ' + oneLine(s.title));
+    if (s.text) out.push('0 !MOC TEXT ' + oneLine(s.text));
     out.push('0 STEP');
   }
   return out.join('\r\n');

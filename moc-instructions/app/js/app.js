@@ -1,29 +1,26 @@
-// CBS Instructions — web app. Everything runs in this browser; files never leave the device.
-import { PER_PAGE_CHOICES, perPageLabel, stepsPerPage, appStepsPerPage } from './steplayout.js?v=20261222182212';
-import { loadColors, Library, key } from './ldraw.js?v=20261222182212';
-import { ModelBuild, STYLES } from './model.js?v=20261222182212';
-import { Pictures, docFromModel, renderPDF, fileName, piecesLabel, pieceCount } from './guide.js?v=20261222182212';
-import { docFromPDF, pagePNG, loadPDF } from './pdfin.js?v=20261222182212';
-import { saveModel } from './writer.js?v=20261222182212';
-import { sendToBrickLink, sendToRebrickable, rebrickableSignIn, rebrickableSignOut, rebrickableForgetKey, rbState, openExternal, RB_MOCS, brickLinkXML, rebrickableCSV, RB_IMPORT } from './share.js?v=20261222182212';
-import { fullCheck, loadElements, report as checkReport } from './buildcheck.js?v=20261222182212';
-// CBS Instructions or MOC Instructions (the plain-only edition): set by edition.js
-const MOC = window.EDITION === 'moc';
-const isPlain = () => MOC || !!S.doc?.plain;
-const guidePDF = (d) => (isPlain() ? renderRebrickablePDF(d, S.pics, S.pdfBytes) : renderPDF(d, S.pics, S.pdfBytes));
-const guideName = (d) => (isPlain() ? `${rbSlug(d.title)}-v${rbMajor(d.version)}-instructions.pdf` : fileName(d));
-import { rebrickablePack, renderRebrickablePDF, cbsPackage, slug as rbSlug, major as rbMajor } from './rebrickable.js?v=20261222182212';
-import { createModelCatalog, title as modelTitle, PROVIDERS } from './modellists.js?v=20261222182212';
-import { KEY_PAGES, bearerGet, cloudKeyToken, createKeyFinder, takeKeyRedirect } from './geminikey.js?v=20261222182212';
-import { createPriceChecker, renderGoogleButton, TrackerAuthError, PRICE_SOURCE, DEFAULT_TRACKER_URL, WEB_CLIENT_ID } from './pricecheck.js?v=20261222182212';
+// MOC Instructions — web app. Everything runs in this browser; files never leave the device.
+import { PER_PAGE_CHOICES, perPageLabel, stepsPerPage, appStepsPerPage } from './steplayout.js?v=20261222190109';
+import { loadColors, Library, key } from './ldraw.js?v=20261222190109';
+import { ModelBuild, STYLES } from './model.js?v=20261222190109';
+import { Pictures, docFromModel, piecesLabel, pieceCount } from './guide.js?v=20261222190109';
+import { docFromPDF, pagePNG, loadPDF } from './pdfin.js?v=20261222190109';
+import { saveModel } from './writer.js?v=20261222190109';
+import { sendToBrickLink, sendToRebrickable, rebrickableSignIn, rebrickableSignOut, rebrickableForgetKey, rbState, openExternal, RB_MOCS, brickLinkXML, rebrickableCSV, RB_IMPORT } from './share.js?v=20261222190109';
+import { fullCheck, loadElements, report as checkReport } from './buildcheck.js?v=20261222190109';
+import { rebrickablePack, renderRebrickablePDF, slug as rbSlug, major as rbMajor } from './rebrickable.js?v=20261222190109';
+import { createModelCatalog, title as modelTitle, PROVIDERS } from './modellists.js?v=20261222190109';
+import { KEY_PAGES, bearerGet, cloudKeyToken, createKeyFinder, takeKeyRedirect } from './geminikey.js?v=20261222190109';
+import { createPriceChecker, renderGoogleButton, TrackerAuthError, PRICE_SOURCE, DEFAULT_TRACKER_URL, WEB_CLIENT_ID } from './pricecheck.js?v=20261222190109';
 
+const guidePDF = (d) => renderRebrickablePDF(d, S.pics, S.pdfBytes);
+const guideName = (d) => `${rbSlug(d.title)}-v${rbMajor(d.version)}-instructions.pdf`;
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const S = { file: null, handle: null, kind: null, pdfBytes: null, build: null, doc: null, pics: new Pictures(), lib: new Library(), busy: false, dirty: false, notes: [], lastExport: null };
 
 function status(t) { $('#status').textContent = t; }
 
-// ---------- live prices (Brick Checker), CBS edition only ----------
+// ---------- live prices (Brick Checker) ----------
 const checker = createPriceChecker({ storage: localStorage });
 if (!checker.state().url) { try { checker.setUrl(DEFAULT_TRACKER_URL); } catch { /* fine */ } }
 const money = (n) => '$' + n.toFixed(2);
@@ -35,7 +32,7 @@ S.prices = null; // { prices: {key: usd}, failed: [keys], at }
 function googleIdToken(host) {
   if (window.AndroidBridge?.googleSignIn) {
     return new Promise((resolve, reject) => {
-      window.__cbsGoogle = (tok, err) => (tok ? resolve(tok) : reject(new Error(err || 'Google sign-in did not finish.')));
+      window.__mocGoogle = (tok, err) => (tok ? resolve(tok) : reject(new Error(err || 'Google sign-in did not finish.')));
       window.AndroidBridge.googleSignIn(WEB_CLIENT_ID);
     });
   }
@@ -115,13 +112,17 @@ function priceCard(d) {
   return h.join('');
 }
 function busy(on) { S.busy = on; document.body.classList.toggle('busy', on); }
-const runKey = () => S.file ? `cbs.run.${S.file.name}.${S.file.size}` : null;
+const runKey = () => S.file ? `moc.run.${S.file.name}.${S.file.size}` : null;
 function saveRun() {
   if (!S.doc || !runKey()) return;
   const d = { ...S.doc, hero: null, steps: S.doc.steps.map((s) => ({ title: s.title, text: s.text, badge: s.badge, aiFixed: s.aiFixed })), stepPages: null, parts: [], extraParts: [], infoPages: [] };
   try { localStorage.setItem(runKey(), JSON.stringify(d)); } catch { /* storage full: skip */ }
 }
-function loadRun() { try { return JSON.parse(localStorage.getItem(runKey()) || 'null'); } catch { return null; } }
+/** Saved edits for this file; ones saved under an older key name still count. */
+function loadRun() {
+  const k = runKey(); if (!k) return null;
+  try { return JSON.parse(localStorage.getItem(k) || localStorage.getItem(Object.keys(localStorage).find((o) => o.endsWith(k.slice(3)))) || 'null'); } catch { return null; }
+}
 function restoreInto(d, old) {
   if (!old) return;
   for (const k of ['title', 'series', 'version', 'date', 'about', 'finishedTagline', 'includeAbout', 'includeParts', 'includeFinished', 'usedAI', 'ignoredIssues', 'buildAnyway', 'changes', 'showChanges', 'plain', 'stepsPerPage']) if (old[k] !== undefined) d[k] = old[k];
@@ -176,7 +177,7 @@ async function pickFile() {
 }
 
 // ---------- new project ----------
-const DROP = '<div class="drop"><div>📄🧱</div><h2>Drop an instructions PDF or a Stud.io / LDraw model here</h2><p>' + (window.EDITION === 'moc' ? 'It\u2019s rebuilt as a clean, Rebrickable-ready guide.' : 'It\u2019s rebuilt in the Central Brick Society style.') + ' Files stay on this device. AI is optional and can be added after a run.</p></div>';
+const DROP = '<div class="drop"><div>📄🧱</div><h2>Drop an instructions PDF or a Stud.io / LDraw model here</h2><p>It\u2019s rebuilt as a clean, Rebrickable-ready guide. Files stay on this device. AI is optional and can be added after a run.</p></div>';
 function newProject() {
   if (S.busy) return;
   if (S.dirty && !confirm('Your step changes aren\u2019t saved into the model file yet. Start a new project anyway?')) return;
@@ -409,7 +410,7 @@ async function saveToModel(asNew = false) {
     if (!asNew && S.handle && S.handle.createWritable) {
       const w = await S.handle.createWritable(); await w.write(blob); await w.close(); where = `Saved steps into ${S.file.name}.`;
     } else {
-      const name = asNew || !S.handle ? S.file.name.replace(/(\.\w+)$/, ' (CBS steps)$1') : S.file.name;
+      const name = asNew || !S.handle ? S.file.name.replace(/(\.\w+)$/, ' (new steps)$1') : S.file.name;
       download(blob, name); where = `Downloaded ${name}.`;
     }
     S.build.originalIds = S.build.steps.map((s) => s.id).join(); S.dirty = false;
@@ -421,8 +422,6 @@ async function saveToModel(asNew = false) {
 // ---------- UI ----------
 function renderAll() {
   const d = S.doc; const side = $('#side');
-  $('#exportBig').textContent = isPlain() ? '⬇ Export PDF…' : '⬇ Export CBS PDF…';
-  $('#exportBig').classList.toggle('plain', isPlain());
   if (!d) { side.innerHTML = '<p class="empty">Open an instructions PDF, or a Stud.io (.io) / LDraw (.ldr) model.</p><button class="gold big" onclick="document.getElementById(\'open\').click()">📂 Choose a file…</button>'; $('#saveModel').hidden = true; $('#done').innerHTML = ''; return; }
   $('#saveModel').hidden = !S.build;
   $('#saveModel').textContent = S.dirty ? 'Save Steps to Model •' : 'Save Steps to Model';
@@ -445,7 +444,7 @@ function renderAll() {
       <label class="chk"><input type="checkbox" id="showChanges" ${d.showChanges !== false ? 'checked' : ''}> Show changes in the guide (marked "Changed" on the step page)</label></section>`);
   }
   if (S.notes.length) h.push(`<section class="card"><h3>Build check</h3><ul>${S.notes.map((n) => `<li>${esc(n)}</li>`).join('')}</ul></section>`);
-  h.push(`<section class="card"><h3>Guide</h3>${MOC ? '' : `<div class="seg"><label><input type="radio" name="style" value="cbs" ${d.plain ? '' : 'checked'}> CBS branded</label><label><input type="radio" name="style" value="plain" ${d.plain ? 'checked' : ''}> Non-CBS (plain)</label></div>`}
+  h.push(`<section class="card"><h3>Guide</h3>
     <label>Title<input data-f="title" value="${esc(d.title)}"></label>
     <label>Series<input data-f="series" value="${esc(d.series)}" placeholder="e.g. Fidget series"></label>
     <div class="row2"><label>Version<input data-f="version" value="${esc(d.version)}"></label><label>Date<input data-f="date" value="${esc(d.date)}"></label></div>
@@ -480,8 +479,6 @@ function renderAll() {
   });
   h.push('</section>');
   side.innerHTML = h.join('');
-  $('#exportBig').textContent = isPlain() ? '⬇ Export PDF…' : '⬇ Export CBS PDF…';
-  $('#exportBig').classList.toggle('plain', isPlain());
   $('#done').innerHTML = S.lastExport ? `✓ ${esc(S.lastExport)} saved to your downloads` : '';
 }
 
@@ -494,7 +491,6 @@ document.addEventListener('change', (e) => {
   const t = e.target; if (!S.doc || S.busy) return;
   if (t.dataset.b) { S.doc[t.dataset.b] = t.checked; saveRun(); schedulePreview(); }
   if (t.id === 'anyway') { S.doc.buildAnyway = t.checked; saveRun(); }
-  if (t.name === 'style') { S.doc.plain = t.value === 'plain'; saveRun(); renderAll(); status('Redrawing the preview…'); preview().then(() => status(S.doc.plain ? 'Showing the non-CBS (plain) guide.' : 'Showing the CBS branded guide.')); }
   if (t.id === 'showChanges') { S.doc.showChanges = t.checked; saveRun(); schedulePreview(); }
   if (t.id === 'stepsPerPage') { S.doc.stepsPerPage = t.value === '' ? null : +t.value; saveRun(); status('Redrawing the preview…'); preview().then(perPageStatus); }
   if (t.id === 'aiOnConvert') localStorage.setItem('ai.onConvert', t.checked ? '1' : '0');
@@ -586,7 +582,6 @@ function openSettings(cloud = null) {
     ${(() => { const st = checker.state(); return `<h3>Prices (Brick Checker)</h3><label>Brick Checker web app URL<input id="pcUrl" value="${esc(st.url)}"></label>
       <p class="sub" id="pcStatus">${st.connected ? `Connected${st.email ? ' as ' + esc(st.email) : ''}.` : 'Not connected. Sign in with Google to use your Brick Checker.'}</p><div id="pcButton"></div>
       <div class="row"><button type="button" data-act="pcConnect">${st.connected ? 'Reconnect' : 'Connect with Google'}</button>${st.url ? '<button type="button" class="link" data-act="pcForget">Disconnect</button>' : ''}</div>`; })()}
-    ${MOC ? '' : `<h3>Branding</h3><label>Tagline<input name="brand.tagline" value="${esc(get('brand.tagline', 'Where all builders belong'))}"></label><label>Address<input name="brand.address" value="${esc(get('brand.address', '461 Central Ave, Highland Park, IL'))}"></label><label>Website<input name="brand.website" value="${esc(get('brand.website', 'centralbricksociety.com'))}"></label>`}
     <div class="row"><span></span><button value="ok" class="gold">Done</button></div>`;
   renderAIOrder();
   dlg.querySelector('#ldrawFolder').onchange = (e) => { S.lib.addFolder(e.target.files); status(`LDraw library: ${S.lib.folder.size} files ready. Reopen the .ldr to use it.`); };
@@ -653,27 +648,6 @@ $('#newProject').onclick = newProject;
 $('#fileInput').onchange = (e) => { const f = e.target.files[0]; if (f) openFile(f); e.target.value = ''; };
 $('#export').onclick = () => exportPDF();
 $('#exportBig').onclick = () => exportPDF();
-$('#exportPkg').onclick = async () => {
-  if (!S.doc || S.busy) return;
-  if (!okToExport('CBS package')) return;
-  busy(true); status('Making the CBS package…');
-  try {
-    const pdf = await renderPDF(S.doc, S.pics, S.pdfBytes);
-    const { blob, name } = await cbsPackage(S.doc, S.pics, pdf, S.build ? S.file : null, fileName(S.doc));
-    download(blob, name); S.lastExport = name; status(`Exported ${name} (CBS guide, parts lists, picture, model).`);
-  } catch (e) { console.error(e); status('CBS package failed: ' + e.message); }
-  busy(false); renderAll();
-};
-$('#exportRBpdf').onclick = async () => {
-  if (!S.doc || S.busy || !okToExport('Rebrickable PDF')) return;
-  busy(true); status('Making the Rebrickable PDF…');
-  try {
-    const name = `${rbSlug(S.doc.title)}-v${rbMajor(S.doc.version)}-instructions.pdf`;
-    download(new Blob([await renderRebrickablePDF(S.doc, S.pics, S.pdfBytes)], { type: 'application/pdf' }), name);
-    S.lastExport = name; status(`Exported ${name}.`);
-  } catch (e) { console.error(e); status('Rebrickable PDF failed: ' + e.message); }
-  busy(false); renderAll();
-};
 async function exportRebrickable() {
   busy(true); status('Making the Rebrickable pack…');
   try {
@@ -691,20 +665,11 @@ for (const ev of ['dragover', 'drop']) document.addEventListener(ev, async (e) =
   const h = it?.getAsFileSystemHandle ? await it.getAsFileSystemHandle().catch(() => null) : null;
   const f = e.dataTransfer.files[0]; if (f) openFile(f, h && h.kind === 'file' ? h : null);
 });
-window.CBS = { openFile, state: S, renderAll };   // handy for testing from the console
+window.MOC = { openFile, state: S, renderAll };   // handy for testing from the console
 // model lists: on start, then checked hourly (and when the tab comes back) and fetched when a day old
 models.refreshStale();
 setInterval(() => models.refreshStale(), 3600000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) models.refreshStale(); });
-if (MOC) {
-  document.title = 'MOC Instructions';
-  $('#appName').textContent = 'MOC Instructions'; $('#appTag').textContent = 'Rebrickable-ready build guides';
-  $('#logo').src = 'assets/moc-icon-192.png'; document.querySelector('link[rel=icon]').href = 'assets/moc-icon-192.png';
-  document.body.classList.add('moc');
-  $('#exportPkg').parentElement.remove();
-  $('#export').textContent = '⬇ Export PDF';
-  $('#pages').innerHTML = DROP;
-}
 await loadColors();
 renderAll();
 status('Open an instructions PDF or a Stud.io / LDraw model to start.');

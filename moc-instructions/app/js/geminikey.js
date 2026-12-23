@@ -116,7 +116,7 @@ export const bearerGet = (token, fetchFn = (...a) => globalThis.fetch(...a)) => 
 export function cloudKeyToken(clientId) {
   if (window.AndroidBridge?.googleCloudToken) {
     return new Promise((resolve, reject) => {
-      window.__cbsCloud = (tok, err) => (tok ? resolve(tok) : reject(new KeyFetchError(err || 'Google access was not given.')));
+      window.__mocCloud = (tok, err) => (tok ? resolve(tok) : reject(new KeyFetchError(err || 'Google access was not given.')));
       window.AndroidBridge.googleCloudToken(KEY_SCOPE);
     });
   }

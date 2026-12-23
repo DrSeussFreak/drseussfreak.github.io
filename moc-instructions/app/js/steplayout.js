@@ -43,13 +43,6 @@ export function stepPages(d) {
   return pages;
 }
 
-/** About and a short parts list share one page (never with 1 step a page). */
-export const FRONT_PARTS = 12;
-export function sharedFront(d) {
-  const n = (d.parts || []).length + (d.extraParts || []).length;
-  return stepsPerPage(d) !== 1 && !!d.includeAbout && ((d.about || []).length > 0 || (d.specs || []).length > 0) && !!d.includeParts && n > 0 && n <= FRONT_PARTS;
-}
-
 /** Boxes (top-left coords, US Letter landscape) for the steps on a page with `cells` slots. */
 export function cellBoxes(cells, top = 58, bottom = 578) {
   const x = 36, w = 720, h = bottom - top, g = 12;

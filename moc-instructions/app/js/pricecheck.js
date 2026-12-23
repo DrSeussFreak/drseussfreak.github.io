@@ -133,5 +133,5 @@ export function renderGoogleButton(host, clientId) {
 
 /** The Brick Checker deployment used by default; it can be changed in Settings. */
 export const DEFAULT_TRACKER_URL = 'https://script.google.com/macros/s/AKfycbyjF-O3A2y1jhYslO3JpnUkoyZgah84iUhFxwFSUZYiXQf1zau7gdfMAJLM-JsznMD1/exec';
-/** Google sign-in web client (shared with CBS Instructions), on Brick Checker's EXTRA_CLIENT_IDS list. */
+/** Google sign-in web client, on Brick Checker's EXTRA_CLIENT_IDS list. */
 export const WEB_CLIENT_ID = '797910032478-74bin7q0kbtotlmdjtg90egfhbo3mhpb.apps.googleusercontent.com';
