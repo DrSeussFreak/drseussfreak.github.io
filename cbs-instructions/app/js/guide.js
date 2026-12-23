@@ -1,8 +1,8 @@
 // Builds the guide (doc) from a model, and draws it as a CBS-branded PDF (US Letter landscape),
 // matching CBS-Button-Build-v1.0.pdf.
-import { key, color, partNumber } from './ldraw.js?v=20261222170125';
-import { Renderer3D } from './render3d.js?v=20261222170125';
-import { stepPages, cellBoxes, firstLines } from './steplayout.js?v=20261222170125';
+import { key, color, partNumber } from './ldraw.js?v=20261222180724';
+import { Renderer3D } from './render3d.js?v=20261222180724';
+import { stepPages, cellBoxes, firstLines, sharedFront } from './steplayout.js?v=20261222180724';
 
 const { PDFDocument, rgb } = window.PDFLib;
 
@@ -278,7 +278,7 @@ export async function renderPDF(d, pics, sourcePdfBytes = null) {
     text(brand.org.toUpperCase(), 36, 596, 300, F.demi, 6.6, C.white, { kern: 0.15 });
     text(`${d.title}  ·  v${d.version}  ·  ${d.date}  ·  ${pageNo}`, 300, 595.5, 456, F.text, 6.8, C.off, { align: 'right' });
   };
-  const heading = (t, sub) => { text(t.toUpperCase(), 40, 34, 650, F.display, 26, C.ink); fill(40, 64.5, 46, 3.4, C.gold); text(sub, 40, 75, 650, F.text, 8, C.muted); };
+  const heading = (t, sub, x = 40, w = 650) => { text(t.toUpperCase(), x, 34, w, F.display, 26, C.ink); fill(x, 64.5, 46, 3.4, C.gold); text(sub, x, 75, w, F.text, 8, C.muted); };
   const logoAt = (cx, cy, r) => {
     page.drawCircle({ x: cx, y: Y(cy), size: r, color: rgb(0.98, 0.98, 0.98) });
     const s = (r * 2) / logo.width; page.drawImage(logo, { x: cx - r, y: Y(cy) - (logo.height * s) / 2, width: r * 2, height: logo.height * s });
@@ -287,6 +287,15 @@ export async function renderPDF(d, pics, sourcePdfBytes = null) {
     if (p.pic) return picture(p.pic, x, y, w, h, { maxScale: 3 });
     const c = colorRGB(p.color); const s = Math.min(w, h) * 0.8;
     round(x + (w - s) / 2, y + h / 2 - s * 0.35, s, s * 0.7, 3, rgb(...c), rgb(...c.map((v) => v * 0.65)), 0.6);
+  };
+  const partCard = async (p, x, yy, ih, noteLines) => {
+    await partIcon(p, x, yy, 90, ih);
+    let ty = yy + ih + 8;
+    ty += text(`${p.qty}x`, x, ty, 110, F.bold, 10.5, C.ink) + 1;
+    ty += text(p.name, x, ty, 112, F.medium, 6.6, C.ink, { maxLines: 2 }) + 1;
+    if (p.color) ty += text(p.color, x, ty, 112, F.text, 6.1, C.muted);
+    if (p.number) ty += text('#' + p.number, x, ty, 112, F.text, 6.1, C.muted);
+    if (p.note) text(p.note, x, ty, 112, F.text, 6.1, C.muted, { maxLines: noteLines });
   };
   const steps = d.steps;
   const plabel = piecesLabel(d), slabel = `${steps.length} step${steps.length === 1 ? '' : 's'}`;
@@ -302,29 +311,30 @@ export async function renderPDF(d, pics, sourcePdfBytes = null) {
   text(`v${d.version}  ·  ${d.date}`, 40, 565, 200, F.text, 6.8, C.muted);
   await picture(d.hero, 290, 40, 470, 530);
 
-  // about
+  // about (with the parts list beside it when that is short: see sharedFront)
+  const shared = sharedFront(d);
   if (d.includeAbout && (d.about.length || d.specs.length)) {
-    begin(); heading('About this build', [`Version ${d.version.split('.')[0]}`, plabel, slabel].join('  ·  '));
+    begin(); heading('About this build', [`Version ${d.version.split('.')[0]}`, plabel, slabel].join('  ·  '), 40, shared ? 320 : 650);
     y = 133;
     for (const s of d.specs.slice(0, 8)) { text(s.label.toUpperCase(), 40, y + 1.5, 68, F.text, 5.8, C.muted, { kern: 1.6 }); const h = text(s.value, 111, y, 210, F.text, 8.3, C.body); y += Math.max(16, h + 5); }
     y += d.specs.length ? 14 : 0;
     for (const p of d.about) { y += text(p, 40, y, 280, F.text, 8.6, C.body, { gap: 2.5 }) + 7; if (y > 560) break; }
-    await picture(d.hero, 390, 100, 366, 450); footer();
+    if (!shared) await picture(d.hero, 390, 100, 366, 450);
+    else {
+      if (y < 440) await picture(d.hero, 40, y + 8, 300, 560 - y);
+      heading('Parts list', 'BrickLink part numbers  ·  all parts New', 400, 356);
+      const list = [...d.parts, ...d.extraParts], tight = list.length > 9;
+      for (const [n, p] of list.entries()) await partCard(p, 400 + (n % 3) * 121, 112 + Math.floor(n / 3) * (tight ? 116 : 150), tight ? 44 : 62, tight ? 1 : 4);
+    }
+    footer();
   }
   // parts list
   const all = [...d.parts, ...d.extraParts];
-  if (d.includeParts && all.length) {
+  if (d.includeParts && all.length && !shared) {
     for (let i = 0; i < all.length; i += 18) {
       begin(); heading(i ? 'Parts list (continued)' : 'Parts list', `${plabel}  ·  BrickLink part numbers  ·  all parts New`);
       for (const [n, p] of all.slice(i, i + 18).entries()) {
-        const x = 40 + (n % 6) * 118.5, yy = 118 + Math.floor(n / 6) * 150;
-        await partIcon(p, x, yy, 90, 62);
-        let ty = yy + 70;
-        ty += text(`${p.qty}x`, x, ty, 110, F.bold, 10.5, C.ink) + 1;
-        ty += text(p.name, x, ty, 112, F.medium, 6.6, C.ink, { maxLines: 2 }) + 1;
-        if (p.color) ty += text(p.color, x, ty, 112, F.text, 6.1, C.muted);
-        if (p.number) ty += text('#' + p.number, x, ty, 112, F.text, 6.1, C.muted);
-        if (p.note) text(p.note, x, ty, 112, F.text, 6.1, C.muted, { maxLines: 4 });
+        await partCard(p, 40 + (n % 6) * 118.5, 118 + Math.floor(n / 6) * 150, 62, 4);
       }
       footer();
     }
@@ -426,12 +436,20 @@ export async function renderPDF(d, pics, sourcePdfBytes = null) {
     if (tl.length) ty += text(tl.join('\n'), b.x + pad, ty, iw, F.text, 7.6, C.body, { gap: 2 });
     for (const l of nl) ty += text(l.join('\n'), b.x + pad, ty, iw, F.text, 7, rgb(0.6, 0.45, 0.12));
   };
-  for (const pg of stepPages(d)) {
+  // Finished in the free slot after the last step
+  const finishedTile = async (b) => {
+    round(b.x, b.y, b.w, b.h, 8, C.white, C.line, 0.7);
+    text('FINISHED', b.x + 12, b.y + 11, b.w - 24, F.display, 22, C.ink); fill(b.x + 12, b.y + 37, 40, 3, C.gold);
+    const th = text(d.finishedTagline || 'Nice work. Time to show it off.', b.x + 12, b.y + 46, b.w - 24, F.text, 8, C.muted, { maxLines: 2 });
+    await picture(d.hero, b.x + 12, b.y + 54 + th, b.w - 24, b.h - 66 - th);
+  };
+  const layout = stepPages(d);
+  for (const pg of layout) {
     begin();
     for (const i of pg.steps) if (steps[i].modelStep) d.stepPages[steps[i].modelStep] = pageNo;
     progress(pg.steps[pg.steps.length - 1]);
     if (pg.cells === 1) await singleStep(steps[pg.steps[0]]);
-    else { const boxes = cellBoxes(pg.cells); for (const [k, i] of pg.steps.entries()) await tile(steps[i], boxes[k]); }
+    else { const boxes = cellBoxes(pg.cells); for (const [k, i] of pg.steps.entries()) await tile(steps[i], boxes[k]); if (pg.finished) await finishedTile(boxes[pg.steps.length]); }
     footer();
     await infoAt(steps[pg.steps[pg.steps.length - 1]].number);
   }
@@ -439,7 +457,7 @@ export async function renderPDF(d, pics, sourcePdfBytes = null) {
   const lastStep = steps.length ? steps[steps.length - 1].number : 0;
   for (const p of d.infoPages.filter((x) => x.afterStep > Math.max(0, lastStep))) await infoPage(p);
   // finished + back
-  if (d.includeFinished) {
+  if (d.includeFinished && !layout.some((p) => p.finished)) {
     begin(); heading('Finished', d.finishedTagline || 'Nice work. Time to show it off.');
     await picture(d.hero, 40, 100, 716, 445);
     text(`${brand.org}  ·  ${brand.address}  ·  ${brand.tagline.toLowerCase()}`, 40, 557, 716, F.text, 6.4, C.muted, { align: 'center' });

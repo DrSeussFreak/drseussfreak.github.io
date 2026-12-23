@@ -1,7 +1,7 @@
 // The Rebrickable upload pack (same shape as the Mac app and the hand-made Rebrickable/v1 folders):
 // plain instructions PDF, Rebrickable CSV, BrickLink wanted list, 5:4 picture, README, model copy.
-import { pieceCount } from './guide.js?v=20261222165414';
-import { stepPages, cellBoxes, firstLines } from './steplayout.js?v=20261222165414';
+import { pieceCount } from './guide.js?v=20261222180724';
+import { stepPages, cellBoxes, firstLines } from './steplayout.js?v=20261222180724';
 
 const { PDFDocument, StandardFonts, rgb } = window.PDFLib;
 const W = 792, H = 612;
@@ -14,7 +14,8 @@ const safe = (s) => String(s ?? '').replace(/[–—]/g, '-').replace(/[‘’]/
 
 export function totalPages(d) {
   const all = [...d.parts, ...d.extraParts];
-  return 1 + (d.includeParts && all.length ? Math.ceil(all.length / 15) : 0) + d.infoPages.length + stepPages(d).length + (d.includeFinished ? 1 : 0);
+  const steps = stepPages(d);
+  return 1 + (d.includeParts && all.length ? Math.ceil(all.length / 15) : 0) + d.infoPages.length + steps.length + (d.includeFinished && !steps.some((p) => p.finished) ? 1 : 0);
 }
 
 export async function renderRebrickablePDF(d, pics, srcBytes) {
@@ -139,18 +140,25 @@ export async function renderRebrickablePDF(d, pics, srcBytes) {
     for (const l of tl) ty += text(l, b.x + pad, ty, iw, F, 7.6, INK, { max: 1 });
     for (const l of nl) for (const x of l) ty += text(x, b.x + pad, ty, iw, F, 7, RED, { max: 1 });
   };
-  for (const pg of stepPages(d)) {
+  const finishedTile = async (b) => {   // Finished in the free slot after the last step
+    box(b.x, b.y, b.w, b.h, 8);
+    text('Finished', b.x + 12, b.y + 12, b.w - 24, B, 18, INK);
+    const th = text(d.finishedTagline || 'Nice work.', b.x + 12, b.y + 36, b.w - 24, F, 9, MUTED, { max: 2 });
+    await pic(d.hero, b.x + 12, b.y + 44 + th, b.w - 24, b.h - 56 - th);
+  };
+  const layout = stepPages(d);
+  for (const pg of layout) {
     begin();
     for (const i of pg.steps) if (d.steps[i].modelStep) d.stepPages[d.steps[i].modelStep] = n;
     if (pg.cells === 1) await singleStep(d.steps[pg.steps[0]]);
-    else { const boxes = cellBoxes(pg.cells, 30, 574); for (const [k, i] of pg.steps.entries()) await tile(d.steps[i], boxes[k]); }
+    else { const boxes = cellBoxes(pg.cells, 30, 574); for (const [k, i] of pg.steps.entries()) await tile(d.steps[i], boxes[k]); if (pg.finished) await finishedTile(boxes[pg.steps.length]); }
     end();
     const lastNo = d.steps[pg.steps[pg.steps.length - 1]].number;
     for (const p of d.infoPages.filter((x) => x.afterStep === lastNo)) await info(p);
   }
   const last = d.steps.length ? d.steps[d.steps.length - 1].number : 0;
   for (const p of d.infoPages.filter((x) => x.afterStep > last)) await info(p);
-  if (d.includeFinished) { begin(); text('Finished', 40, 34, 500, B, 20, INK); text(d.finishedTagline || 'Nice work.', 40, 60, 700, F, 9, MUTED); await pic(d.hero, 40, 90, 712, 480); end(); }
+  if (d.includeFinished && !layout.some((p) => p.finished)) { begin(); text('Finished', 40, 34, 500, B, 20, INK); text(d.finishedTagline || 'Nice work.', 40, 60, 700, F, 9, MUTED); await pic(d.hero, 40, 90, 712, 480); end(); }
   return pdf.save();
 }
 

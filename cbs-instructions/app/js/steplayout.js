@@ -24,7 +24,8 @@ function split(run, per) {
   return out;
 }
 
-/** The step pages: [{ steps: [index, ...], cells }]. Info pages after a step always start a new page. */
+/** The step pages: [{ steps: [index, ...], cells, finished }]. Info pages after a step always start a new page.
+ *  finished = the Finished picture goes in the free slot after the last step (never with 1 a page). */
 export function stepPages(d) {
   const per = stepsPerPage(d), steps = d.steps || [];
   if (per === 1) return steps.map((_, i) => ({ steps: [i], cells: 1 }));
@@ -35,7 +36,18 @@ export function stepPages(d) {
     if ((d.infoPages || []).some((p) => p.afterStep === s.number)) flush();
   });
   flush();
-  return groups.map((g) => ({ steps: g, cells: g.length === 1 ? 1 : per === 0 ? g.length : per }));
+  const pages = groups.map((g) => ({ steps: g, cells: g.length === 1 ? 1 : per === 0 ? g.length : per }));
+  const end = pages[pages.length - 1], last = steps[steps.length - 1];
+  if (end && d.includeFinished && !(d.infoPages || []).some((p) => p.afterStep >= last.number)
+    && end.steps.length < (per || 4) && !(per === 0 && big(last))) { end.finished = true; end.cells = per || end.steps.length + 1; }
+  return pages;
+}
+
+/** About and a short parts list share one page (never with 1 step a page). */
+export const FRONT_PARTS = 12;
+export function sharedFront(d) {
+  const n = (d.parts || []).length + (d.extraParts || []).length;
+  return stepsPerPage(d) !== 1 && !!d.includeAbout && ((d.about || []).length > 0 || (d.specs || []).length > 0) && !!d.includeParts && n > 0 && n <= FRONT_PARTS;
 }
 
 /** Boxes (top-left coords, US Letter landscape) for the steps on a page with `cells` slots. */
