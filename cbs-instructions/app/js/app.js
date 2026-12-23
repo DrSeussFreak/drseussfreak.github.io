@@ -1,19 +1,19 @@
 // CBS Instructions — web app. Everything runs in this browser; files never leave the device.
-import { PER_PAGE_CHOICES, perPageLabel, stepsPerPage, appStepsPerPage } from './steplayout.js?v=20261222180724';
-import { loadColors, Library, key } from './ldraw.js?v=20261222180724';
-import { ModelBuild, STYLES } from './model.js?v=20261222180724';
-import { Pictures, docFromModel, renderPDF, fileName, piecesLabel, pieceCount } from './guide.js?v=20261222180724';
-import { docFromPDF, pagePNG, loadPDF } from './pdfin.js?v=20261222180724';
-import { saveModel } from './writer.js?v=20261222180724';
-import { sendToBrickLink, sendToRebrickable, rebrickableSignIn, rebrickableSignOut, rebrickableForgetKey, rbState, openExternal, RB_MOCS, brickLinkXML, rebrickableCSV, RB_IMPORT } from './share.js?v=20261222180724';
-import { fullCheck, loadElements, report as checkReport } from './buildcheck.js?v=20261222180724';
+import { PER_PAGE_CHOICES, perPageLabel, stepsPerPage, appStepsPerPage } from './steplayout.js?v=20261222182212';
+import { loadColors, Library, key } from './ldraw.js?v=20261222182212';
+import { ModelBuild, STYLES } from './model.js?v=20261222182212';
+import { Pictures, docFromModel, renderPDF, fileName, piecesLabel, pieceCount } from './guide.js?v=20261222182212';
+import { docFromPDF, pagePNG, loadPDF } from './pdfin.js?v=20261222182212';
+import { saveModel } from './writer.js?v=20261222182212';
+import { sendToBrickLink, sendToRebrickable, rebrickableSignIn, rebrickableSignOut, rebrickableForgetKey, rbState, openExternal, RB_MOCS, brickLinkXML, rebrickableCSV, RB_IMPORT } from './share.js?v=20261222182212';
+import { fullCheck, loadElements, report as checkReport } from './buildcheck.js?v=20261222182212';
 const isPlain = () => !!S.doc?.plain;
 const guidePDF = (d) => (isPlain() ? renderRebrickablePDF(d, S.pics, S.pdfBytes) : renderPDF(d, S.pics, S.pdfBytes));
 const guideName = (d) => (isPlain() ? `${rbSlug(d.title)}-v${rbMajor(d.version)}-instructions.pdf` : fileName(d));
-import { rebrickablePack, renderRebrickablePDF, cbsPackage, slug as rbSlug, major as rbMajor } from './rebrickable.js?v=20261222180724';
-import { createModelCatalog, title as modelTitle } from './modellists.js?v=20261222180724';
-import { KEY_PAGES, bearerGet, cloudKeyToken, createKeyFinder, takeKeyRedirect } from './geminikey.js?v=20261222180724';
-import { createPriceChecker, renderGoogleButton, TrackerAuthError, PRICE_SOURCE, DEFAULT_TRACKER_URL, CBS_WEB_CLIENT_ID } from './pricecheck.js?v=20261222180724';
+import { rebrickablePack, renderRebrickablePDF, cbsPackage, slug as rbSlug, major as rbMajor } from './rebrickable.js?v=20261222182212';
+import { createModelCatalog, title as modelTitle } from './modellists.js?v=20261222182212';
+import { KEY_PAGES, bearerGet, cloudKeyToken, createKeyFinder, takeKeyRedirect } from './geminikey.js?v=20261222182212';
+import { createPriceChecker, renderGoogleButton, TrackerAuthError, PRICE_SOURCE, DEFAULT_TRACKER_URL, CBS_WEB_CLIENT_ID } from './pricecheck.js?v=20261222182212';
 
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -383,10 +383,14 @@ function download(blob, name) {
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 4000);
 }
+/** Every export asks first when the build check found problems. */
+function okToExport(what) {
+  const errs = (S.doc.issues || []).filter((i) => i.severity === 'error').length;
+  return !S.build || !errs || S.doc.buildAnyway || confirm(`This model has ${errs} build problem${errs === 1 ? '' : 's'} (parts that don't lock onto studs or aren't attached).\n\nExport the ${what} anyway?`);
+}
 async function exportPDF(force = false) {
   if (!S.doc) return;
-  const errs = (S.doc.issues || []).filter((i) => i.severity === 'error').length;
-  if (!force && S.build && errs && !S.doc.buildAnyway && !confirm(`This model has ${errs} build problem${errs === 1 ? '' : 's'} (parts that don't lock onto studs or aren't attached).\n\nExport the guide anyway?`)) return;
+  if (!force && !okToExport('guide')) return;
   busy(true); status('Making the PDF…');
   const bytes = await guidePDF(S.doc);
   download(new Blob([bytes], { type: 'application/pdf' }), guideName(S.doc));
@@ -517,7 +521,7 @@ document.addEventListener('click', (e) => {
     download(new Blob([rebrickableCSV(S.doc)], { type: 'text/csv' }), name);
     if (!rbState().token || !rbState().key) { status(`Saved ${name}. On Rebrickable\u2019s Part Lists page, click Import and choose that file (or sign in under Settings to make the list automatically).`); openExternal(RB_IMPORT); return; }
     busy(true); status('Sending the parts to Rebrickable…'); sendToRebrickable(S.doc).then((r) => { status(`Made a Rebrickable part list (#${r.id}) with ${r.count - r.failed.length} of ${r.count} lots` + (r.failed.length ? `; Rebrickable didn\u2019t know: ${r.failed.slice(0, 4).join(', ')}.` : '.')); openExternal(r.url); }).catch((e) => status(e.message)).finally(() => busy(false)); }
-  if (a === 'mocRB') { $('#exportRB').click(); setTimeout(() => openExternal(RB_MOCS), 1500); }
+  if (a === 'mocRB') { if (S.doc && !S.busy && okToExport('Rebrickable pack')) { exportRebrickable(); setTimeout(() => openExternal(RB_MOCS), 1500); } }
   if (a === 'rbSignIn') {
     const f = b.closest('form'); const key = f.querySelector('[name="rb.key"]').value.trim(), u = f.querySelector('#rbUser').value.trim(), pw = f.querySelector('#rbPass').value;
     rebrickableSignIn(key, u, pw).then(() => { f.querySelector('#rbPass').value = ''; f.querySelector('#rbStatus').textContent = `Signed in as ${u}.`; renderAll(); }).catch((e) => { f.querySelector('#rbStatus').textContent = e.message; });
@@ -654,8 +658,7 @@ $('#export').onclick = () => exportPDF();
 $('#exportBig').onclick = () => exportPDF();
 $('#exportPkg').onclick = async () => {
   if (!S.doc || S.busy) return;
-  const errs = (S.doc.issues || []).filter((i) => i.severity === 'error').length;
-  if (S.build && errs && !S.doc.buildAnyway && !confirm(`This model has ${errs} build problem${errs === 1 ? '' : 's'}.\n\nExport the CBS package anyway?`)) return;
+  if (!okToExport('CBS package')) return;
   busy(true); status('Making the CBS package…');
   try {
     const pdf = await renderPDF(S.doc, S.pics, S.pdfBytes);
@@ -665,7 +668,7 @@ $('#exportPkg').onclick = async () => {
   busy(false); renderAll();
 };
 $('#exportRBpdf').onclick = async () => {
-  if (!S.doc || S.busy) return;
+  if (!S.doc || S.busy || !okToExport('Rebrickable PDF')) return;
   busy(true); status('Making the Rebrickable PDF…');
   try {
     const name = `${rbSlug(S.doc.title)}-v${rbMajor(S.doc.version)}-instructions.pdf`;
@@ -674,15 +677,15 @@ $('#exportRBpdf').onclick = async () => {
   } catch (e) { console.error(e); status('Rebrickable PDF failed: ' + e.message); }
   busy(false); renderAll();
 };
-$('#exportRB').onclick = async () => {
-  if (!S.doc || S.busy) return;
+async function exportRebrickable() {
   busy(true); status('Making the Rebrickable pack…');
   try {
     const { blob, name } = await rebrickablePack(S.doc, S.pics, S.pdfBytes, S.build ? S.file : null);
     download(blob, name); S.lastExport = name; status(`Exported ${name} (instructions, parts lists, picture, README).`);
   } catch (e) { console.error(e); status('Rebrickable export failed: ' + e.message); }
   busy(false); renderAll();
-};
+}
+$('#exportRB').onclick = () => { if (S.doc && !S.busy && okToExport('Rebrickable pack')) exportRebrickable(); };
 $('#saveModel').onclick = () => saveToModel(false);
 $('#gear').onclick = openSettings;
 for (const ev of ['dragover', 'drop']) document.addEventListener(ev, async (e) => {
