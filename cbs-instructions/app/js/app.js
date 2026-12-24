@@ -1,19 +1,19 @@
 // CBS Instructions — web app. Everything runs in this browser; files never leave the device.
-import { PER_PAGE_CHOICES, perPageLabel, stepsPerPage, appStepsPerPage } from './steplayout.js?v=20261223195713';
-import { loadColors, Library, key } from './ldraw.js?v=20261223195713';
-import { ModelBuild, STYLES } from './model.js?v=20261223195713';
-import { Pictures, docFromModel, renderPDF, fileName, piecesLabel, pieceCount } from './guide.js?v=20261223195713';
-import { docFromPDF, pagePNG, loadPDF } from './pdfin.js?v=20261223195713';
-import { saveModel } from './writer.js?v=20261223195713';
-import { sendToBrickLink, sendToRebrickable, rebrickableSignIn, rebrickableSignOut, rebrickableForgetKey, rbState, openExternal, RB_MOCS, brickLinkXML, rebrickableCSV, RB_IMPORT } from './share.js?v=20261223195713';
-import { fullCheck, loadElements, report as checkReport, whyUnchecked } from './buildcheck.js?v=20261223195713';
+import { PER_PAGE_CHOICES, perPageLabel, stepsPerPage, appStepsPerPage } from './steplayout.js?v=20261224094741';
+import { loadColors, Library, key } from './ldraw.js?v=20261224094741';
+import { ModelBuild, STYLES } from './model.js?v=20261224094741';
+import { Pictures, docFromModel, renderPDF, fileName, piecesLabel, pieceCount } from './guide.js?v=20261224094741';
+import { docFromPDF, pagePNG, loadPDF } from './pdfin.js?v=20261224094741';
+import { saveModel } from './writer.js?v=20261224094741';
+import { sendToBrickLink, sendToRebrickable, rebrickableSignIn, rebrickableSignOut, rebrickableForgetKey, rbState, openExternal, RB_MOCS, brickLinkXML, rebrickableCSV, RB_IMPORT } from './share.js?v=20261224094741';
+import { fullCheck, loadElements, report as checkReport, whyUnchecked } from './buildcheck.js?v=20261224094741';
 const isPlain = () => !!S.doc?.plain;
 const guidePDF = (d) => (isPlain() ? renderRebrickablePDF(d, S.pics, S.pdfBytes) : renderPDF(d, S.pics, S.pdfBytes));
 const guideName = (d) => (isPlain() ? `${rbSlug(d.title)}-v${rbMajor(d.version)}-instructions.pdf` : fileName(d));
-import { rebrickablePack, renderRebrickablePDF, cbsPackage, slug as rbSlug, major as rbMajor } from './rebrickable.js?v=20261223195713';
-import { createModelCatalog, title as modelTitle } from './modellists.js?v=20261223195713';
-import { KEY_PAGES, bearerGet, cloudKeyToken, createKeyFinder, takeKeyRedirect } from './geminikey.js?v=20261223195713';
-import { createPriceChecker, renderGoogleButton, TrackerAuthError, PRICE_SOURCE, DEFAULT_TRACKER_URL, CBS_WEB_CLIENT_ID } from './pricecheck.js?v=20261223195713';
+import { rebrickablePack, renderRebrickablePDF, cbsPackage, slug as rbSlug, major as rbMajor } from './rebrickable.js?v=20261224094741';
+import { createModelCatalog, title as modelTitle } from './modellists.js?v=20261224094741';
+import { KEY_PAGES, bearerGet, cloudKeyToken, createKeyFinder, takeKeyRedirect } from './geminikey.js?v=20261224094741';
+import { createPriceChecker, renderGoogleButton, TrackerAuthError, PRICE_SOURCE, DEFAULT_TRACKER_URL, CBS_WEB_CLIENT_ID } from './pricecheck.js?v=20261224094741';
 
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));

@@ -1,5 +1,5 @@
 // Model build: steps, sub-assemblies, clean-up, step sizes, build check. Mirrors the Mac app.
-import { key, M, parse, splitMPD, Library, color, partNumber } from './ldraw.js?v=20261223195713';
+import { key, M, parse, splitMPD, Library, color, partNumber } from './ldraw.js?v=20261224094741';
 
 let uid = 0;
 const newId = () => 'p' + (++uid) + '_' + Math.random().toString(36).slice(2, 7);
@@ -181,8 +181,9 @@ export class ModelBuild {
       const u = M.dir(p.m, [0, -1, 0]).map((v) => Math.round(v));
       if (Math.abs(u[0]) + Math.abs(u[1]) + Math.abs(u[2]) === 1) { const s = u.join(); votes.set(s, (votes.get(s) || 0) + 1); }
     }
-    let best = '0,-1,0', n = -1;
-    for (const [s, c] of votes) if (c > n) { best = s; n = c; }
+    // a tie goes to the way the file already stands, then to a fixed order (the same as on the Mac)
+    const most = Math.max(0, ...votes.values());
+    const best = ['0,-1,0', '0,1,0', '1,0,0', '-1,0,0', '0,0,1', '0,0,-1'].find((s) => votes.get(s) === most) || '0,-1,0';
     const u = best.split(',').map(Number);
     const R = rotateTo(u, [0, -1, 0]);
     this.rot.set(k, R);
@@ -201,7 +202,15 @@ export class ModelBuild {
   }
 
   // ---- clean-up ----
+  /** "0 !CBS STEPS <steps> <parts>": this app saved the steps, so sizing them again would change what the user left.
+   *  If the numbers don't match, the model was edited elsewhere and is sized as usual. */
+  stepsAsSaved() {
+    const l = this.models.get(key(this.mainName))?.lines.find((x) => x.t === 'meta' && /^![A-Z]{3} STEPS /.test(x.s));
+    return !!l && l.s.trim().split(/\s+/).slice(2).join() === [this.steps.length, this.steps.flatMap((s) => s.parts).length].join();
+  }
+
   cleanUp(style) {
+    const asSaved = this.stepsAsSaved();
     // 1. duplicates in the same spot (same model only)
     let removed = 0;
     const byOwner = new Map();
@@ -221,7 +230,9 @@ export class ModelBuild {
     const mainSteps = this.steps.filter((s) => key(s.owner) === key(this.mainName));
     const noSteps = this.steps.length <= 1 && (mainSteps[0]?.parts.length || 0) > 1;
     const st = style || (noSteps ? STYLES.standard : null);
-    if (st) {
+    if (asSaved) {
+      this.notes.push('Steps kept as you saved them. To size them again, use Step size.');
+    } else if (st) {
       const r = this.restep(st);
       if (noSteps) this.notes.push(`The model had no steps, so it's set out as ${this.steps.length} steps (${st.name}), bottom layer first.`);
       else if (r.split + r.merged) this.notes.push(`Steps sized for ${st.name}: ${[r.split && `split ${r.split} big step${r.split === 1 ? '' : 's'}`, r.merged && `merged ${r.merged} tiny one${r.merged === 1 ? '' : 's'}`].filter(Boolean).join(', ')}.`);
@@ -230,7 +241,7 @@ export class ModelBuild {
       if (r.split) this.notes.push(`Split ${r.split} very big step${r.split === 1 ? '' : 's'} into smaller ones, bottom layer first.`);
     }
     // 3. build order
-    const moved = this.fixOrder();
+    const moved = asSaved ? 0 : this.fixOrder();
     if (moved) this.notes.push(`Moved ${moved} part${moved === 1 ? '' : 's'} to an earlier step: they sat underneath parts that were already built.`);
     this.steps = this.steps.filter((s) => s.parts.length || s.addsSub.length);
   }

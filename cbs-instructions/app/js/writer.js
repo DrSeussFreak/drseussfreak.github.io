@@ -1,6 +1,6 @@
 // Writes edited steps back into .ldr / .mpd / .io. Part lines stay untouched except parts a
 // build-check fix moved; step titles/text you changed go in as "0 !CBS TITLE/TEXT" comments.
-import { key } from './ldraw.js?v=20261223195713';
+import { key } from './ldraw.js?v=20261224094741';
 
 const oneLine = (s) => String(s).replace(/[\r\n]+/g, ' ');
 const refLines = (body) => body.split(/\r\n|\r|\n/).map((l) => l.trim()).filter((l) => l.startsWith('1 ') || l.startsWith('11 '));
@@ -60,6 +60,10 @@ export function rewrite(text, b, doc) {
       });
       const moved = new Map(); for (const st of mine) for (const p of st.parts) if (p.edited) moved.set(p.src, p);
       body = section(sec.body, refLines(sec.body), specs, moved);
+    }
+    if (k === key(b.mainName)) { // says these steps are final, so reopening doesn't size them again
+      body = body.split(/\r\n|\r|\n/).filter((l) => !/^\s*0 ![A-Z]{3} STEPS /.test(l)).join('\r\n').replace(/^[\r\n]+|[\r\n]+$/g, '');
+      body += `\r\n0 !CBS STEPS ${b.steps.length} ${b.steps.flatMap((s) => s.parts).length}`;
     }
     if (isMPD && sec.name) out.push('0 FILE ' + sec.name, body, '0 NOFILE');
     else { if (n) out.push(''); out.push(body); }
