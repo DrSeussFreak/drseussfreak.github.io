@@ -1,7 +1,7 @@
 // "Check the build": the stud/connection check (ModelBuild.check) plus parts and colours.
 // Colours and part numbers are checked against LEGO's element list (from BrickLink Studio's
 // elementInfoList.json: every real LEGO element as BrickLink part + BrickLink colour).
-import { color, allColors, key } from './ldraw.js?v=20261222182212';
+import { color, allColors, key } from './ldraw.js?v=20261223184618';
 
 let EL = null, AL = {}, loading = null;
 /** Colours LEGO makes a part in; some parts are listed under their main BrickLink number (3062b -> 3062). */
@@ -66,9 +66,18 @@ export function partIssues(b, ignored = new Set()) {
   return issues;
 }
 
-/** Studs/connections + parts/colours. */
+/** Shapes this model needs that weren't found. Without them, studs and connections can't be checked.
+ *  Curve pieces such as 1-12edge.dat or 48/... don't count: they round off a part's look, not where it connects. */
+export const missingShapes = (b) => [...b.lib.missing].filter((n) => !/^(48\/|8\/|\d+-\d+[a-z])/.test(key(n)));
+/** "the shapes of 6 parts are missing", or '' when the build can be checked. */
+export function whyUnchecked(b) {
+  const n = b ? missingShapes(b).length : 0;
+  return n ? `the shape${n === 1 ? ' of 1 part is' : `s of ${n} parts are`} missing` : '';
+}
+
+/** Studs/connections + parts/colours. Studs are left out when shapes are missing: the answers would be guesses. */
 export function fullCheck(b, ignored = new Set()) {
-  const studs = b.check(ignored).map((i) => ({ ...i, id: i.id || `${i.kind}|${i.owner}|${i.src}` }));
+  const studs = missingShapes(b).length ? [] : b.check(ignored).map((i) => ({ ...i, id: i.id || `${i.kind}|${i.owner}|${i.src}` }));
   return [...studs, ...partIssues(b, ignored)];
 }
 
@@ -81,13 +90,14 @@ export function report(b, d, issues) {
   const per = d.steps.map((s) => s.parts.reduce((k, p) => k + p.qty, 0));
   const empty = per.filter((x) => x === 0).length;
   const row = (ok, label, good, bad) => ({ ok, label, text: ok ? good : bad });
+  const why = whyUnchecked(b), unchecked = (label, text) => ({ ok: false, unchecked: true, label, text });
   return [
-    row(!conn.some((i) => i.severity === 'error'), 'Connections', 'Every part locks onto studs and connects to the model.',
+    why ? unchecked('Connections', `Not checked: ${why}.`) : row(!conn.some((i) => i.severity === 'error'), 'Connections', 'Every part locks onto studs and connects to the model.',
       `${conn.filter((i) => i.severity === 'error').length} part${conn.length === 1 ? '' : 's'} floating, loose from the rest, or stuck into another part.`),
-    row(!conn.some((i) => i.kind === 'weak'), 'Strength', 'No part hangs on a single stud.', `${conn.filter((i) => i.kind === 'weak').length} part(s) held by only one stud.`),
+    why ? unchecked('Strength', `Not checked: ${why}.`) : row(!conn.some((i) => i.kind === 'weak'), 'Strength', 'No part hangs on a single stud.', `${conn.filter((i) => i.kind === 'weak').length} part(s) held by only one stud.`),
     row(EL ? !cols.length : !cols.some((i) => i.severity === 'error'), 'Colours', EL ? `All ${lots.size} part/colour pairs are made by LEGO.` : 'All colours are LEGO colours (element list not loaded).',
       `${cols.length} part/colour pair${cols.length === 1 ? '' : 's'} LEGO doesn't make.`),
-    row(!parts.length, 'Part numbers', EL ? 'Every part is a current LEGO element.' : 'Not checked (element list not loaded).', `Not current LEGO elements: ${parts.map((x) => x.bl).join(', ')}.`),
+    !EL ? unchecked('Part numbers', 'Not checked (element list not loaded).') : row(!parts.length, 'Part numbers', 'Every part is a current LEGO element.', `Not current LEGO elements: ${parts.map((x) => x.bl).join(', ')}.`),
     row(!empty, 'Steps', `${d.steps.length} steps, ${pieces} pieces, up to ${Math.max(0, ...per)} pieces a step.`, `${empty} step${empty === 1 ? ' adds' : 's add'} no pieces.`),
   ];
 }

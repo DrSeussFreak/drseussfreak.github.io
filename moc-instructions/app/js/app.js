@@ -1,16 +1,16 @@
 // MOC Instructions — web app. Everything runs in this browser; files never leave the device.
-import { PER_PAGE_CHOICES, perPageLabel, stepsPerPage, appStepsPerPage } from './steplayout.js?v=20261222190109';
-import { loadColors, Library, key } from './ldraw.js?v=20261222190109';
-import { ModelBuild, STYLES } from './model.js?v=20261222190109';
-import { Pictures, docFromModel, piecesLabel, pieceCount } from './guide.js?v=20261222190109';
-import { docFromPDF, pagePNG, loadPDF } from './pdfin.js?v=20261222190109';
-import { saveModel } from './writer.js?v=20261222190109';
-import { sendToBrickLink, sendToRebrickable, rebrickableSignIn, rebrickableSignOut, rebrickableForgetKey, rbState, openExternal, RB_MOCS, brickLinkXML, rebrickableCSV, RB_IMPORT } from './share.js?v=20261222190109';
-import { fullCheck, loadElements, report as checkReport } from './buildcheck.js?v=20261222190109';
-import { rebrickablePack, renderRebrickablePDF, slug as rbSlug, major as rbMajor } from './rebrickable.js?v=20261222190109';
-import { createModelCatalog, title as modelTitle, PROVIDERS } from './modellists.js?v=20261222190109';
-import { KEY_PAGES, bearerGet, cloudKeyToken, createKeyFinder, takeKeyRedirect } from './geminikey.js?v=20261222190109';
-import { createPriceChecker, renderGoogleButton, TrackerAuthError, PRICE_SOURCE, DEFAULT_TRACKER_URL, WEB_CLIENT_ID } from './pricecheck.js?v=20261222190109';
+import { PER_PAGE_CHOICES, perPageLabel, stepsPerPage, appStepsPerPage } from './steplayout.js?v=20261223184618';
+import { loadColors, Library, key } from './ldraw.js?v=20261223184618';
+import { ModelBuild, STYLES } from './model.js?v=20261223184618';
+import { Pictures, docFromModel, piecesLabel, pieceCount } from './guide.js?v=20261223184618';
+import { docFromPDF, pagePNG, loadPDF } from './pdfin.js?v=20261223184618';
+import { saveModel } from './writer.js?v=20261223184618';
+import { sendToBrickLink, sendToRebrickable, rebrickableSignIn, rebrickableSignOut, rebrickableForgetKey, rbState, openExternal, RB_MOCS, brickLinkXML, rebrickableCSV, RB_IMPORT } from './share.js?v=20261223184618';
+import { fullCheck, loadElements, report as checkReport, whyUnchecked } from './buildcheck.js?v=20261223184618';
+import { rebrickablePack, renderRebrickablePDF, slug as rbSlug, major as rbMajor } from './rebrickable.js?v=20261223184618';
+import { createModelCatalog, title as modelTitle, PROVIDERS } from './modellists.js?v=20261223184618';
+import { KEY_PAGES, bearerGet, cloudKeyToken, createKeyFinder, takeKeyRedirect } from './geminikey.js?v=20261223184618';
+import { createPriceChecker, renderGoogleButton, TrackerAuthError, PRICE_SOURCE, DEFAULT_TRACKER_URL, WEB_CLIENT_ID } from './pricecheck.js?v=20261223184618';
 
 const guidePDF = (d) => renderRebrickablePDF(d, S.pics, S.pdfBytes);
 const guideName = (d) => `${rbSlug(d.title)}-v${rbMajor(d.version)}-instructions.pdf`;
@@ -66,8 +66,8 @@ async function runFullCheck() {
     await loadElements();
     S.doc.issues = fullCheck(S.build, new Set(S.doc.ignoredIssues || []));
     S.report = checkReport(S.build, S.doc, S.doc.issues);
-    const bad = S.report.filter((r) => !r.ok).length;
-    status(bad ? `Build check: ${bad} area${bad === 1 ? '' : 's'} need a look. Fixes are listed under each problem.` : 'Build check passed: connections, colours, part numbers and steps all look right.');
+    const bad = S.report.filter((r) => !r.ok && !r.unchecked).length, un = S.report.filter((r) => r.unchecked).map((r) => r.label.toLowerCase());
+    status(un.length ? `Not checked: ${un.join(', ')}.${bad ? ` ${bad} other area${bad === 1 ? ' needs' : 's need'} a look.` : ''}` : bad ? `Build check: ${bad} area${bad === 1 ? '' : 's'} need a look. Fixes are listed under each problem.` : 'Build check passed: connections, colours, part numbers and steps all look right.');
   } catch (e) { status('Build check failed: ' + e.message); }
   busy(false); renderAll();
 }
@@ -132,6 +132,8 @@ function restoreInto(d, old) {
 // ---------- opening ----------
 async function openFile(file, handle = null) {
   S.prices = null;
+  // a fresh library per file: shapes missing from the last model must not count against this one
+  const folder = S.lib.folder; S.lib = new Library(); S.lib.folder = folder;
   S.file = file; S.handle = handle; S.pics = new Pictures(); S.dirty = false; S.lastExport = null;
   const ext = file.name.split('.').pop().toLowerCase();
   busy(true);
@@ -144,13 +146,13 @@ async function openFile(file, handle = null) {
       S.notes = [...S.build.notes];
       S.doc = await docFromModel(S.build, S.pics, status);
       const old = loadRun(); restoreInto(S.doc, old); attachChanges();
-      const missing = [...S.lib.missing].filter((n) => !/^(48|8)\//.test(n));
       await loadElements();
       S.report = null;
-      S.doc.issues = missing.length ? [] : fullCheck(S.build, new Set(S.doc.ignoredIssues || []));
+      S.doc.issues = fullCheck(S.build, new Set(S.doc.ignoredIssues || []));
       const errs = S.doc.issues.filter((i) => i.severity === 'error').length;
-      status(missing.length
-        ? `This file doesn\u2019t include the shapes of ${missing.length} part${missing.length === 1 ? '' : 's'}, so pictures are missing and the build check is off. Choose your LDraw folder in Settings (⚙︎), then open it again.`
+      const why = whyUnchecked(S.build);
+      status(why
+        ? `The build wasn\u2019t checked and pictures are missing, because ${why}. Choose your LDraw folder in Settings (⚙︎), then open the file again.`
         : `Built ${S.doc.steps.length} steps from the model` + (errs ? `. Build check found ${errs} problem${errs === 1 ? '' : 's'}.` : '.'));
     } else if (ext === 'pdf') {
       S.kind = 'pdf'; S.build = null; S.notes = [];
@@ -388,10 +390,13 @@ function download(blob, name) {
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 4000);
 }
-/** Every export asks first when the build check found problems. */
+/** Every export asks first when the build check found problems, or couldn't check the build. */
 function okToExport(what) {
   const errs = (S.doc.issues || []).filter((i) => i.severity === 'error').length;
-  return !S.build || !errs || S.doc.buildAnyway || confirm(`This model has ${errs} build problem${errs === 1 ? '' : 's'} (parts that don't lock onto studs or aren't attached).\n\nExport the ${what} anyway?`);
+  const why = whyUnchecked(S.build), said = [];
+  if (why) said.push(`This model's build wasn't checked, because ${why}. Pictures may be missing too.`);
+  if (errs) said.push(why ? `It also has ${errs} other problem${errs === 1 ? '' : 's'}, listed on the build card.` : `This model has ${errs} build problem${errs === 1 ? '' : 's'} (parts that don't lock onto studs or aren't attached).`);
+  return !S.build || !said.length || S.doc.buildAnyway || confirm(`${said.join('\n\n')}\n\nExport the ${what} anyway?`);
 }
 async function exportPDF(force = false) {
   if (!S.doc) return;
@@ -431,10 +436,12 @@ function renderAll() {
     <button data-act="startover">Start over</button></div></section>`);
   if (d.parts.length) h.push(priceCard(d));
   if (S.build) {
-    h.push(`<section class="card"><h3>${errors.length ? `⚠️ ${errors.length} build problem${errors.length === 1 ? '' : 's'}` : issues.length ? '✅ Buildable, with notes' : '✅ Every part locks onto studs'}</h3>`);
+    const why = whyUnchecked(S.build);
+    h.push(`<section class="card"><h3>${why ? '⚠️ Build not checked' : errors.length ? `⚠️ ${errors.length} build problem${errors.length === 1 ? '' : 's'}` : issues.length ? '✅ Buildable, with notes' : '✅ Every part locks onto studs'}</h3>`);
+    if (why) h.push(`<p>Studs and connections weren't checked, because ${why}. Choose your LDraw folder in Settings, then open the file again. Or open it in Stud.io, save it as .io and open that: it brings the part shapes along.</p>`);
     issues.slice(0, 30).forEach((iss, n) => h.push(`<div class="issue ${iss.severity}"><p>${esc(iss.message)}</p><div class="btns">${iss.fixes.map((f, k) => `<button data-act="fix" data-i="${n}" data-f="${k}">${esc(f.label)}</button>`).join('')}<button class="link" data-act="ignore" data-i="${n}">Ignore, it's meant to be like this</button></div></div>`));
     if ((d.ignoredIssues || []).length) h.push(`<button class="link" data-act="unignore">Show ignored (${d.ignoredIssues.length})</button>`);
-    if (errors.length) h.push(`<label class="chk"><input type="checkbox" id="anyway" ${d.buildAnyway ? 'checked' : ''}> Build instructions anyway (export without asking)</label>`);
+    if (errors.length || why) h.push(`<label class="chk"><input type="checkbox" id="anyway" ${d.buildAnyway ? 'checked' : ''}> Build instructions anyway (export without asking)</label>`);
     if (S.report) h.push(`<div class="report">${S.report.map((r) => `<div class="rrow ${r.ok ? 'ok' : 'bad'}"><b>${r.ok ? '✅' : '⚠️'} ${esc(r.label)}</b><span>${esc(r.text)}</span></div>`).join('')}</div>`);
     h.push(`<div class="row"><button data-act="fullcheck">🔍 Check the build</button><span class="sub">Studs, connections, colours, part numbers, steps</span></div>`);
     h.push('</section>');

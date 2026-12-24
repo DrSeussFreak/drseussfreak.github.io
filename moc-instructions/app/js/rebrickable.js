@@ -1,7 +1,8 @@
 // The Rebrickable upload pack (same shape as the Mac app and the hand-made Rebrickable/v1 folders):
 // plain instructions PDF, Rebrickable CSV, BrickLink wanted list, 5:4 picture, README, model copy.
-import { pieceCount } from './guide.js?v=20261222190109';
-import { stepPages, cellBoxes, firstLines } from './steplayout.js?v=20261222190109';
+import { pieceCount } from './guide.js?v=20261223184618';
+import { stepPages, cellBoxes, firstLines } from './steplayout.js?v=20261223184618';
+import { packModel } from './credit.js?v=20261223184618';
 
 const { PDFDocument, StandardFonts, rgb } = window.PDFLib;
 const W = 792, H = 612;
@@ -170,7 +171,7 @@ export async function rebrickablePack(d, pics, srcBytes, modelFile) {
   files.push([`${base}-instructions.pdf`, `${totalPages(d)}-page illustrated build guide`]);
   if (modelFile) {
     const ext = modelFile.name.split('.').pop().toLowerCase();
-    zip.file(`${base}.${ext}`, await modelFile.arrayBuffer());
+    zip.file(`${base}.${ext}`, await packModel(modelFile));
     files.push([`${base}.${ext}`, ext === 'io' ? 'BrickLink Studio model' : 'LDraw model with build steps']);
   }
   const lego = [...d.parts, ...d.extraParts].filter((p) => !/not lego/i.test(p.note || '')).sort((a, b) => b.qty - a.qty);
