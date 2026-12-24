@@ -162,15 +162,15 @@ export class Library {
     return out;
   }
 
-  /** Bounding box of a part in its own space. */
-  partBox(n) {
-    const k = 'box:' + key(n);
+  /** Every different corner point of a part's shape (none if the shape is missing). */
+  partPoints(n) {
+    const k = 'pts:' + key(n);
     if (this.meshes.has(k)) return this.meshes.get(k);
-    const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
-    for (const t of this.mesh(n).tris) for (const v of t.slice(1)) for (let i = 0; i < 3; i++) { lo[i] = Math.min(lo[i], v[i]); hi[i] = Math.max(hi[i], v[i]); }
-    const b = lo[0] === Infinity ? { lo: [-10, -10, -10], hi: [10, 10, 10] } : { lo, hi };
-    this.meshes.set(k, b);
-    return b;
+    const seen = new Map();
+    for (const t of this.mesh(n).tris) for (const v of t.slice(1)) seen.set(v.join(), v);
+    const pts = [...seen.values()];
+    this.meshes.set(k, pts);
+    return pts;
   }
 
   /** Male studs (stud*.dat except the stud3/stud4 tubes underneath): base point + outward direction. */

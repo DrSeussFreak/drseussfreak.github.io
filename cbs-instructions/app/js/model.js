@@ -1,5 +1,5 @@
 // Model build: steps, sub-assemblies, clean-up, step sizes, build check. Mirrors the Mac app.
-import { key, M, parse, splitMPD, Library, color, partNumber } from './ldraw.js?v=20261223190900';
+import { key, M, parse, splitMPD, Library, color, partNumber } from './ldraw.js?v=20261223195713';
 
 let uid = 0;
 const newId = () => 'p' + (++uid) + '_' + Math.random().toString(36).slice(2, 7);
@@ -161,12 +161,13 @@ export class ModelBuild {
   // ---- geometry ----
   box(p) {
     if (this.boxes.has(p.id)) return this.boxes.get(p.id);
-    const b = this.lib.partBox(p.file);
     const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
-    for (const x of [b.lo[0], b.hi[0]]) for (const y of [b.lo[1], b.hi[1]]) for (const z of [b.lo[2], b.hi[2]]) {
-      const w = M.pt(p.m, [x, y, z]);
+    // the part's own points, not the corners of a box round it: a tilted box reaches further than the part does
+    for (const v of this.lib.partPoints(p.file)) {
+      const w = M.pt(p.m, v);
       for (let i = 0; i < 3; i++) { lo[i] = Math.min(lo[i], w[i]); hi[i] = Math.max(hi[i], w[i]); }
     }
+    if (lo[0] === Infinity) { const o = M.pt(p.m, [0, 0, 0]); for (let i = 0; i < 3; i++) { lo[i] = o[i] - 10; hi[i] = o[i] + 10; } } // no shape
     const r = { lo, hi }; this.boxes.set(p.id, r); return r;
   }
 
