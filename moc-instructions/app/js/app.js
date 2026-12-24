@@ -1,16 +1,16 @@
 // MOC Instructions — web app. Everything runs in this browser; files never leave the device.
-import { PER_PAGE_CHOICES, perPageLabel, stepsPerPage, appStepsPerPage } from './steplayout.js?v=20261223184828';
-import { loadColors, Library, key } from './ldraw.js?v=20261223184828';
-import { ModelBuild, STYLES } from './model.js?v=20261223184828';
-import { Pictures, docFromModel, piecesLabel, pieceCount } from './guide.js?v=20261223184828';
-import { docFromPDF, pagePNG, loadPDF } from './pdfin.js?v=20261223184828';
-import { saveModel } from './writer.js?v=20261223184828';
-import { sendToBrickLink, sendToRebrickable, rebrickableSignIn, rebrickableSignOut, rebrickableForgetKey, rbState, openExternal, RB_MOCS, brickLinkXML, rebrickableCSV, RB_IMPORT } from './share.js?v=20261223184828';
-import { fullCheck, loadElements, report as checkReport, whyUnchecked } from './buildcheck.js?v=20261223184828';
-import { rebrickablePack, renderRebrickablePDF, slug as rbSlug, major as rbMajor } from './rebrickable.js?v=20261223184828';
-import { createModelCatalog, title as modelTitle, PROVIDERS } from './modellists.js?v=20261223184828';
-import { KEY_PAGES, bearerGet, cloudKeyToken, createKeyFinder, takeKeyRedirect } from './geminikey.js?v=20261223184828';
-import { createPriceChecker, renderGoogleButton, TrackerAuthError, PRICE_SOURCE, DEFAULT_TRACKER_URL, WEB_CLIENT_ID } from './pricecheck.js?v=20261223184828';
+import { PER_PAGE_CHOICES, perPageLabel, stepsPerPage, appStepsPerPage } from './steplayout.js?v=20261223190900';
+import { loadColors, Library, key } from './ldraw.js?v=20261223190900';
+import { ModelBuild, STYLES } from './model.js?v=20261223190900';
+import { Pictures, docFromModel, piecesLabel, pieceCount } from './guide.js?v=20261223190900';
+import { docFromPDF, pagePNG, loadPDF } from './pdfin.js?v=20261223190900';
+import { saveModel } from './writer.js?v=20261223190900';
+import { sendToBrickLink, sendToRebrickable, rebrickableSignIn, rebrickableSignOut, rebrickableForgetKey, rbState, openExternal, RB_MOCS, brickLinkXML, rebrickableCSV, RB_IMPORT } from './share.js?v=20261223190900';
+import { fullCheck, loadElements, report as checkReport, whyUnchecked } from './buildcheck.js?v=20261223190900';
+import { rebrickablePack, renderRebrickablePDF, slug as rbSlug, major as rbMajor } from './rebrickable.js?v=20261223190900';
+import { createModelCatalog, title as modelTitle, PROVIDERS } from './modellists.js?v=20261223190900';
+import { KEY_PAGES, bearerGet, cloudKeyToken, createKeyFinder, takeKeyRedirect } from './geminikey.js?v=20261223190900';
+import { createPriceChecker, renderGoogleButton, TrackerAuthError, PRICE_SOURCE, DEFAULT_TRACKER_URL, WEB_CLIENT_ID } from './pricecheck.js?v=20261223190900';
 
 const guidePDF = (d) => renderRebrickablePDF(d, S.pics, S.pdfBytes);
 const guideName = (d) => `${rbSlug(d.title)}-v${rbMajor(d.version)}-instructions.pdf`;
@@ -161,6 +161,7 @@ async function openFile(file, handle = null) {
       restoreInto(S.doc, loadRun());
       status(`Converted without AI: ${S.doc.steps.length} steps, ${S.doc.parts.length} part lots.`);
     } else { status('Open a PDF, .io, .ldr or .mpd file.'); busy(false); return; }
+    S.pageCount = 0; // not the last guide's; preview() counts this one
     renderAll();
     await preview();
     if (localStorage.getItem('ai.onConvert') === '1') aiFix(null);
