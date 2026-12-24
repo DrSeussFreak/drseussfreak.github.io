@@ -3,6 +3,7 @@ import { NeedsUnlock, b64decode, b64encode, canon, decodeFile, drainInbox, empty
 import { forgetAccount, getSession, loadAccount, saveAccount, setSession } from "./local.js";
 import { FOLDER_MIME, NeedsDriveFolderError, ensureAppFolder, makeNewAppBackups, settle, usePicked } from "./drivefolder.js";
 import { pickFolder, pickerKey } from "./picker.js";
+import { AIS, MAX_PHOTOS, aiOrder, cleanKey, keyProblem, moveAi, readRecipePhoto } from "./ai.js";
 
 const LOGIN_SCOPES = "openid email profile";
 const DRIVE_SCOPE = "https://www.googleapis.com/auth/drive.file";
@@ -12,7 +13,7 @@ const DRIVE = "https://www.googleapis.com/drive/v3/files";
 const DEFAULT_CATEGORIES = ["Breakfast", "Lunch", "Dinner", "Snacks", "Condiments", "Sauces", "Spices"];
 
 // Google is only the sign-in. Data lives in this browser (local.js); Google Drive is an optional backup the user connects.
-const S = { email: null, name: "", token: null, tokenExp: 0, driveOn: false, data: null, fileId: null, vault: { key: null, header: null }, bases: {},
+const S = { email: null, name: "", token: null, tokenExp: 0, driveOn: false, data: null, fileId: null, vault: { key: null, header: null }, bases: {}, ai: { keys: {}, order: null },
   status: "", error: "", locked: false, running: false, again: false, lastSync: 0, unlock: null, noFile: false, needsFolder: false, driveFolder: null, hasPicker: false, screen: "loading", tab: "cookbook",
   recipe: null, editing: null, q: "", book: "", cat: "", fav: false, weekStart: mondayOf(new Date()), scale: 1 };
 
@@ -125,7 +126,7 @@ let saving = Promise.resolve(), savesPending = 0, saveFailed = false;
 function saveLocal() {
   if (!S.email || !S.data) return saving;
   const email = S.email;
-  const value = { name: S.name, data: S.data, bases: S.bases, lastSync: S.lastSync, driveOn: S.driveOn, driveFolder: S.driveFolder,
+  const value = { name: S.name, data: S.data, bases: S.bases, lastSync: S.lastSync, driveOn: S.driveOn, driveFolder: S.driveFolder, ai: S.ai,
     vaultKey: S.vault.key ? b64encode(S.vault.key) : null, vaultHeader: S.vault.header };
   savesPending++;
   saving = saving.then(() => saveAccount(email, value)).then(() => { saveFailed = false; }).catch(() => { saveFailed = true; paintSync(); }).finally(() => { savesPending--; });
@@ -137,6 +138,7 @@ async function openAccount(email, name) {
   S.data = saved?.data ? normalize(saved.data) : seeded();
   S.bases = saved?.bases || {}; S.lastSync = saved?.lastSync || 0; S.driveOn = !!saved?.driveOn;
   S.driveFolder = saved?.driveFolder || null;
+  S.ai = { keys: saved?.ai?.keys || {}, order: saved?.ai?.order || null };
   S.vault = saved?.vaultKey ? { key: b64decode(saved.vaultKey), header: saved.vaultHeader } : { key: null, header: null };
   S.screen = "app";
   await setSession({ email, name: S.name }).catch(() => {});
@@ -446,7 +448,8 @@ function cookbookView() {
   const catSel = h("select", { "aria-label": "Category", onchange: (e) => { S.cat = e.target.value; shown = PAGE; fill(); } }, h("option", { value: "" }, "All categories"),
     catsOf(S.book).map((c) => h("option", { value: c.uid, selected: c.uid === S.cat }, c.name)));
   const view = h("div", {},
-    h("div", { class: "head" }, h("h1", {}, "Cookbook"), h("button", { class: "primary", onclick: () => edit(null) }, "Add recipe")),
+    h("div", { class: "head" }, h("h1", {}, "Cookbook"),
+      h("div", { class: "row" }, h("button", { onclick: photoRecipeDialog }, "Read from a photo"), h("button", { class: "primary", onclick: () => edit(null) }, "Add recipe"))),
     h("div", { class: "filters" },
       h("input", { type: "search", placeholder: "Search recipes or ingredients", "aria-label": "Search", value: S.q, oninput: (e) => { S.q = e.target.value; shown = PAGE; fill(); } }),
       bookSel, catSel,
@@ -497,10 +500,15 @@ function recipeView(r) {
     !hidden.includes("notes") && r.notes && h("section", { class: "panel" }, h("h2", {}, "Notes"), h("p", { class: "pre" }, r.notes)),
     !hidden.includes("source") && src && h("p", { class: "noprint" }, h("a", { href: src, target: "_blank", rel: "noopener noreferrer" }, "Original recipe")));
 }
-function edit(r) {
+/** Opens the recipe form: for r, or for a new recipe that can start from what an AI read in a photo. */
+function edit(r, read) {
   const book = S.book || S.data.cookbooks[0]?.uid;
   S.editing = r ? { ...r } : { uid: uid(), cookbookUid: book, title: "", description: "", sourceUrl: "", imageUrl: "", prepMinutes: null, cookMinutes: null, totalMinutes: null,
     servings: 4, ingredients: [], directions: [], notes: "", favorite: false, categoryUids: [], createdAt: 0, updatedAt: 0, isNew: true };
+  if (read) {
+    const { categories, servings, ...fields } = read, same = (a, b) => a.toLowerCase() === b.toLowerCase();
+    Object.assign(S.editing, fields, { servings: servings || 4, categoryUids: catsOf(book).filter((c) => categories.some((x) => same(x, c.name))).map((c) => c.uid) });
+  }
   render(); scrollTo(0, 0);
 }
 function editorView() {
@@ -639,17 +647,17 @@ function mealsView() {
 // ---------- grocery photos ----------
 const MAX_EDGE = 900, MAX_BASE64 = 160000;
 const photoSrc = (p) => (p && /^[A-Za-z0-9+/]+={0,2}$/.test(p) ? "data:image/jpeg;base64," + p : null);
-async function encodePhoto(file) {
+async function encodePhoto(file, maxEdge = MAX_EDGE, maxBase64 = MAX_BASE64, qualities = [.75, .65, .55, .45, .35]) {
   const bmp = await createImageBitmap(file, { imageOrientation: "from-image" });
-  const k = Math.min(1, MAX_EDGE / Math.max(bmp.width, bmp.height));
+  const k = Math.min(1, maxEdge / Math.max(bmp.width, bmp.height));
   const c = document.createElement("canvas");
   c.width = Math.max(1, Math.round(bmp.width * k)); c.height = Math.max(1, Math.round(bmp.height * k));
   const g = c.getContext("2d");
   g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height); g.drawImage(bmp, 0, 0, c.width, c.height);
   bmp.close();
-  for (const q of [.75, .65, .55, .45, .35]) {
+  for (const q of qualities) {
     const b64 = c.toDataURL("image/jpeg", q).split(",")[1];
-    if (b64.length <= MAX_BASE64) return b64;
+    if (b64.length <= maxBase64) return b64;
   }
   return null;
 }
@@ -675,6 +683,71 @@ function photoDialog(item) {
   dialog(item.name, [preview, err, input, h("div", { class: "row" }, choose, removeBtn)], "Save", () => {
     if (photo !== (item.photo || "")) patch("grocery", item.uid, { photo });
   });
+}
+// ---------- recipe from a photo ----------
+/** Photos → the user's AIs, in their order → the recipe form for review. Closing the dialog stops the reading. */
+function photoRecipeDialog() {
+  const stop = new AbortController();
+  const d = h("dialog", {}), body = h("div", {}), hasKey = Object.keys(S.ai.keys).length > 0;
+  const close = () => { stop.abort(); d.close(); d.remove(); };
+  const input = h("input", { type: "file", accept: "image/*", multiple: true, hidden: true, onchange: (e) => { const f = [...e.target.files]; e.target.value = ""; if (f.length) read(f); } });
+  const start = (error) => body.replaceChildren(error ? h("p", { class: "err pre", role: "alert" }, error) : h("p", { class: "muted" }, `Use up to ${MAX_PHOTOS} clear photos of one recipe. They're sent to the AIs you set up in Settings, one at a time. You'll check the recipe before it's saved.`),
+    h("button", { class: "primary", onclick: () => input.click() }, "Choose photos"));
+  const askClaude = (tried) => new Promise((res) => {
+    const why = tried.length ? tried.map((p) => AIS[p].title).join(" and ") + " couldn't read it." : "Claude is next in your order.";
+    const answer = (yes) => { waiting(); res(yes); };
+    body.replaceChildren(h("p", {}, h("strong", {}, "Use Claude? "), why + " This uses your Claude account."),
+      h("div", { class: "row" }, h("button", { class: "primary", onclick: () => answer(true) }, "Use Claude"), h("button", { onclick: () => answer(false) }, "No")));
+  });
+  const waiting = () => body.replaceChildren(h("p", { role: "status" }, "Reading the recipe…"));
+  async function read(files) {
+    if (files.length > MAX_PHOTOS) return start(`Choose up to ${MAX_PHOTOS} photos of one recipe.`);
+    waiting();
+    let photos;
+    try { photos = await Promise.all(files.map((f) => encodePhoto(f, 2000, 4000000, [.85, .7, .55]))); if (photos.includes(null)) throw new Error("too big"); }
+    catch { return start("That picture couldn't be read. Try a JPEG or PNG."); }
+    try {
+      const x = await readRecipePhoto(photos, { order: S.ai.order, keys: S.ai.keys, askClaude, signal: stop.signal });
+      if (stop.signal.aborted) return;
+      if (!x) return start();
+      close(); edit(null, x);
+    } catch (e) { if (!stop.signal.aborted) start(e.message); }
+  }
+  d.append(h("h2", {}, "Read from a photo"), body, input, h("div", { class: "actions" }, h("button", { onclick: close }, hasKey ? "Cancel" : "OK")));
+  if (hasKey) start(); else body.append(h("p", {}, "Add a Gemini, OpenAI or Claude key in Settings first."));
+  d.addEventListener("cancel", (e) => { e.preventDefault(); close(); });
+  document.body.append(d); d.showModal();
+}
+/** Settings → AI: the order to try the AIs in, and a key for each. Kept in this browser with the account's sealed copy. */
+function aiPanel() {
+  const list = h("div", {});
+  let editing = null;
+  const save = (ai) => { S.ai = ai; saveLocal(); paint(); };
+  const keyForm = (p) => {
+    const input = h("input", { type: "password", autocomplete: "off", spellcheck: "false" }), err = h("p", { class: "err", role: "alert" });
+    const ok = () => {
+      const key = cleanKey(input.value), why = keyProblem(p, key);
+      if (why) { err.textContent = why; return; }
+      editing = null; save({ ...S.ai, keys: { ...S.ai.keys, [p]: key } });
+    };
+    input.addEventListener("keydown", (e) => { if (e.key === "Enter") ok(); });
+    return h("div", { class: "aikey" }, h("label", {}, S.ai.keys[p] ? `Replace the ${AIS[p].title} key` : `${AIS[p].title} API key`, input), err,
+      h("div", { class: "row" }, h("button", { class: "primary", onclick: ok }, "Save"), h("a", { href: AIS[p].keyPage, target: "_blank", rel: "noopener noreferrer" }, "Get a key"),
+        S.ai.keys[p] && h("button", { class: "danger", onclick: () => { const keys = { ...S.ai.keys }; delete keys[p]; editing = null; save({ ...S.ai, keys }); } }, "Remove")));
+  };
+  const paint = () => {
+    const order = aiOrder(S.ai.order);
+    list.replaceChildren(...order.flatMap((p, i) => {
+      const arrow = (by, sign, word) => h("button", { class: "icon", "aria-label": `Move ${AIS[p].title} ${word}`, disabled: !order[i + by], onclick: () => save({ ...S.ai, order: moveAi(S.ai.order, p, by) }) }, sign);
+      return [h("div", { class: "item" }, h("div", { class: "body" }, `${i + 1}. ${AIS[p].title}`),
+        h("button", { onclick: () => { editing = editing === p ? null : p; paint(); } }, S.ai.keys[p] ? "Key saved" : "Add key"), arrow(-1, "↑", "up"), arrow(1, "↓", "down")),
+      ...(editing === p ? [keyForm(p)] : [])];
+    }));
+  };
+  paint();
+  return h("section", { class: "panel" }, h("h2", {}, "AI"), h("p", { class: "muted" }, "Reads a recipe from a photo (Cookbook → Read from a photo)."),
+    h("strong", {}, "Try AIs in this order"), list,
+    h("p", { class: "muted" }, "If one fails or has no key, the next takes over. Recipe Box always asks before it uses Claude. Keys and order stay in this browser until you sign out."));
 }
 function groceryView() {
   const input = h("input", { placeholder: "Add items, separated by commas", "aria-label": "Add grocery items" });
@@ -729,6 +802,7 @@ function settingsView() {
     h("section", { class: "panel" }, h("h2", {}, "Account"), S.name && h("p", {}, S.name), h("p", { class: "muted" }, S.email),
       h("p", { class: "muted" }, "Signed in with Google. You stay signed in on this browser until you sign out."), h("button", { onclick: signOut }, "Sign out")),
     backupPanel(),
+    aiPanel(),
     h("section", { class: "panel" }, h("h2", {}, "Privacy"),
       h("p", {}, S.vault.key ? "End-to-end encryption is on for your Drive backup. This browser remembers the key until you sign out." : "End-to-end encryption is off. Turn it on in the Android or Mac app."),
       h("p", { class: "muted" }, "Your recipes are kept in this browser, so only sign in on a device you trust. Imports, categories, custom fields and encryption settings are managed in the Android and Mac apps.")));

@@ -63,6 +63,7 @@ ol li { margin-bottom: .55rem; }
 .item:last-child { border-bottom: 0; }
 .item .body { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .item.done .name { text-decoration: line-through; color: var(--muted); }
+.aikey { padding: 0 0 12px; }
 .week { display: grid; grid-template-columns: repeat(auto-fill, minmax(245px, 1fr)); gap: 12px; }
 .day { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; }
 .day.today { border-color: var(--accent); }
