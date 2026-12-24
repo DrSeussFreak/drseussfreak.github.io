@@ -1,8 +1,9 @@
 // Builds the guide (doc) from a model, and draws it as a CBS-branded PDF (US Letter landscape),
 // matching CBS-Button-Build-v1.0.pdf.
-import { key, color, partNumber } from './ldraw.js?v=20261223184618';
-import { Renderer3D } from './render3d.js?v=20261223184618';
-import { stepPages, cellBoxes, firstLines, sharedFront } from './steplayout.js?v=20261223184618';
+import { key, color, partNumber } from './ldraw.js?v=20261223184828';
+import { Renderer3D } from './render3d.js?v=20261223184828';
+import { stepPages, cellBoxes, firstLines, sharedFront } from './steplayout.js?v=20261223184828';
+import { embedPicture } from './pdfpics.js?v=20261223184828';
 
 const { PDFDocument, rgb } = window.PDFLib;
 
@@ -217,7 +218,7 @@ export async function renderPDF(d, pics, sourcePdfBytes = null) {
   pdf.registerFontkit(window.fontkit);
   const F = {};
   for (const [k, v] of Object.entries(FONTBYTES)) F[k] = await pdf.embedFont(v, { subset: true });
-  const logo = await pdf.embedPng(LOGO);
+  const logo = await embedPicture(pdf, LOGO);
   const brand = BRAND();
   pdf.setTitle(`${d.title} - Build Instructions`); pdf.setAuthor(brand.org); pdf.setCreator('CBS Instructions');
   const src = sourcePdfBytes ? await PDFDocument.load(sourcePdfBytes) : null;
@@ -259,7 +260,7 @@ export async function renderPDF(d, pics, sourcePdfBytes = null) {
     if (!pic) return;
     if (pic.kind === 'img') {
       let im = imgCache.get(pic.id);
-      if (!im) { const bytes = await pics.png(pic.id); if (!bytes) return; im = await pdf.embedPng(bytes); imgCache.set(pic.id, im); }
+      if (!im) { const bytes = await pics.png(pic.id); if (!bytes) return; im = await embedPicture(pdf, bytes); imgCache.set(pic.id, im); }
       const s = Math.min(w / im.width, h / im.height, maxScale);
       const iw = im.width * s, ih = im.height * s;
       page.drawImage(im, { x: x + (w - iw) / 2, y: Y(bottom ? y + h - ih : y + (h - ih) / 2, ih), width: iw, height: ih });

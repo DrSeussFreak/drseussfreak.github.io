@@ -1,7 +1,8 @@
 // The Rebrickable upload pack (same shape as the Mac app and the hand-made Rebrickable/v1 folders):
 // plain instructions PDF, Rebrickable CSV, BrickLink wanted list, 5:4 picture, README, model copy.
-import { pieceCount } from './guide.js?v=20261223184618';
-import { stepPages, cellBoxes, firstLines } from './steplayout.js?v=20261223184618';
+import { pieceCount } from './guide.js?v=20261223184828';
+import { stepPages, cellBoxes, firstLines } from './steplayout.js?v=20261223184828';
+import { embedPicture } from './pdfpics.js?v=20261223184828';
 
 const { PDFDocument, StandardFonts, rgb } = window.PDFLib;
 const W = 792, H = 612;
@@ -36,7 +37,7 @@ export async function renderRebrickablePDF(d, pics, srcBytes) {
   const pic = async (p, x, y, w, h, maxScale = 6) => {
     if (!p) return;
     if (p.kind === 'img') {
-      let im = cache.get(p.id); if (!im) { const by = await pics.png(p.id); if (!by) return; im = await pdf.embedPng(by); cache.set(p.id, im); }
+      let im = cache.get(p.id); if (!im) { const by = await pics.png(p.id); if (!by) return; im = await embedPicture(pdf, by); cache.set(p.id, im); }
       const s = Math.min(w / im.width, h / im.height, maxScale); const iw = im.width * s, ih = im.height * s;
       page.drawImage(im, { x: x + (w - iw) / 2, y: Y(y + (h - ih) / 2, ih), width: iw, height: ih });
     } else if (p.kind === 'page' && src) {

@@ -1,16 +1,16 @@
 // MOC Instructions — web app. Everything runs in this browser; files never leave the device.
-import { PER_PAGE_CHOICES, perPageLabel, stepsPerPage, appStepsPerPage } from './steplayout.js?v=20261223184618';
-import { loadColors, Library, key } from './ldraw.js?v=20261223184618';
-import { ModelBuild, STYLES } from './model.js?v=20261223184618';
-import { Pictures, docFromModel, piecesLabel, pieceCount } from './guide.js?v=20261223184618';
-import { docFromPDF, pagePNG, loadPDF } from './pdfin.js?v=20261223184618';
-import { saveModel } from './writer.js?v=20261223184618';
-import { sendToBrickLink, sendToRebrickable, rebrickableSignIn, rebrickableSignOut, rebrickableForgetKey, rbState, openExternal, RB_MOCS, brickLinkXML, rebrickableCSV, RB_IMPORT } from './share.js?v=20261223184618';
-import { fullCheck, loadElements, report as checkReport, whyUnchecked } from './buildcheck.js?v=20261223184618';
-import { rebrickablePack, renderRebrickablePDF, slug as rbSlug, major as rbMajor } from './rebrickable.js?v=20261223184618';
-import { createModelCatalog, title as modelTitle, PROVIDERS } from './modellists.js?v=20261223184618';
-import { KEY_PAGES, bearerGet, cloudKeyToken, createKeyFinder, takeKeyRedirect } from './geminikey.js?v=20261223184618';
-import { createPriceChecker, renderGoogleButton, TrackerAuthError, PRICE_SOURCE, DEFAULT_TRACKER_URL, WEB_CLIENT_ID } from './pricecheck.js?v=20261223184618';
+import { PER_PAGE_CHOICES, perPageLabel, stepsPerPage, appStepsPerPage } from './steplayout.js?v=20261223184828';
+import { loadColors, Library, key } from './ldraw.js?v=20261223184828';
+import { ModelBuild, STYLES } from './model.js?v=20261223184828';
+import { Pictures, docFromModel, piecesLabel, pieceCount } from './guide.js?v=20261223184828';
+import { docFromPDF, pagePNG, loadPDF } from './pdfin.js?v=20261223184828';
+import { saveModel } from './writer.js?v=20261223184828';
+import { sendToBrickLink, sendToRebrickable, rebrickableSignIn, rebrickableSignOut, rebrickableForgetKey, rbState, openExternal, RB_MOCS, brickLinkXML, rebrickableCSV, RB_IMPORT } from './share.js?v=20261223184828';
+import { fullCheck, loadElements, report as checkReport, whyUnchecked } from './buildcheck.js?v=20261223184828';
+import { rebrickablePack, renderRebrickablePDF, slug as rbSlug, major as rbMajor } from './rebrickable.js?v=20261223184828';
+import { createModelCatalog, title as modelTitle, PROVIDERS } from './modellists.js?v=20261223184828';
+import { KEY_PAGES, bearerGet, cloudKeyToken, createKeyFinder, takeKeyRedirect } from './geminikey.js?v=20261223184828';
+import { createPriceChecker, renderGoogleButton, TrackerAuthError, PRICE_SOURCE, DEFAULT_TRACKER_URL, WEB_CLIENT_ID } from './pricecheck.js?v=20261223184828';
 
 const guidePDF = (d) => renderRebrickablePDF(d, S.pics, S.pdfBytes);
 const guideName = (d) => `${rbSlug(d.title)}-v${rbMajor(d.version)}-instructions.pdf`;
@@ -183,7 +183,7 @@ const DROP = '<div class="drop"><div>📄🧱</div><h2>Drop an instructions PDF 
 function newProject() {
   if (S.busy) return;
   if (S.dirty && !confirm('Your step changes aren\u2019t saved into the model file yet. Start a new project anyway?')) return;
-  Object.assign(S, { file: null, handle: null, kind: null, pdfBytes: null, build: null, doc: null, pics: new Pictures(), dirty: false, notes: [], lastExport: null, lastPDF: null });
+  Object.assign(S, { file: null, handle: null, kind: null, pdfBytes: null, build: null, doc: null, pics: new Pictures(), dirty: false, notes: [], lastExport: null, lastPDF: null, pageCount: 0 });
   $('#pages').innerHTML = DROP;
   renderAll();
   status('New project: open an instructions PDF or a Stud.io / LDraw model.');
@@ -360,25 +360,50 @@ async function aiFix(only) {
 let previewTimer = null, previewRun = 0;
 const perPageStatus = () => { if (S.doc) status(`Steps per page: ${perPageLabel(stepsPerPage(S.doc))}${S.doc.stepsPerPage == null ? ' (from Settings)' : ' for this guide'}.`); };
 function schedulePreview() { clearTimeout(previewTimer); previewTimer = setTimeout(preview, 700); }
+/// Says how the guide came out, right under the Steps per page menu.
+const pageNote = () => (S.doc && S.pageCount ? `${perPageLabel(stepsPerPage(S.doc))}${stepsPerPage(S.doc) ? ' per page' : ''}: ${S.pageCount} pages in this guide` : '');
+function showPageNote(text = pageNote()) { const n = $('#perPageNote'); if (n) n.textContent = text; }
+/// A new steps-per-page choice: no typing pause, and the menu says what is happening.
+async function redrawNow() { showPageNote('Updating…'); status('Redrawing the preview…');
+  try { await preview(); perPageStatus(); } catch (e) { console.error(e); showPageNote(''); status('Preview failed: ' + e.message); }
+}
+/// Page numbers of the drawn pages in view, so they are redrawn first.
+function pagesInView(pages, count) {
+  const seen = pages.flatMap((c, k) => { const r = c.getBoundingClientRect(); return r.bottom > 0 && r.top < innerHeight ? [Math.min(k + 1, count)] : []; });
+  return seen.length ? [...new Set(seen)] : [1];
+}
 async function preview() {
   if (!S.doc) return;
-  const run = ++previewRun, stale = () => run !== previewRun; // a newer preview replaces one still drawing
-  const bytes = await guidePDF(S.doc);
+  clearTimeout(previewTimer);
+  const doc = S.doc, run = ++previewRun, stale = () => run !== previewRun || S.doc !== doc; // a newer preview replaces one still drawing
+  const bytes = await guidePDF(doc);
   if (stale()) return;
   S.lastPDF = bytes;
   const pdf = await loadPDF(bytes);
-  const box = $('#pages'); const frag = document.createDocumentFragment();
-  for (let i = 1; i <= pdf.numPages; i++) {
+  if (stale()) return;
+  const count = pdf.numPages, box = $('#pages');
+  S.pageCount = count; showPageNote();
+  const draw = async (i) => {
     const page = await pdf.getPage(i); const vp = page.getViewport({ scale: Math.min(2, (box.clientWidth - 40) / 792) * (window.devicePixelRatio || 1) });
     const c = document.createElement('canvas'); c.width = vp.width; c.height = vp.height; c.className = 'page';
-    await page.render({ canvasContext: c.getContext('2d'), viewport: vp }).promise; frag.appendChild(c);
-    if (stale()) return;
+    await page.render({ canvasContext: c.getContext('2d'), viewport: vp }).promise; return c;
+  };
+  // the pages in view first (or the one to jump to), then the rest, nearest first
+  let jump = null;
+  if (S.jumpTo && doc.stepPages) { jump = doc.stepPages[S.jumpTo] || null; S.jumpTo = null; }
+  const old = [...box.querySelectorAll('canvas.page')], first = jump ? [jump] : pagesInView(old, count), slots = new Array(count);
+  for (const i of first) { slots[i - 1] = await draw(i); if (stale()) return; }
+  const size = slots[first[0] - 1], rest = [];
+  for (let k = 0; k < count; k++) {
+    if (slots[k]) continue;
+    rest.push(k + 1);
+    if (old.length === count) slots[k] = old[k]; // same pages as before: keep each one until its new picture is ready
+    else { const c = document.createElement('canvas'); c.width = size.width; c.height = size.height; c.className = 'page'; slots[k] = c; }
   }
-  box.replaceChildren(frag);
-  if (S.jumpTo && S.doc.stepPages) {
-    const n = S.doc.stepPages[S.jumpTo]; S.jumpTo = null;
-    if (n && box.children[n - 1]) box.children[n - 1].scrollIntoView({ behavior: 'smooth', block: 'start' });
-  }
+  box.replaceChildren(...slots);
+  if (jump && slots[jump - 1]) slots[jump - 1].scrollIntoView({ behavior: 'smooth', block: 'start' });
+  rest.sort((a, b) => Math.abs(a - first[0]) - Math.abs(b - first[0]));
+  for (const i of rest) { const c = await draw(i); if (stale()) return; slots[i - 1].replaceWith(c); slots[i - 1] = c; }
 }
 
 function download(blob, name) {
@@ -458,7 +483,7 @@ function renderAll() {
     <label>About this build<textarea data-f="about" rows="4">${esc(d.about.join('\n\n'))}</textarea></label>
     <label>Finished line<input data-f="finishedTagline" value="${esc(d.finishedTagline)}" placeholder="Press it, pop it, press it again."></label>
     <div class="chks"><label class="chk"><input type="checkbox" data-b="includeAbout" ${d.includeAbout ? 'checked' : ''}>About page</label><label class="chk"><input type="checkbox" data-b="includeParts" ${d.includeParts ? 'checked' : ''}>Parts list</label><label class="chk"><input type="checkbox" data-b="includeFinished" ${d.includeFinished ? 'checked' : ''}>Finished page</label></div>
-    <label>Steps per page<select id="stepsPerPage"><option value="" ${d.stepsPerPage == null ? 'selected' : ''}>From Settings: ${perPageLabel(appStepsPerPage())}</option>${PER_PAGE_CHOICES.map(([v, l]) => `<option value="${v}" ${d.stepsPerPage === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label></section>`);
+    <label>Steps per page<select id="stepsPerPage"><option value="" ${d.stepsPerPage == null ? 'selected' : ''}>From Settings: ${perPageLabel(appStepsPerPage())}</option>${PER_PAGE_CHOICES.map(([v, l]) => `<option value="${v}" ${d.stepsPerPage === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label><div class="sub" id="perPageNote" aria-live="polite">${esc(pageNote())}</div></section>`);
   if (d.parts.length) {
     const rbs = rbState();
     h.push(`<section class="card"><h3>Send</h3>
@@ -499,7 +524,7 @@ document.addEventListener('change', (e) => {
   if (t.dataset.b) { S.doc[t.dataset.b] = t.checked; saveRun(); schedulePreview(); }
   if (t.id === 'anyway') { S.doc.buildAnyway = t.checked; saveRun(); }
   if (t.id === 'showChanges') { S.doc.showChanges = t.checked; saveRun(); schedulePreview(); }
-  if (t.id === 'stepsPerPage') { S.doc.stepsPerPage = t.value === '' ? null : +t.value; saveRun(); status('Redrawing the preview…'); preview().then(perPageStatus); }
+  if (t.id === 'stepsPerPage') { S.doc.stepsPerPage = t.value === '' ? null : +t.value; saveRun(); redrawNow(); }
   if (t.id === 'aiOnConvert') localStorage.setItem('ai.onConvert', t.checked ? '1' : '0');
   if (t.id === 'restep' && t.value) ops.restep(t.value);
   if (t.dataset.stepop !== undefined && t.value) {
@@ -574,6 +599,7 @@ function openSettings(cloud = null) {
   const get = (k, d = '') => localStorage.getItem(k) || d;
   dlg.querySelector('form').innerHTML = `<h2>Settings</h2>
     <h3>Steps per page</h3><select name="steps.perPage">${PER_PAGE_CHOICES.map(([v, l]) => `<option value="${v}" ${appStepsPerPage() === v ? 'selected' : ''}>${v ? l : 'Auto: up to 4 a page, spread evenly (default)'}</option>`).join('')}</select>
+    ${S.doc && S.doc.stepsPerPage != null ? `<p class="sub"><b>The open guide has its own number (${esc(perPageLabel(stepsPerPage(S.doc)))}), so this won't change it.</b> To use this setting, choose From Settings under Steps per page in the guide.</p>` : ''}
     <p class="sub">Every guide uses this unless you pick a number for that guide (Guide → Steps per page). In Auto, a step with callouts or more than 8 kinds of parts gets a page of its own. Finished fills a free space after the last step. Pick 1 to keep every page separate.</p>
     <h3>Step size when opening a model</h3><select name="steps.style">${[['junior', 'Junior (4+): up to 3 pieces a step'], ['standard', 'Standard (8+): up to 8 pieces, 4 kinds'], ['expert', 'Expert (14+): up to 14 pieces, 6 kinds'], ['keep', 'Keep the designer’s steps']].map(([k, l]) => `<option value="${k}" ${get('steps.style', 'standard') === k ? 'selected' : ''}>${l}</option>`).join('')}</select>
     <h3>LDraw part library (for .ldr files)</h3><p class="sub">.io files carry their own part shapes. For .ldr, choose your LDraw folder (e.g. /Applications/Studio 2.0/ldraw). ${S.lib.hasFolder ? `Loaded: ${S.lib.folder.size} files.` : ''}</p><input type="file" id="ldrawFolder" webkitdirectory>
@@ -641,6 +667,11 @@ function openSettings(cloud = null) {
   };
   dlg.querySelector('[data-act="cloudKeyUse"]').onclick = () => { const k = found[Number(dlg.querySelector('#cloudKeys').value)]; if (k) useCloudKey(k); };
   const perPageBefore = S.doc && stepsPerPage(S.doc);
+  // shows behind Settings at once, no need to close it first
+  dlg.querySelector('select[name="steps.perPage"]').addEventListener('change', (e) => {
+    localStorage.setItem(e.target.name, e.target.value);
+    if (S.doc && S.doc.stepsPerPage == null) redrawNow();
+  });
   dlg.onclose = () => { for (const el of dlg.querySelectorAll('[name]')) localStorage.setItem(el.name, el.type === 'password' ? el.value.trim() : el.value); if (S.doc) { renderAll(); schedulePreview(); if (stepsPerPage(S.doc) !== perPageBefore) perPageStatus(); } models.refreshStale(); };
   dlg.showModal();
   // back from Google's page: carry on finding keys (or say why not)
