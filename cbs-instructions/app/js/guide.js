@@ -1,9 +1,9 @@
 // Builds the guide (doc) from a model, and draws it as a CBS-branded PDF (US Letter landscape),
 // matching CBS-Button-Build-v1.0.pdf.
-import { key, color, partNumber } from './ldraw.js?v=20261224094741';
-import { Renderer3D } from './render3d.js?v=20261224094741';
-import { stepPages, cellBoxes, firstLines, sharedFront } from './steplayout.js?v=20261224094741';
-import { embedPicture } from './pdfpics.js?v=20261224094741';
+import { key, color, partNumber } from './ldraw.js?v=20261225163050';
+import { Renderer3D } from './render3d.js?v=20261225163050';
+import { stepPages, cellBoxes, firstLines, sharedFront, readLayout } from './steplayout.js?v=20261225163050';
+import { embedPicture } from './pdfpics.js?v=20261225163050';
 
 const { PDFDocument, rgb } = window.PDFLib;
 
@@ -164,7 +164,7 @@ export async function docFromModel(b, pics, progress = () => {}) {
     }
     const autoTitle = stepTitle(b, s, n), autoText = stepText(card, !isMain, s.subCount);
     d.steps.push({ number: n + 1, title: s.savedTitle || autoTitle, text: s.savedText || autoText, autoTitle, autoText,
-      parts: card, pic: pics.add(img), callouts: [], badge: !isMain && s.subCount > 1 ? `Build ${s.subCount}x` : '', modelStep: s.id });
+      parts: card, pic: pics.add(img), callouts: [], badge: !isMain && s.subCount > 1 ? `Build ${s.subCount}x` : '', modelStep: s.id, ...readLayout(s.savedLayout) });
   }
   const sb = r.sceneBounds(all.map((p) => ({ ...p, id: p.id + ':s', m: mul(b.rotation(b.wrapper || b.mainName), p.m) })));
   const w = (sb.hi[0] - sb.lo[0]) / 20, dd = (sb.hi[2] - sb.lo[2]) / 20, h = (sb.hi[1] - sb.lo[1]) * 0.04;
@@ -399,14 +399,14 @@ export async function renderPDF(d, pics, sourcePdfBytes = null) {
   };
   // one step in a slot of a multi-step page: number + title, a strip of parts, the picture, then the words
   const tile = async (s, b) => {
-    const small = b.h < 300, pad = 12, iw = b.w - 2 * pad;
+    const wide = b.w > 600, small = b.h < 300 && !wide, slim = small && b.w < 240, pad = 12, iw = wide ? 230 : b.w - 2 * pad; // a wide slot has its picture beside the words
     round(b.x, b.y, b.w, b.h, 8, C.white, C.line, 0.7);
     page.drawSvgPath(`M ${b.x + 1.2} ${b.y + 3} Q ${b.x + 3.1} ${b.y} ${b.x + 8} ${b.y} L ${b.x + b.w - 8} ${b.y} Q ${b.x + b.w - 3.1} ${b.y} ${b.x + b.w - 1.2} ${b.y + 3} Z`, { x: 0, y: H, color: C.gold }); // follows the card's round corners
     const ns = small ? 28 : 36;
     text(String(s.number), b.x + pad, b.y + 9, 80, F.display, ns, C.ink);
     const nw = F.display.widthOfTextAtSize(String(s.number), ns) + 8;
     // short slots: up to 4 kinds of parts sit on the number row, which leaves the picture much bigger
-    const inline = small && s.parts.length > 0 && s.parts.length * 50 <= iw - nw - 96;
+    const inline = small && s.parts.length > 0 && s.parts.length * 50 <= iw - nw - (slim ? 40 : 96);
     text((s.title || '').toUpperCase(), b.x + pad + nw, b.y + 9 + ns * 0.42, iw - nw - (inline ? s.parts.length * 50 + 8 : 0), F.demi, 8, C.stepGray, { kern: 0.15, maxLines: 2 });
     let y = b.y + 15 + ns;
     if (s.parts.length) {
@@ -426,13 +426,14 @@ export async function renderPDF(d, pics, sourcePdfBytes = null) {
       if (!inline) { fill(b.x + pad, y, iw, 0.6, C.line); y += 6; }
     }
     // words along the bottom: the step text, then any "Changed" note and badge
-    const tl = s.text ? firstLines(wrap(s.text, F.text, 7.6, iw), small ? 2 : 4) : [];
+    const tl = s.text ? firstLines(wrap(s.text, F.text, 7.6, iw), slim ? 3 : small ? 2 : wide ? 5 : 4) : [];
     const notes = d.showChanges !== false ? (s.changes || []).slice(0, 2) : [];
     const nl = notes.map((t) => firstLines(wrap('CHANGED: ' + t, F.text, 7, iw), 2));
     const textH = tl.length * 11.3 + nl.reduce((k, l) => k + l.length * 10, 0) + (s.badge ? 16 : 0);
     const bottom = b.y + b.h - pad;
-    await picture(s.pic, b.x + pad, y, iw, Math.max(40, bottom - textH - y - (textH ? 6 : 0)));
-    let ty = bottom - textH;
+    if (wide) await picture(s.pic, b.x + iw + 28, b.y + 14, b.w - iw - 40, b.h - 26);
+    else await picture(s.pic, b.x + pad, y, iw, Math.max(40, bottom - textH - y - (textH ? 6 : 0)));
+    let ty = wide ? Math.min(y, bottom - textH) : bottom - textH;
     if (s.badge) { round(b.x + pad, ty, Math.min(iw, 130), 13, 6.5, C.blue); text(s.badge.toUpperCase(), b.x + pad + 8, ty + 3.8, 120, F.medium, 5.4, C.ink, { kern: 0.2 }); ty += 16; }
     if (tl.length) ty += text(tl.join('\n'), b.x + pad, ty, iw, F.text, 7.6, C.body, { gap: 2 });
     for (const l of nl) ty += text(l.join('\n'), b.x + pad, ty, iw, F.text, 7, rgb(0.6, 0.45, 0.12));
@@ -441,8 +442,9 @@ export async function renderPDF(d, pics, sourcePdfBytes = null) {
   const finishedTile = async (b) => {
     round(b.x, b.y, b.w, b.h, 8, C.white, C.line, 0.7);
     text('FINISHED', b.x + 12, b.y + 11, b.w - 24, F.display, 22, C.ink); fill(b.x + 12, b.y + 37, 40, 3, C.gold);
-    const th = text(d.finishedTagline || 'Nice work. Time to show it off.', b.x + 12, b.y + 46, b.w - 24, F.text, 8, C.muted, { maxLines: 2 });
-    await picture(d.hero, b.x + 12, b.y + 54 + th, b.w - 24, b.h - 66 - th);
+    const th = text(d.finishedTagline || 'Nice work. Time to show it off.', b.x + 12, b.y + 46, b.w > 600 ? 230 : b.w - 24, F.text, 8, C.muted, { maxLines: 2 });
+    if (b.w > 600) await picture(d.hero, b.x + 258, b.y + 12, b.w - 270, b.h - 24);
+    else await picture(d.hero, b.x + 12, b.y + 54 + th, b.w - 24, b.h - 66 - th);
   };
   const layout = stepPages(d);
   for (const pg of layout) {
@@ -450,7 +452,7 @@ export async function renderPDF(d, pics, sourcePdfBytes = null) {
     for (const i of pg.steps) if (steps[i].modelStep) d.stepPages[steps[i].modelStep] = pageNo;
     progress(pg.steps[pg.steps.length - 1]);
     if (pg.cells === 1) await singleStep(steps[pg.steps[0]]);
-    else { const boxes = cellBoxes(pg.cells); for (const [k, i] of pg.steps.entries()) await tile(steps[i], boxes[k]); if (pg.finished) await finishedTile(boxes[pg.steps.length]); }
+    else { const boxes = cellBoxes(pg.cells, 58, 578, pg); for (const [k, i] of pg.steps.entries()) await tile(steps[i], boxes[k]); if (pg.finished) await finishedTile(boxes[pg.steps.length]); }
     footer();
     await infoAt(steps[pg.steps[pg.steps.length - 1]].number);
   }

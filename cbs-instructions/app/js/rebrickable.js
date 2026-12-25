@@ -1,8 +1,8 @@
 // The Rebrickable upload pack (same shape as the Mac app and the hand-made Rebrickable/v1 folders):
 // plain instructions PDF, Rebrickable CSV, BrickLink wanted list, 5:4 picture, README, model copy.
-import { pieceCount } from './guide.js?v=20261224094741';
-import { stepPages, cellBoxes, firstLines } from './steplayout.js?v=20261224094741';
-import { embedPicture } from './pdfpics.js?v=20261224094741';
+import { pieceCount } from './guide.js?v=20261225163050';
+import { stepPages, cellBoxes, firstLines } from './steplayout.js?v=20261225163050';
+import { embedPicture } from './pdfpics.js?v=20261225163050';
 
 const { PDFDocument, StandardFonts, rgb } = window.PDFLib;
 const W = 792, H = 612;
@@ -107,13 +107,13 @@ export async function renderRebrickablePDF(d, pics, srcBytes) {
   };
   // one step in a slot of a multi-step page (several a page is the default: Settings → Steps per page)
   const tile = async (s, b) => {
-    const small = b.h < 300, pad = 12, iw = b.w - 2 * pad;
+    const wide = b.w > 600, small = b.h < 300 && !wide, slim = small && b.w < 240, pad = 12, iw = wide ? 230 : b.w - 2 * pad; // a wide slot has its picture beside the words
     box(b.x, b.y, b.w, b.h, 8);
     const ns = small ? 24 : 30;
     text(String(s.number), b.x + pad, b.y + 10, 80, B, ns, INK);
     const nw = B.widthOfTextAtSize(String(s.number), ns) + 8;
     // short slots: up to 4 kinds of parts sit on the number row, which leaves the picture much bigger
-    const inline = small && s.parts.length > 0 && s.parts.length * 50 <= iw - nw - 96;
+    const inline = small && s.parts.length > 0 && s.parts.length * 50 <= iw - nw - (slim ? 40 : 96);
     text(s.title, b.x + pad + nw, b.y + 10 + ns * 0.35, iw - nw - (inline ? s.parts.length * 50 + 8 : 0), F, 9, MUTED, { max: 2 });
     let y = b.y + 18 + ns;
     if (s.parts.length) {
@@ -130,13 +130,14 @@ export async function renderRebrickablePDF(d, pics, srcBytes) {
       y += Math.ceil((shown.length + (more ? 1 : 0)) / per) * 44 + 4;
       if (!inline) { page.drawLine({ start: { x: b.x + pad, y: Y(y) }, end: { x: b.x + pad + iw, y: Y(y) }, thickness: 0.6, color: LINE }); y += 6; }
     }
-    const tl = s.text ? firstLines(wrap(s.text, F, 7.6, iw), small ? 2 : 4) : [];
+    const tl = s.text ? firstLines(wrap(s.text, F, 7.6, iw), slim ? 3 : small ? 2 : wide ? 5 : 4) : [];
     const notes = d.showChanges !== false ? (s.changes || []).slice(0, 2) : [];
     const nl = notes.map((t) => firstLines(wrap('CHANGED: ' + t, F, 7, iw), 2));
     const textH = tl.length * 11.1 + nl.reduce((k, l) => k + l.length * 10.4, 0) + (s.badge ? 12 : 0);
     const bottom = b.y + b.h - pad;
-    await pic(s.pic, b.x + pad, y, iw, Math.max(40, bottom - textH - y - (textH ? 6 : 0)));
-    let ty = bottom - textH;
+    if (wide) await pic(s.pic, b.x + iw + 28, b.y + 12, b.w - iw - 40, b.h - 24);
+    else await pic(s.pic, b.x + pad, y, iw, Math.max(40, bottom - textH - y - (textH ? 6 : 0)));
+    let ty = wide ? Math.min(y, bottom - textH) : bottom - textH;
     if (s.badge) ty += text(s.badge, b.x + pad, ty, iw, B, 7, INK, { max: 1 });
     for (const l of tl) ty += text(l, b.x + pad, ty, iw, F, 7.6, INK, { max: 1 });
     for (const l of nl) for (const x of l) ty += text(x, b.x + pad, ty, iw, F, 7, RED, { max: 1 });
@@ -144,15 +145,16 @@ export async function renderRebrickablePDF(d, pics, srcBytes) {
   const finishedTile = async (b) => {   // Finished in the free slot after the last step
     box(b.x, b.y, b.w, b.h, 8);
     text('Finished', b.x + 12, b.y + 12, b.w - 24, B, 18, INK);
-    const th = text(d.finishedTagline || 'Nice work.', b.x + 12, b.y + 36, b.w - 24, F, 9, MUTED, { max: 2 });
-    await pic(d.hero, b.x + 12, b.y + 44 + th, b.w - 24, b.h - 56 - th);
+    const th = text(d.finishedTagline || 'Nice work.', b.x + 12, b.y + 36, b.w > 600 ? 230 : b.w - 24, F, 9, MUTED, { max: 2 });
+    if (b.w > 600) await pic(d.hero, b.x + 258, b.y + 12, b.w - 270, b.h - 24);
+    else await pic(d.hero, b.x + 12, b.y + 44 + th, b.w - 24, b.h - 56 - th);
   };
   const layout = stepPages(d);
   for (const pg of layout) {
     begin();
     for (const i of pg.steps) if (d.steps[i].modelStep) d.stepPages[d.steps[i].modelStep] = n;
     if (pg.cells === 1) await singleStep(d.steps[pg.steps[0]]);
-    else { const boxes = cellBoxes(pg.cells, 30, 574); for (const [k, i] of pg.steps.entries()) await tile(d.steps[i], boxes[k]); if (pg.finished) await finishedTile(boxes[pg.steps.length]); }
+    else { const boxes = cellBoxes(pg.cells, 30, 574, pg); for (const [k, i] of pg.steps.entries()) await tile(d.steps[i], boxes[k]); if (pg.finished) await finishedTile(boxes[pg.steps.length]); }
     end();
     const lastNo = d.steps[pg.steps[pg.steps.length - 1]].number;
     for (const p of d.infoPages.filter((x) => x.afterStep === lastNo)) await info(p);

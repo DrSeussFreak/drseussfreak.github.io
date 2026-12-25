@@ -1,0 +1,17 @@
+[
+  {"mac": "1.20.0", "android": "1.13.0", "date": "2026-12-25", "items": ["Up to 8 steps on a page, or as many as fit", "Choose how many steps go on each page, one page at a time", "Large steps get more room by themselves, or make any step Large or Full page", "Three steps on a page can be 1 on top and 2 below, 2 on top and 1 below, or side by side"]},
+  {"mac": "1.19.0", "android": "1.12.0", "date": "2026-12-24", "items": ["This card, so you can see what changed after each update", "Every earlier update is one tap away under All updates"]},
+  {"mac": "1.18.1", "android": "1.11.6", "date": "2026-12-24", "items": ["Saved models keep their steps when you open them again", "A step you joined or split by hand stays that way after saving"]},
+  {"mac": "1.18.0", "date": "2026-12-24", "items": ["Saving a Stud.io model adds its part shapes, so the phone and website can draw it and check the build"]},
+  {"android": "1.11.5", "date": "2026-12-23", "items": ["Models with tilted parts are split into the same steps as on the Mac"]},
+  {"mac": "1.17.4", "android": "1.11.4", "date": "2026-12-23", "items": ["The page count no longer shows the last guide’s number while a new file opens"]},
+  {"mac": "1.17.3", "android": "1.11.3", "date": "2026-12-23", "items": ["A new steps per page choice shows in the preview much sooner", "The page count updates as soon as you choose"]},
+  {"mac": "1.17.2", "android": "1.11.2", "date": "2026-12-23", "items": ["Tells you when a build couldn’t be checked, and why", "Asks before exporting a guide whose build wasn’t checked"]},
+  {"mac": "1.17.1", "android": "1.11.1", "date": "2026-12-22", "items": ["Every export warns you first if the build has problems"]},
+  {"mac": "1.17.0", "android": "1.11.0", "date": "2026-12-22", "items": ["Shorter guides: the finished model fills a free spot after the last step", "About and a short parts list share one page"]},
+  {"mac": "1.16.0", "android": "1.10.0", "date": "2026-12-22", "items": ["Choose 1 to 4 steps per page, or Auto", "Set it for every guide in Settings, or for just one guide"]},
+  {"mac": "1.15.0", "android": "1.9.0", "date": "2026-12-21", "items": ["Get my key from Google finds your Gemini key for you", "Links to the page where each AI key is made"]},
+  {"mac": "1.14.0", "android": "1.8.0", "date": "2026-12-20", "items": ["Claude is used automatically when it’s next in your AI order; switch it off in Settings to never use it"]},
+  {"mac": "1.13.2", "android": "1.7.2", "date": "2026-12-20", "items": ["Prices are easier to find: a Parts cost card at the top"]},
+  {"mac": "1.13.0", "android": "1.7.0", "date": "2026-12-14", "items": ["OpenAI joins Gemini and Claude, and you choose the order they’re tried in"]}
+]

@@ -1,19 +1,20 @@
 // CBS Instructions — web app. Everything runs in this browser; files never leave the device.
-import { PER_PAGE_CHOICES, perPageLabel, stepsPerPage, appStepsPerPage } from './steplayout.js?v=20261224094741';
-import { loadColors, Library, key } from './ldraw.js?v=20261224094741';
-import { ModelBuild, STYLES } from './model.js?v=20261224094741';
-import { Pictures, docFromModel, renderPDF, fileName, piecesLabel, pieceCount } from './guide.js?v=20261224094741';
-import { docFromPDF, pagePNG, loadPDF } from './pdfin.js?v=20261224094741';
-import { saveModel } from './writer.js?v=20261224094741';
-import { sendToBrickLink, sendToRebrickable, rebrickableSignIn, rebrickableSignOut, rebrickableForgetKey, rbState, openExternal, RB_MOCS, brickLinkXML, rebrickableCSV, RB_IMPORT } from './share.js?v=20261224094741';
-import { fullCheck, loadElements, report as checkReport, whyUnchecked } from './buildcheck.js?v=20261224094741';
+import { showAfterUpdate, showAllUpdates } from './whatsnew.js?v=20261225163050';
+import { PER_PAGE_CHOICES, ARRANGE, perPageLabel, stepsPerPage, appStepsPerPage, stepPages, setPageSteps, setRoom, roomOf, layoutText, readLayout } from './steplayout.js?v=20261225163050';
+import { loadColors, Library, key } from './ldraw.js?v=20261225163050';
+import { ModelBuild, STYLES } from './model.js?v=20261225163050';
+import { Pictures, docFromModel, renderPDF, fileName, piecesLabel, pieceCount } from './guide.js?v=20261225163050';
+import { docFromPDF, pagePNG, loadPDF } from './pdfin.js?v=20261225163050';
+import { saveModel } from './writer.js?v=20261225163050';
+import { sendToBrickLink, sendToRebrickable, rebrickableSignIn, rebrickableSignOut, rebrickableForgetKey, rbState, openExternal, RB_MOCS, brickLinkXML, rebrickableCSV, RB_IMPORT } from './share.js?v=20261225163050';
+import { fullCheck, loadElements, report as checkReport, whyUnchecked } from './buildcheck.js?v=20261225163050';
 const isPlain = () => !!S.doc?.plain;
 const guidePDF = (d) => (isPlain() ? renderRebrickablePDF(d, S.pics, S.pdfBytes) : renderPDF(d, S.pics, S.pdfBytes));
 const guideName = (d) => (isPlain() ? `${rbSlug(d.title)}-v${rbMajor(d.version)}-instructions.pdf` : fileName(d));
-import { rebrickablePack, renderRebrickablePDF, cbsPackage, slug as rbSlug, major as rbMajor } from './rebrickable.js?v=20261224094741';
-import { createModelCatalog, title as modelTitle } from './modellists.js?v=20261224094741';
-import { KEY_PAGES, bearerGet, cloudKeyToken, createKeyFinder, takeKeyRedirect } from './geminikey.js?v=20261224094741';
-import { createPriceChecker, renderGoogleButton, TrackerAuthError, PRICE_SOURCE, DEFAULT_TRACKER_URL, CBS_WEB_CLIENT_ID } from './pricecheck.js?v=20261224094741';
+import { rebrickablePack, renderRebrickablePDF, cbsPackage, slug as rbSlug, major as rbMajor } from './rebrickable.js?v=20261225163050';
+import { createModelCatalog, title as modelTitle } from './modellists.js?v=20261225163050';
+import { KEY_PAGES, bearerGet, cloudKeyToken, createKeyFinder, takeKeyRedirect } from './geminikey.js?v=20261225163050';
+import { createPriceChecker, renderGoogleButton, TrackerAuthError, PRICE_SOURCE, DEFAULT_TRACKER_URL, CBS_WEB_CLIENT_ID } from './pricecheck.js?v=20261225163050';
 
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -116,14 +117,15 @@ function busy(on) { S.busy = on; document.body.classList.toggle('busy', on); }
 const runKey = () => S.file ? `cbs.run.${S.file.name}.${S.file.size}` : null;
 function saveRun() {
   if (!S.doc || !runKey()) return;
-  const d = { ...S.doc, hero: null, steps: S.doc.steps.map((s) => ({ title: s.title, text: s.text, badge: s.badge, aiFixed: s.aiFixed })), stepPages: null, parts: [], extraParts: [], infoPages: [] };
+  const d = { ...S.doc, hero: null, steps: S.doc.steps.map((s) => ({ title: s.title, text: s.text, badge: s.badge, aiFixed: s.aiFixed, layout: layoutText(s) })), stepPages: null, parts: [], extraParts: [], infoPages: [] };
   try { localStorage.setItem(runKey(), JSON.stringify(d)); } catch { /* storage full: skip */ }
 }
 function loadRun() { try { return JSON.parse(localStorage.getItem(runKey()) || 'null'); } catch { return null; } }
 function restoreInto(d, old) {
   if (!old) return;
   for (const k of ['title', 'series', 'version', 'date', 'about', 'finishedTagline', 'includeAbout', 'includeParts', 'includeFinished', 'usedAI', 'ignoredIssues', 'buildAnyway', 'changes', 'showChanges', 'plain', 'stepsPerPage']) if (old[k] !== undefined) d[k] = old[k];
-  if (old.steps && old.steps.length === d.steps.length) d.steps.forEach((s, i) => { Object.assign(s, { title: old.steps[i].title, text: old.steps[i].text, badge: old.steps[i].badge, aiFixed: old.steps[i].aiFixed }); });
+  const laid = (old.steps || []).some((s) => s.layout); // pages set by hand: this run's, or else the file's own
+  if (old.steps && old.steps.length === d.steps.length) d.steps.forEach((s, i) => { if (laid) { for (const k of ['pageSteps', 'room', 'arrange']) delete s[k]; Object.assign(s, readLayout(old.steps[i].layout)); } Object.assign(s, { title: old.steps[i].title, text: old.steps[i].text, badge: old.steps[i].badge, aiFixed: old.steps[i].aiFixed }); });
 }
 
 // ---------- opening ----------
@@ -192,7 +194,7 @@ function newProject() {
 async function redraw(msg) {
   const b = S.build; if (!b) return;
   // keep wording the user changed
-  for (const d of S.doc.steps) { const st = b.steps.find((s) => s.id === d.modelStep); if (st) { st.savedTitle = d.title !== d.autoTitle ? d.title : ''; st.savedText = d.text !== d.autoText ? d.text : ''; } }
+  for (const d of S.doc.steps) { const st = b.steps.find((s) => s.id === d.modelStep); if (st) { st.savedTitle = d.title !== d.autoTitle ? d.title : ''; st.savedText = d.text !== d.autoText ? d.text : ''; st.savedLayout = layoutText(d); } }
   b.steps = b.steps.filter((s) => s.parts.length || s.addsSub.length);
   busy(true); S.dirty = true;
   const old = S.doc;
@@ -224,7 +226,7 @@ const ops = {
     const lv = new Map(); for (const p of st.parts) { const l = b.level(p, R); if (!lv.has(l)) lv.set(l, []); lv.get(l).push(p); }
     let groups = [...lv.keys()].sort((x, y) => y - x).map((l) => lv.get(l));
     if (groups.length < 2) { const s = [...st.parts].sort((x, y) => b.box(y).lo[2] - b.box(x).lo[2]); groups = [s.slice(0, s.length >> 1), s.slice(s.length >> 1)]; }
-    const nw = groups.map((g, n) => ({ ...st, id: n ? st.id + '_' + n + Math.random().toString(36).slice(2, 5) : st.id, parts: g, label: '', addsSub: n === groups.length - 1 ? st.addsSub : [], subRefs: n === groups.length - 1 ? st.subRefs : [] }));
+    const nw = groups.map((g, n) => ({ ...st, savedLayout: n ? '' : st.savedLayout, id: n ? st.id + '_' + n + Math.random().toString(36).slice(2, 5) : st.id, parts: g, label: '', addsSub: n === groups.length - 1 ? st.addsSub : [], subRefs: n === groups.length - 1 ? st.subRefs : [] }));
     b.steps.splice(i, 1, ...nw); redraw();
   },
   remove(step) {
@@ -357,7 +359,7 @@ let previewTimer = null, previewRun = 0;
 const perPageStatus = () => { if (S.doc) status(`Steps per page: ${perPageLabel(stepsPerPage(S.doc))}${S.doc.stepsPerPage == null ? ' (from Settings)' : ' for this guide'}.`); };
 function schedulePreview() { clearTimeout(previewTimer); previewTimer = setTimeout(preview, 700); }
 /// Says how the guide came out, right under the Steps per page menu.
-const pageNote = () => (S.doc && S.pageCount ? `${perPageLabel(stepsPerPage(S.doc))}${stepsPerPage(S.doc) ? ' per page' : ''}: ${S.pageCount} pages in this guide` : '');
+const pageNote = () => (S.doc && S.pageCount ? `${perPageLabel(stepsPerPage(S.doc))}${stepsPerPage(S.doc) % 9 ? ' per page' : ''}: ${S.pageCount} pages in this guide` : '');
 function showPageNote(text = pageNote()) { const n = $('#perPageNote'); if (n) n.textContent = text; }
 /// A new steps-per-page choice: no typing pause, and the menu says what is happening.
 async function redrawNow() { showPageNote('Updating…'); status('Redrawing the preview…');
@@ -446,6 +448,16 @@ async function saveToModel(asNew = false) {
 }
 
 // ---------- UI ----------
+/** The line above the first step of each page: which steps share it, how many, and how three are arranged. */
+function pageRow(d, pg, n) {
+  const a = d.steps[n].number, z = d.steps[pg.steps[pg.steps.length - 1]].number, opt = (v, l, on) => `<option value="${v}" ${on ? 'selected' : ''}>${l}</option>`;
+  const own = d.steps[n].arrange || '';
+  return `<div class="pagerow"><b>${pg.steps.length > 1 ? `Steps ${a}–${z} share a page` : `Step ${a} has its own page`}</b>
+    <label>Steps on this page <select data-pagesteps="${n}">${opt(0, `Auto${pg.pinned ? '' : ` (${pg.steps.length})`}`, !pg.pinned)}${[1, 2, 3, 4, 5, 6, 7, 8, 9].map((v) => opt(v, v === 9 ? 'As many as fit' : v, pg.pinned && d.steps[n].pageSteps === v)).join('')}</select></label>
+    ${pg.cells === 3 ? `<label>Arrange <select data-arrange="${n}">${opt('', 'Auto', !own)}${ARRANGE.map(([v, l]) => opt(v, l, own === v)).join('')}</select></label>` : ''}</div>`;
+}
+/** A page or step was laid out by hand: redraw at once, and keep it with the run and (when saved) the model. */
+function laidOut(n, change) { change(); S.jumpTo = S.doc.steps[n].modelStep || null; if (S.build) S.dirty = true; saveRun(); renderAll(); redrawNow(); }
 function renderAll() {
   const d = S.doc; const side = $('#side');
   $('#exportBig').textContent = isPlain() ? '⬇ Export PDF…' : '⬇ Export CBS PDF…';
@@ -493,9 +505,12 @@ function renderAll() {
   h.push(`<section class="card"><h3>AI (optional)</h3><label class="chk"><input type="checkbox" id="aiOnConvert" ${localStorage.getItem('ai.onConvert') === '1' ? 'checked' : ''}> Use AI when opening a new file</label>
     <input id="aiNote" placeholder='What should AI fix? (optional, e.g. "shorter step text")'><div class="row"><button data-act="aiall">✨ Reword the whole guide with AI</button><button class="link" data-act="settings">AI settings…</button></div></section>`);
   h.push(`<section class="card"><div class="row"><h3>Steps (${d.steps.length})</h3>${S.build ? `<select id="restep"><option value="">Step size…</option>${Object.entries(STYLES).map(([k, s]) => `<option value="${k}">${s.name}: up to ${s.maxParts} pieces</option>`).join('')}</select>` : ''}</div>`);
+  const pages = stepPages(d);
   d.steps.forEach((s, n) => {
+    const pg = pages.find((p) => p.steps[0] === n);
+    if (pg) h.push(pageRow(d, pg, n));
     h.push(`<div class="step"><div class="row"><span class="num">${s.number}</span><input data-s="${n}" data-k="title" value="${esc(s.title)}">${s.aiFixed ? '✨' : ''}
-      <select data-stepop="${n}"><option value="">⋯</option>${S.build ? '<option value="up">Move step up</option><option value="down">Move step down</option><option value="merge">Merge with next</option><option value="split">Split this step</option>' : ''}<option value="ai">Reword with AI</option><option value="remove">Delete step${S.build ? ' (parts join the step before)' : ''}</option></select></div>
+      <select data-stepop="${n}"><option value="">⋯</option>${S.build ? '<option value="up">Move step up</option><option value="down">Move step down</option><option value="merge">Merge with next</option><option value="split">Split this step</option>' : ''}<optgroup label="Room on the page">${[['0', 'Automatic'], ['2', 'Large'], ['4', 'Full page']].map(([v, l]) => `<option value="room${v}">${roomOf(s) === +v ? '✓ ' : ''}${l}</option>`).join('')}</optgroup><option value="ai">Reword with AI</option><option value="remove">Delete step${S.build ? ' (parts join the step before)' : ''}</option></select></div>
       <textarea data-s="${n}" data-k="text" rows="2">${esc(s.text)}</textarea>`);
     if (S.build) {
       const st = S.build.steps.find((x) => x.id === s.modelStep);
@@ -530,10 +545,13 @@ document.addEventListener('change', (e) => {
   if (t.id === 'restep' && t.value) ops.restep(t.value);
   if (t.dataset.stepop !== undefined && t.value) {
     const s = S.doc.steps[+t.dataset.stepop], v = t.value; t.value = '';
-    if (v === 'ai') aiFix(s);
+    if (v.startsWith('room')) laidOut(S.doc.steps.indexOf(s), () => setRoom(S.doc, S.doc.steps.indexOf(s), +v.slice(4)));
+    else if (v === 'ai') aiFix(s);
     else if (S.build) ops[v](s);
     else if (v === 'remove') { S.doc.steps.splice(+t.dataset.stepop, 1); renderAll(); preview(); saveRun(); }
   }
+  if (t.dataset.pagesteps !== undefined) laidOut(+t.dataset.pagesteps, () => setPageSteps(S.doc, +t.dataset.pagesteps, +t.value));
+  if (t.dataset.arrange !== undefined) laidOut(+t.dataset.arrange, () => { const s = S.doc.steps[+t.dataset.arrange]; if (t.value) s.arrange = t.value; else delete s.arrange; });
   if (t.dataset.move !== undefined && t.value) { const [n, to] = t.value.split('|'); ops.movePart(S.doc.steps[+t.dataset.move], t.dataset.lot, n === 'a', to); }
 });
 document.addEventListener('click', (e) => {
@@ -624,7 +642,8 @@ function openSettings(cloud = null) {
       <p class="sub" id="pcStatus">${st.connected ? `Connected${st.email ? ' as ' + esc(st.email) : ''}.` : 'Not connected. Sign in with Google to use your Brick Checker.'}</p><div id="pcButton"></div>
       <div class="row"><button type="button" data-act="pcConnect">${st.connected ? 'Reconnect' : 'Connect with Google'}</button>${st.url ? '<button type="button" class="link" data-act="pcForget">Disconnect</button>' : ''}</div>`; })()}
     ${`<h3>Branding</h3><label>Tagline<input name="brand.tagline" value="${esc(get('brand.tagline', 'Where all builders belong'))}"></label><label>Address<input name="brand.address" value="${esc(get('brand.address', '461 Central Ave, Highland Park, IL'))}"></label><label>Website<input name="brand.website" value="${esc(get('brand.website', 'centralbricksociety.com'))}"></label>`}
-    <div class="row"><span></span><button value="ok" class="gold">Done</button></div>`;
+    <div class="row">${window.AndroidBridge ? '<button type="button" class="link" id="wnOpen">What\u2019s new</button>' : '<span></span>'}<button value="ok" class="gold">Done</button></div>`;
+  const wn = dlg.querySelector('#wnOpen'); if (wn) wn.onclick = showAllUpdates;
   renderAIOrder();
   dlg.querySelector('#ldrawFolder').onchange = (e) => { S.lib.addFolder(e.target.files); status(`LDraw library: ${S.lib.folder.size} files ready. Reopen the .ldr to use it.`); };
   for (const p of PROVIDERS) {
@@ -741,3 +760,4 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) mode
 await loadColors();
 renderAll();
 status('Open an instructions PDF or a Stud.io / LDraw model to start.');
+showAfterUpdate();

@@ -1,5 +1,5 @@
 // Model build: steps, sub-assemblies, clean-up, step sizes, build check. Mirrors the Mac app.
-import { key, M, parse, splitMPD, Library, color, partNumber } from './ldraw.js?v=20261224094741';
+import { key, M, parse, splitMPD, Library, color, partNumber } from './ldraw.js?v=20261225163050';
 
 let uid = 0;
 const newId = () => 'p' + (++uid) + '_' + Math.random().toString(36).slice(2, 7);
@@ -105,17 +105,18 @@ export class ModelBuild {
 
   rawSteps(name) {
     const f = this.models.get(key(name)); if (!f) return [];
-    const out = [{ parts: [], subs: [], subIdx: [], title: '', text: '' }];
+    const out = [{ parts: [], subs: [], subIdx: [], title: '', text: '', layout: '' }];
     let k = 0;
     for (const l of f.lines) {
       const cur = out[out.length - 1];
-      if (l.t === 'step') out.push({ parts: [], subs: [], subIdx: [], title: '', text: '' });
+      if (l.t === 'step') out.push({ parts: [], subs: [], subIdx: [], title: '', text: '', layout: '' });
       else if (l.t === 'ref') {
         if (this.isModel(l.file)) { cur.subs.push({ file: l.file, m: l.m, c: l.c }); cur.subIdx.push(k); }
         else cur.parts.push({ id: newId(), file: l.file, color: l.c, m: l.m, src: k });
         k++;
       } else if (l.t === 'meta') {
         if (l.s.startsWith('!CBS TITLE ')) cur.title = l.s.slice(11);
+        if (l.s.startsWith('!CBS LAYOUT ')) cur.layout = l.s.slice(12);
         if (l.s.startsWith('!CBS TEXT ')) cur.text = l.s.slice(10);
       }
     }
@@ -145,7 +146,7 @@ export class ModelBuild {
           this.subParts.set(key(h.name), this.flatten(h.name, M.ident(), 16));
           emit(h.name, h.count, depth + 1);
         }
-        this.steps.push({ id: newId(), parts: s.parts, owner: name, subCount: count, addsSub: here, subRefs: s.subIdx, savedTitle: s.title, savedText: s.text, label: '' });
+        this.steps.push({ id: newId(), parts: s.parts, owner: name, subCount: count, addsSub: here, subRefs: s.subIdx, savedTitle: s.title, savedText: s.text, savedLayout: s.layout, label: '' });
       }
     };
     emit(this.mainName, 1, 0);

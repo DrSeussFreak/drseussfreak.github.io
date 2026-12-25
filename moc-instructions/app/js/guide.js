@@ -1,6 +1,7 @@
 // Builds the guide (doc) from a model. rebrickable.js draws it.
-import { key, color, partNumber } from './ldraw.js?v=20261224094741';
-import { Renderer3D } from './render3d.js?v=20261224094741';
+import { readLayout } from './steplayout.js?v=20261225163050';
+import { key, color, partNumber } from './ldraw.js?v=20261225163050';
+import { Renderer3D } from './render3d.js?v=20261225163050';
 
 export const today = () => new Date().toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
 
@@ -150,7 +151,7 @@ export async function docFromModel(b, pics, progress = () => {}) {
     }
     const autoTitle = stepTitle(b, s, n), autoText = stepText(card, !isMain, s.subCount);
     d.steps.push({ number: n + 1, title: s.savedTitle || autoTitle, text: s.savedText || autoText, autoTitle, autoText,
-      parts: card, pic: pics.add(img), callouts: [], badge: !isMain && s.subCount > 1 ? `Build ${s.subCount}x` : '', modelStep: s.id });
+      parts: card, pic: pics.add(img), callouts: [], badge: !isMain && s.subCount > 1 ? `Build ${s.subCount}x` : '', modelStep: s.id, ...readLayout(s.savedLayout) });
   }
   const sb = r.sceneBounds(all.map((p) => ({ ...p, id: p.id + ':s', m: mul(b.rotation(b.wrapper || b.mainName), p.m) })));
   const w = (sb.hi[0] - sb.lo[0]) / 20, dd = (sb.hi[2] - sb.lo[2]) / 20, h = (sb.hi[1] - sb.lo[1]) * 0.04;

@@ -39,6 +39,9 @@ input, textarea, select { width: 100%; font: 14px Barlow, sans-serif; padding: 6
 .issue { border-left: 3px solid #d9822b; padding: 4px 8px; margin: 6px 0; } .issue.warning { border-color: var(--blue); }
 .issue p { margin: 0 0 4px; } .issue .btns { display: flex; flex-wrap: wrap; gap: 6px; } .issue button { padding: 4px 8px; font-size: 12px; }
 .step { border-top: 1px solid var(--line); padding: 8px 0; display: grid; gap: 6px; }
+.pagerow { border-top: 3px solid var(--line); margin-top: 8px; padding: 8px 0 6px; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; font-size: 13px; }
+.pagerow b { flex: 1 0 100%; } .pagerow label { display: flex; align-items: center; gap: 6px; margin: 0; } .pagerow select { width: auto; }
+.pagerow + .step { border-top: 0; }
 .step .num { font: 800 22px "Barlow Condensed", sans-serif; min-width: 28px; }
 .step select[data-stepop] { width: 44px; } .step details summary { color: var(--muted); font-size: 12px; cursor: pointer; }
 .lot { display: flex; align-items: center; gap: 8px; font-size: 12px; margin: 4px 0; } .lot span { flex: 1; } .lot select { width: 130px; font-size: 12px; }
@@ -75,3 +78,13 @@ table.prices td:nth-child(n+2) { text-align: right; white-space: nowrap; }
 .aiorder { justify-content: space-between; margin: 2px 0; } .aiorder button { padding: 2px 10px; margin-left: 4px; }
 .keylinks { gap: 12px; align-items: center; justify-content: flex-start; margin: 2px 0 6px; font-size: 13px; }
 .row[hidden] { display: none; }
+
+/* "What's new" card after an update (Android) */
+#whatsNew { padding: 0; max-width: 460px; max-height: calc(100dvh - 32px); overflow-y: auto; border-top: 5px solid var(--gold); font-size: 16px; }
+#whatsNew[open] { animation: wn-in .25s ease-out; } #whatsNew::backdrop { background: rgba(0,0,0,.6); }
+#whatsNew .wn { padding: 18px 20px 14px; display: grid; gap: 6px; } #whatsNew h2 { margin: 0; font: 800 28px "Barlow Condensed", sans-serif; }
+#whatsNew h3 { margin: 12px 0 6px; font-size: 14px; color: var(--muted); } #whatsNew li { margin: 6px 0; } #whatsNew li::marker { color: #b8924a; }
+#whatsNew button { min-height: 48px; margin-top: 8px; } #whatsNew button.link { margin-top: 0; }
+body.busy #whatsNew button { opacity: 1; pointer-events: auto; }
+@keyframes wn-in { from { transform: translateY(14px); } to { transform: none; } }
+@media (prefers-reduced-motion: reduce) { #whatsNew[open] { animation: none; } }

@@ -1,6 +1,7 @@
 // Writes edited steps back into .ldr / .mpd / .io. Part lines stay untouched except parts a
 // build-check fix moved; step titles/text you changed go in as "0 !CBS TITLE/TEXT" comments.
-import { key } from './ldraw.js?v=20261224094741';
+import { layoutText } from './steplayout.js?v=20261225163050';
+import { key } from './ldraw.js?v=20261225163050';
 
 const oneLine = (s) => String(s).replace(/[\r\n]+/g, ' ');
 const refLines = (body) => body.split(/\r\n|\r|\n/).map((l) => l.trim()).filter((l) => l.startsWith('1 ') || l.startsWith('11 '));
@@ -40,6 +41,7 @@ function section(raw, refs, specs, moved) {
     for (const i of [...s.parts, ...s.subs]) if (i >= 0 && i < refs.length) out.push(moved.has(i) ? retoken(refs[i], moved.get(i).m, moved.get(i).recolored ? moved.get(i).color : null) : refs[i]);
     if (s.title) out.push('0 !CBS TITLE ' + oneLine(s.title));
     if (s.text) out.push('0 !CBS TEXT ' + oneLine(s.text));
+    if (s.layout) out.push('0 !CBS LAYOUT ' + s.layout);
     out.push('0 STEP');
   }
   return out.join('\r\n');
@@ -56,7 +58,7 @@ export function rewrite(text, b, doc) {
       const specs = mine.map((st) => {
         const d = doc.steps.find((x) => x.modelStep === st.id);
         return { parts: st.parts.map((p) => p.src), subs: st.subRefs || [],
-          title: d && d.title !== d.autoTitle ? d.title : '', text: d && d.text !== d.autoText ? d.text : '' };
+          title: d && d.title !== d.autoTitle ? d.title : '', text: d && d.text !== d.autoText ? d.text : '', layout: d ? layoutText(d) : '' };
       });
       const moved = new Map(); for (const st of mine) for (const p of st.parts) if (p.edited) moved.set(p.src, p);
       body = section(sec.body, refLines(sec.body), specs, moved);
