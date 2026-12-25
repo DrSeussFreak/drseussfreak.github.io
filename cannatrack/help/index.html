@@ -1,0 +1,325 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>CannaTrack Help</title>
+  <meta name="description" content="How to use CannaTrack: logging purchases, planning infusions, tracking inventory, importing, syncing, encryption and the app lock.">
+  <link rel="icon" href="/assets/apps/cannatrack-health-icon.png">
+  <link rel="stylesheet" href="/assets/site.css">
+  <style>
+    .wrap { max-width: 1080px; }
+    .help { display: grid; grid-template-columns: 230px minmax(0, 1fr); gap: 36px; padding-top: 24px; }
+    .side { position: sticky; top: 16px; align-self: start; max-height: calc(100vh - 32px); overflow: auto; font-size: 16px; }
+    .side h2 { font-size: 14px; margin: 18px 0 4px; color: var(--muted); }
+    .side ul { list-style: none; margin: 0; padding: 0; }
+    .side li a { display: block; padding: 5px 10px; border-radius: 8px; text-decoration: none; }
+    .side li a:hover { background: var(--card); }
+    .side li a[aria-current] { background: var(--green); color: var(--ink); font-weight: 700; }
+    #q { width: 100%; font: inherit; padding: 9px 12px; margin-bottom: 10px; border: 1px solid var(--muted); border-radius: 10px; background: var(--card); color: var(--text); }
+    .menu { display: none; }
+    article h1, #results h1 { font-size: 36px; margin: 0 0 12px; }
+    article h2 { font-size: 24px; scroll-margin-top: 16px; }
+    article:focus { outline: none; }
+    article + article { margin-top: 56px; }
+    .js article + article { margin-top: 0; }
+    .toc { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 12px 18px; margin: 0 0 20px; display: inline-block; font-size: 16px; }
+    .toc ul { margin: 4px 0 0; padding-left: 20px; }
+    .scroll { overflow-x: auto; margin: 16px 0; }
+    table { border-collapse: collapse; width: 100%; background: var(--card); font-size: 16px; }
+    th, td { border: 1px solid var(--line); padding: 9px 12px; text-align: left; vertical-align: top; }
+    code { background: var(--card); border: 1px solid var(--line); border-radius: 5px; padding: 1px 5px; font-size: .9em; }
+    .warn { background: var(--card); border-left: 6px solid var(--yellow); border-radius: 10px; padding: 12px 16px; }
+    .pager { display: flex; justify-content: space-between; gap: 16px; margin-top: 36px; padding-top: 16px; border-top: 1px solid var(--line); }
+    #results a { display: block; font-weight: 700; }
+    #results li { margin-bottom: 14px; }
+    #results ul { list-style: none; padding: 0; }
+    [hidden] { display: none !important; }
+    @media (max-width: 760px) {
+      .help { display: block; padding-top: 16px; }
+      .side { position: static; max-height: none; margin-bottom: 24px; }
+      .js .menu { display: block; width: 100%; font: inherit; font-weight: 700; text-align: left; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); color: var(--text); }
+      .js .side:not(.open) .pages { display: none; }
+      .side li a { padding: 9px 10px; }
+      article h1, #results h1 { font-size: 30px; }
+    }
+  </style>
+</head>
+<body>
+  <header class="top">
+    <div class="wrap">
+      <a class="brand" href="/"><img src="/assets/brand/icon-256.png" alt="DrSeussFreak Inc. home"><span>DrSeussFreak Inc.</span></a>
+      <nav><a href="/cannatrack/">CannaTrack</a><a href="/cannatrack/app/">Web app</a><a href="/cannatrack/privacy/">Privacy</a></nav>
+    </div>
+  </header>
+
+  <div class="wrap help">
+    <aside class="side">
+      <input id="q" type="search" placeholder="Search help" aria-label="Search help" hidden>
+      <button class="menu" type="button" aria-expanded="false">All help pages</button>
+      <nav class="pages" aria-label="Help pages">
+<ul><li><a href="#Home">Home</a></li></ul>
+<h2>Start</h2><ul><li><a href="#Getting-started">Getting started</a></li><li><a href="#Whats-new">What's new</a></li></ul>
+<h2>Use</h2><ul><li><a href="#Purchases">Purchases</a></li><li><a href="#Infusions">Infusions</a></li><li><a href="#Inventory-and-on-hand">Inventory and on hand</a></li><li><a href="#How-the-numbers-work">How the numbers work</a></li></ul>
+<h2>Your data</h2><ul><li><a href="#Sync-and-encryption">Sync and encryption</a></li><li><a href="#Import-export-and-backup">Import, export and backup</a></li><li><a href="#App-lock-name-and-icon">App lock, name and icon</a></li></ul>
+<h2>Settings and help</h2><ul><li><a href="#Customize-and-appearance">Customize and appearance</a></li><li><a href="#Troubleshooting">Troubleshooting</a></li></ul>
+      </nav>
+    </aside>
+    <main>
+      <section id="results" aria-live="polite" hidden></section>
+<article id="Home" data-title="Home" tabindex="-1">
+<h1>CannaTrack</h1>
+<p>CannaTrack is a private log for adults who use medical cannabis. It keeps track of what you buy, helps you work out capsules, tinctures and edibles you make, and shows what you have left.</p>
+<p>It runs on Android, Mac and the web, and your devices stay in sync through your own Google Drive. This guide describes version 1.6.3 on Android and Mac, and 1.6.1 on the web.</p>
+<h2 id="Home--what-it-does">What it does</h2>
+<ul><li><strong>Purchases:</strong> log each dispensary visit with the product, strain, size, potency and terpenes. On Android and Mac you can fill the form in from a photo of the label.</li><li><strong>Infusions:</strong> plan capsules, tinctures, butters, oils and baked goods. CannaTrack works out the total THC, mg per serving and how much coconut oil to use.</li><li><strong>Inventory:</strong> see how many capsules, gummies or slices are left, and log each use.</li><li><strong>On hand:</strong> see how much concentrate remains after what your infusions have used.</li><li><strong>Privacy:</strong> an optional app lock, end-to-end encryption, and a choice of 17 names and 23 icons.</li></ul>
+<h2 id="Home--start-here">Start here</h2>
+<ol><li><a href="#Getting-started">Install the app and sign in</a>.</li><li><a href="#Purchases">Add your first purchase</a>, or <a href="#Import-export-and-backup">import the notes you already have</a>.</li><li><a href="#Infusions">Plan an infusion</a>.</li><li>Turn on <a href="#App-lock-name-and-icon">the app lock</a> or <a href="#Sync-and-encryption">encryption</a> if you want them.</li></ol>
+<h2 id="Home--find-a-page">Find a page</h2>
+<div class="scroll" tabindex="0"><table><thead><tr><th>I want to…</th><th>Page</th></tr></thead><tbody><tr><td>Join the Android test</td><td><a href="#Getting-started">Getting started</a></td></tr><tr><td>Fill in a purchase from a label photo</td><td><a href="#Purchases">Purchases</a></td></tr><tr><td>Work out coconut oil for capsules</td><td><a href="#Infusions">Infusions</a></td></tr><tr><td>Find the strength of infused butter</td><td><a href="#Infusions--cooking-calculator">Infusions</a></td></tr><tr><td>See the exact formulas</td><td><a href="#How-the-numbers-work">How the numbers work</a></td></tr><tr><td>Log a capsule or correct a count</td><td><a href="#Inventory-and-on-hand">Inventory and on hand</a></td></tr><tr><td>Bring in a spreadsheet or old notes</td><td><a href="#Import-export-and-backup">Import, export and backup</a></td></tr><tr><td>Hide the app or lock it</td><td><a href="#App-lock-name-and-icon">App lock, name and icon</a></td></tr><tr><td>Add my own fields or categories</td><td><a href="#Customize-and-appearance">Customize and appearance</a></td></tr><tr><td>Fix a problem</td><td><a href="#Troubleshooting">Troubleshooting</a></td></tr></tbody></table></div>
+<p>CannaTrack is a personal record. It doesn't sell or link to products, and it isn't medical advice. Talk to your doctor about dosing.</p>
+<nav class="pager" aria-label="Previous and next page"><span></span><a href="#Getting-started">Getting started →</a></nav>
+</article>
+
+<article id="Getting-started" data-title="Getting started" tabindex="-1">
+<h1>Getting started</h1><nav class="toc" aria-label="On this page"><strong>On this page</strong><ul><li><a href="#Getting-started--get-the-app">Get the app</a></li><li><a href="#Getting-started--sign-in">Sign in</a></li><li><a href="#Getting-started--find-your-way-around">Find your way around</a></li></ul></nav>
+<h2 id="Getting-started--get-the-app">Get the app</h2>
+<div class="scroll" tabindex="0"><table><thead><tr><th>Device</th><th>How to get it</th></tr></thead><tbody><tr><td>Android 8.0 or newer</td><td>CannaTrack is in closed testing on Google Play. Join the <a href="https://groups.google.com/g/cannatracker">tester group</a>, then <a href="https://play.google.com/apps/testing/com.drseussfreakinc.cannatrack">opt in</a> with the same Google account and install it from Google Play.</td></tr><tr><td>Any computer or phone with a browser</td><td>Open the <a href="https://drseussfreak.github.io/cannatrack/app/">web app</a>.</td></tr><tr><td>Mac</td><td>There is no public download yet. Email <a href="mailto:drseussfreak@gmail.com">drseussfreak@gmail.com</a> to ask about it.</td></tr></tbody></table></div>
+<p>The three versions share the same screens and data. These are the differences:</p>
+<div class="scroll" tabindex="0"><table><thead><tr><th></th><th>Android</th><th>Mac</th><th>Web</th></tr></thead><tbody><tr><td>Read a label from a photo</td><td>Yes, with the camera or a saved photo</td><td>Yes, from a saved photo</td><td>No</td></tr><tr><td>What's new card after an update</td><td>Yes</td><td>Yes</td><td>No</td></tr><tr><td>Match your wallpaper colours</td><td>Yes, on Android 12 or newer</td><td>No</td><td>No</td></tr><tr><td>Stays signed in</td><td>Until you sign out</td><td>Until you sign out</td><td>Remembers you, but asks for one click to reconnect when you reopen it or about every hour</td></tr></tbody></table></div>
+<h2 id="Getting-started--sign-in">Sign in</h2>
+<ol><li>Open CannaTrack and sign in with Google.</li><li>Allow access to Google Drive. The app can see only the files it creates and any folder you pick for it.</li><li>If the app asks where to save, choose one of these:<ul><li><strong>Pick App Backups in Google Drive</strong> if you already have an App Backups folder.</li><li><strong>Make a new App Backups</strong> if you don't have one.</li></ul></li></ol>
+<p>New accounts start empty. Use the same Google account on each device to see the same data.</p>
+<h2 id="Getting-started--find-your-way-around">Find your way around</h2>
+<p>The app has three tabs:</p>
+<ul><li><strong>Purchases</strong> lists what you bought.</li><li><strong>Infusions</strong> has three parts: Infusions, Inventory and On hand.</li><li><strong>Settings</strong> has your account, name and icon, app lock, sync, encryption, backup and appearance.</li></ul>
+<p>On a shared computer, sign out when you finish with the web app.</p>
+<nav class="pager" aria-label="Previous and next page"><a href="#Home">← Home</a><a href="#Whats-new">What's new →</a></nav>
+</article>
+
+<article id="Whats-new" data-title="What's new" tabindex="-1">
+<h1>What's new</h1>
+<p>After an update, the Android and Mac apps show a card with the main changes.</p>
+<div class="scroll" tabindex="0"><table><thead><tr><th>Version</th><th>Date</th><th>Changes</th></tr></thead><tbody><tr><td><strong>1.6.3</strong></td><td>December 24, 2026</td><td>What's new card on Android and Mac</td></tr><tr><td><strong>1.6.2</strong></td><td>December 23, 2026</td><td>Backups go only in App Backups/CannaTrack</td></tr><tr><td><strong>1.6.1</strong></td><td>December 11, 2026</td><td>Original logo in Settings, 23 icons, and the Mac icon stays when the app is closed</td></tr><tr><td><strong>1.6.0</strong></td><td>December 11, 2026</td><td>15 more icons, 16 alternate names, and custom lock times</td></tr><tr><td><strong>1.5.5</strong></td><td>December 11, 2026</td><td>Unlock with any method the device has</td></tr><tr><td><strong>1.5.4</strong></td><td>December 11, 2026</td><td>Choose the name and icon separately, and more PIN options</td></tr><tr><td><strong>1.5.3</strong></td><td>December 10, 2026</td><td>App lock is optional, and the CannaTrack name and icon are the default</td></tr><tr><td><strong>1.5.2</strong></td><td>December 9, 2026</td><td>Time picker for logging uses</td></tr><tr><td><strong>1.5.1</strong></td><td>December 9, 2026</td><td>Password or PIN, device unlock, and other app icons</td></tr><tr><td><strong>1.5.0</strong></td><td>December 9, 2026</td><td>PIN lock</td></tr><tr><td><strong>1.4.10</strong></td><td>December 7, 2026</td><td>Pick the App Backups folder with Google's folder picker</td></tr><tr><td><strong>1.4.9</strong></td><td>December 7, 2026</td><td>Data moves to App Backups/CannaTrack</td></tr><tr><td><strong>1.4.8</strong></td><td>December 1, 2026</td><td>Feedback card in Settings</td></tr><tr><td><strong>1.4.7</strong></td><td>November 25, 2026</td><td>Coconut oil amount can set the capsule count</td></tr><tr><td><strong>1.4.6</strong></td><td>November 24, 2026</td><td>Export an infusion summary in 8 formats</td></tr></tbody></table></div>
+<p>New versions reach Google Play testers after Google's review, so Android may be a version or two behind. The web app is on 1.6.1.</p>
+<nav class="pager" aria-label="Previous and next page"><a href="#Getting-started">← Getting started</a><a href="#Purchases">Purchases →</a></nav>
+</article>
+
+<article id="Purchases" data-title="Purchases" tabindex="-1">
+<h1>Purchases</h1><nav class="toc" aria-label="On this page"><strong>On this page</strong><ul><li><a href="#Purchases--add-a-purchase">Add a purchase</a></li><li><a href="#Purchases--what-you-can-record">What you can record</a></li><li><a href="#Purchases--find-a-purchase">Find a purchase</a></li><li><a href="#Purchases--edit-or-delete">Edit or delete</a></li></ul></nav>
+<h2 id="Purchases--add-a-purchase">Add a purchase</h2>
+<ol><li>On the Purchases tab, choose <strong>Add purchase</strong>.</li><li>Fill in the form. Only the product name is required, along with a date and quantity that are already set for you.</li><li>Choose <strong>Save</strong>, or <strong>Save &amp; add another</strong> to keep going.</li></ol>
+<p>There are quicker ways to fill in the form:</p>
+<ul><li><strong>Fill in from a photo of the label</strong> (Android and Mac). The app reads the label on your device, shows what it found, and asks for anything missing. The photo isn't kept.</li><li><strong>Copy details from a past purchase.</strong></li><li><strong>Buy again</strong>, the circular arrow on a purchase in the list.</li><li><strong>Add to this day</strong>, next to a date in the list.</li></ul>
+<p>When you enter a strain you've bought before, the app fills in its strain type and terpenes from the earlier purchase. You can change them.</p>
+<h2 id="Purchases--what-you-can-record">What you can record</h2>
+<div class="scroll" tabindex="0"><table><thead><tr><th>Section</th><th>Fields</th></tr></thead><tbody><tr><td>Purchase</td><td>Date, quantity, product, brand, category, strain or flavor, lineage, strain type, size, grams per unit</td></tr><tr><td>Potency</td><td>THC, THCa, CBD, CBDa, CBG, CBGa, CBN, CBC and THCv, each in % or mg, plus totals</td></tr><tr><td>Terpenes</td><td>Tap each one, most prominent first, and enter the total %</td></tr><tr><td>Package label</td><td>Manufactured, packaged, lab tested and use-by dates, lab, extraction, package tag</td></tr><tr><td>Other</td><td>Price per unit, dispensary, notes, and <a href="#Customize-and-appearance">your own fields</a></td></tr></tbody></table></div>
+<p>Total THC and total cannabinoids fill in from the potency rows. Type your own value to use the label's number, or clear the field to go back to the calculated one. See <a href="#How-the-numbers-work">How the numbers work</a>.</p>
+<p>For RSO, FSHO, distillate and other concentrates, enter <strong>grams per unit</strong>. The app needs it to track what's <a href="#Inventory-and-on-hand">on hand</a>.</p>
+<h2 id="Purchases--find-a-purchase">Find a purchase</h2>
+<ul><li><strong>Search</strong> by product, strain, brand or notes.</li><li><strong>Filter</strong> by year, product type, strain type or brand. The list starts on the latest year that has purchases.</li><li><strong>Sort</strong> by newest, oldest, product, strain, highest THC or most bought.</li></ul>
+<p>The totals above the list show visits, items, grams of concentrate and labeled THC for the purchases that match your filters.</p>
+<h2 id="Purchases--edit-or-delete">Edit or delete</h2>
+<p>Open a purchase to change it, export it as Markdown, or delete it. If an infusion used that purchase, the infusion keeps its numbers but loses the link.</p>
+<nav class="pager" aria-label="Previous and next page"><a href="#Whats-new">← What's new</a><a href="#Infusions">Infusions →</a></nav>
+</article>
+
+<article id="Infusions" data-title="Infusions" tabindex="-1">
+<h1>Infusions</h1><nav class="toc" aria-label="On this page"><strong>On this page</strong><ul><li><a href="#Infusions--plan-an-infusion">Plan an infusion</a></li><li><a href="#Infusions--capsules-and-coconut-oil">Capsules and coconut oil</a></li><li><a href="#Infusions--other-ingredients">Other ingredients</a></li><li><a href="#Infusions--cooking-calculator">Cooking calculator</a></li><li><a href="#Infusions--export-a-summary">Export a summary</a></li></ul></nav>
+<p>An infusion is anything you make: a capsule blend, tincture, butter, oil, gummies, cookies, brownies, cake or another type you add.</p>
+<h2 id="Infusions--plan-an-infusion">Plan an infusion</h2>
+<ol><li>On the Infusions tab, choose <strong>New infusion</strong> and pick what you're making.</li><li>Add ingredients:<ul><li><strong>Add from stash</strong> uses a concentrate you bought. You can add all of it or just some.</li><li><strong>Add manually</strong> takes a name, grams and THC %.</li><li><strong>Add from an infusion</strong> uses something you made earlier, such as cannabutter in cookies.</li></ul></li><li>Enter a <strong>target mg THC per serving</strong>, the number you made, or both.</li><li>Save it as <strong>Planned</strong>. Planned infusions reserve their concentrate.</li><li>When it's done, mark it <strong>Made</strong> and enter how many it made. It then appears in <a href="#Inventory-and-on-hand">Inventory</a>.</li></ol>
+<p>If an ingredient has no THC value, the app says so and leaves it out of the totals.</p>
+<h2 id="Infusions--capsules-and-coconut-oil">Capsules and coconut oil</h2>
+<p>For capsules, CannaTrack works out the virgin coconut oil from the capsule count, in mL, tablespoons and cups.</p>
+<ul><li>Your capsule count stays as you typed it. Other ingredients with an amount such as &quot;1 tbsp&quot; or &quot;5 g&quot; take room from the oil.</li><li>You can type the oil amount instead, and the capsule count follows it.</li><li><strong>Use calculated</strong> goes back to the worked-out amount.</li></ul>
+<h2 id="Infusions--other-ingredients">Other ingredients</h2>
+<p>Add lecithin, gelatin, flavoring and anything else that contains no THC.</p>
+<ul><li>Lecithin starts at a standard ratio of 1 tablespoon per cup. Type your own amount to change it, or choose <strong>Use standard</strong> to go back.</li><li>Tap mL, tsp, tbsp or cup to convert an amount.</li><li>An amount the app can't measure, such as &quot;3 packets&quot;, is kept but not counted.</li></ul>
+<h2 id="Infusions--cooking-calculator">Cooking calculator</h2>
+<p>For everything except capsules, enter the base and its amount, such as &quot;1 cup&quot; of butter. &quot;2 sticks&quot; works too.</p>
+<ul><li><strong>Infusion efficiency</strong> is how much THC ends up in the butter or oil. If you leave it blank, the app uses 100%, which will usually overstate the strength.</li><li>The calculator shows the strength per cup, tablespoon, teaspoon and mL.</li><li><strong>Using it in a recipe:</strong> enter the mg you want per serving and the number of servings, and the app tells you how much of the infused base to use.</li></ul>
+<h2 id="Infusions--export-a-summary">Export a summary</h2>
+<p>Open a saved infusion and choose <strong>Export</strong> for a one-page summary as PDF, Word, web page, plain text, Markdown, spreadsheet, JSON or YAML.</p>
+<p>To stop the screen from dimming while you cook, turn on <strong>Keep the screen on while an infusion is open</strong> in Settings, under Appearance.</p>
+<p>These numbers are estimates based on what you enter. They can't tell you how evenly a batch is mixed or how strong a serving really is.</p>
+<nav class="pager" aria-label="Previous and next page"><a href="#Purchases">← Purchases</a><a href="#Inventory-and-on-hand">Inventory and on hand →</a></nav>
+</article>
+
+<article id="Inventory-and-on-hand" data-title="Inventory and on hand" tabindex="-1">
+<h1>Inventory and on hand</h1>
+<p>Both are on the Infusions tab. <strong>Inventory</strong> counts things you've made. <strong>On hand</strong> counts concentrate you've bought.</p>
+<h2 id="Inventory-and-on-hand--inventory">Inventory</h2>
+<p>An infusion appears here once it's marked Made and has a count.</p>
+<div class="scroll" tabindex="0"><table><thead><tr><th>Button</th><th>What it does</th></tr></thead><tbody><tr><td><strong>Use 1</strong></td><td>Logs one serving now</td></tr><tr><td><strong>Use…</strong></td><td>Logs any number of servings, with a date, time and note</td></tr><tr><td><strong>Count</strong></td><td>Sets how many are left</td></tr></tbody></table></div>
+<p>Count is for when the app and the jar don't agree. The difference is logged as an adjustment, so your history stays as it was.</p>
+<p>Infusions under <strong>Made, but not counted yet</strong> need a count before you can track them. <strong>Show used up</strong> lists the finished ones.</p>
+<p><strong>History</strong> groups your uses by day, with the THC total for each day. Open an entry to change or delete it.</p>
+<h2 id="Inventory-and-on-hand--on-hand">On hand</h2>
+<p>This lists every purchase in the RSO, FSHO, Distillate and Concentrate categories, less the amount used in infusions.</p>
+<ul><li><strong>Made</strong> infusions have used their concentrate.</li><li><strong>Planned</strong> infusions reserve it until you mark them Made. A warning appears if your plans need more than you have.</li><li>If you used some another way, open the purchase and turn on <strong>Used up</strong> to hide it from this list.</li></ul>
+<p>A purchase needs <strong>grams per unit</strong> for its amount to be right.</p>
+<nav class="pager" aria-label="Previous and next page"><a href="#Infusions">← Infusions</a><a href="#How-the-numbers-work">How the numbers work →</a></nav>
+</article>
+
+<article id="How-the-numbers-work" data-title="How the numbers work" tabindex="-1">
+<h1>How the numbers work</h1>
+<div class="scroll" tabindex="0"><table><thead><tr><th>Number</th><th>How it's worked out</th></tr></thead><tbody><tr><td>Total THC %</td><td>THC + 0.877 × THCa, because THCa loses weight when heat turns it into THC</td></tr><tr><td>Total cannabinoids per unit</td><td>Every cannabinoid in mg, plus each one in % × grams per unit</td></tr><tr><td>THC in an ingredient</td><td>Grams × 1,000 × THC %</td></tr><tr><td>THC in an infusion</td><td>The sum of its ingredients × infusion efficiency (100% if blank)</td></tr><tr><td>THC per serving</td><td>THC in the infusion ÷ servings made</td></tr><tr><td>Suggested servings</td><td>THC in the infusion ÷ target mg, rounded down</td></tr><tr><td>Capsule fill</td><td>(Capsules ÷ 30) × 23 mL</td></tr><tr><td>Coconut oil for capsules</td><td>Capsule fill − other ingredients</td></tr><tr><td>Standard lecithin</td><td>1 tbsp per cup of capsule fill or base</td></tr></tbody></table></div>
+<p>A total you type in from the label replaces the calculated one.</p>
+<h2 id="How-the-numbers-work--example-60-capsules">Example: 60 capsules</h2>
+<p>You combine 2 g of RSO at 75% THC with 1 g of distillate at 90% THC.</p>
+<ol><li>RSO: 2 × 1,000 × 75% = 1,500 mg.</li><li>Distillate: 1 × 1,000 × 90% = 900 mg.</li><li>Total: 2,400 mg, so 60 capsules hold <strong>40 mg each</strong>.</li><li>Capsule fill: (60 ÷ 30) × 23 = 46 mL.</li><li>Lecithin at the standard ratio: about 2.9 mL.</li><li>Coconut oil: about <strong>43.1 mL</strong>, or 2.9 tablespoons.</li></ol>
+<h2 id="How-the-numbers-work--measures">Measures</h2>
+<p>The app uses US kitchen measures: 1 cup is 236.6 mL, 1 tablespoon is 14.8 mL and 1 teaspoon is 4.9 mL. A stick of butter is half a cup. When an ingredient that isn't THC is given in grams, 1 g counts as about 1 mL.</p>
+<nav class="pager" aria-label="Previous and next page"><a href="#Inventory-and-on-hand">← Inventory and on hand</a><a href="#Sync-and-encryption">Sync and encryption →</a></nav>
+</article>
+
+<article id="Sync-and-encryption" data-title="Sync and encryption" tabindex="-1">
+<h1>Sync and encryption</h1><nav class="toc" aria-label="On this page"><strong>On this page</strong><ul><li><a href="#Sync-and-encryption--where-your-data-is">Where your data is</a></li><li><a href="#Sync-and-encryption--how-sync-works">How sync works</a></li><li><a href="#Sync-and-encryption--end-to-end-encryption">End-to-end encryption</a></li></ul></nav>
+<h2 id="Sync-and-encryption--where-your-data-is">Where your data is</h2>
+<p>Your data is on your devices and in one file in your own Google Drive: <code>App Backups/CannaTrack/cannatrack-data.json</code>. There is no CannaTrack server, and DrSeussFreak Inc. never receives your data.</p>
+<h2 id="Sync-and-encryption--how-sync-works">How sync works</h2>
+<ul><li>The app syncs when it opens, a few seconds after each change, and every 5 minutes. <strong>Sync now</strong> is in Settings.</li><li>You can keep working offline. Changes go up when you're connected again.</li><li>If two devices change the same item, the changes are combined field by field.</li><li>Deleting something on one device deletes it on the others.</li></ul>
+<p>Don't rename or edit the file in Drive.</p>
+<h2 id="Sync-and-encryption--end-to-end-encryption">End-to-end encryption</h2>
+<p>Encryption is off until you turn it on. When it's on, your data is scrambled with AES-256 on your devices and in Drive, and Google can't read it.</p>
+<p><strong>Turn it on</strong></p>
+<ol><li>Update CannaTrack on all your devices. Older versions can't read encrypted data.</li><li>In Settings, under <strong>Privacy &amp; encryption</strong>, choose <strong>Turn on…</strong></li><li>Choose a passphrase of at least 8 characters.</li><li>Save the recovery key somewhere safe, such as a password manager. It's shown only once.</li><li>Enter the passphrase once on each of your other devices.</li></ol>
+<p class="warn"><strong>If you lose both the passphrase and the recovery key, your data can't be recovered by anyone, including DrSeussFreak Inc.</strong></p>
+<p>A lock in the top bar shows that encryption is on. If it's red, this device still needs the passphrase.</p>
+<p>In the same place you can change the passphrase, make a new recovery key (the old one stops working), or turn encryption off.</p>
+<p>Files you export aren't encrypted, so keep them somewhere private.</p>
+<nav class="pager" aria-label="Previous and next page"><a href="#How-the-numbers-work">← How the numbers work</a><a href="#Import-export-and-backup">Import, export and backup →</a></nav>
+</article>
+
+<article id="Import-export-and-backup" data-title="Import, export and backup" tabindex="-1">
+<h1>Import, export and backup</h1><nav class="toc" aria-label="On this page"><strong>On this page</strong><ul><li><a href="#Import-export-and-backup--export">Export</a></li><li><a href="#Import-export-and-backup--import-or-restore">Import or restore</a></li><li><a href="#Import-export-and-backup--before-a-big-change">Before a big change</a></li></ul></nav>
+<p>Your data is already saved in your Google Drive. The tools here make extra copies or bring in records from somewhere else. They're in Settings, under <strong>Backup &amp; data</strong>.</p>
+<h2 id="Import-export-and-backup--export">Export</h2>
+<div class="scroll" tabindex="0"><table><thead><tr><th>Export</th><th>Good for</th></tr></thead><tbody><tr><td><strong>Backup (.json)</strong></td><td>A full copy you can restore</td></tr><tr><td><strong>Purchases (.csv)</strong></td><td>Opening your purchases in a spreadsheet</td></tr><tr><td><strong>Markdown</strong></td><td>Readable notes. Export everything, or just purchases, infusions, concentrates on hand or inventory history. Importing the file brings its data back exactly.</td></tr></tbody></table></div>
+<p>You can also export a single purchase or infusion from its own screen. Exported files aren't encrypted.</p>
+<h2 id="Import-export-and-backup--import-or-restore">Import or restore</h2>
+<ol><li>Choose <strong>Restore / import…</strong> and pick a file.</li><li>Check the preview. It shows how many purchases and infusions are new, and how many you already have.</li><li>Choose <strong>Import</strong>.</li></ol>
+<p>Nothing is added until you confirm, and duplicates are skipped. Restoring a backup merges it with what you have and keeps the newer changes.</p>
+<p><strong>Files you can import:</strong> Excel (.xlsx), Numbers and Google Sheets exports, OpenDocument (.ods, .odt), Word (.docx), RTF, Markdown, CSV, TSV, XML, HTML, JSON and plain text, along with CannaTrack's own backups and Markdown.</p>
+<p>For a spreadsheet, give each column a clear heading, such as Date, Product, Strain or THC.</p>
+<h2 id="Import-export-and-backup--before-a-big-change">Before a big change</h2>
+<p>Export a backup first if you're about to import a large file, delete many entries or remove a custom field.</p>
+<nav class="pager" aria-label="Previous and next page"><a href="#Sync-and-encryption">← Sync and encryption</a><a href="#App-lock-name-and-icon">App lock, name and icon →</a></nav>
+</article>
+
+<article id="App-lock-name-and-icon" data-title="App lock, name and icon" tabindex="-1">
+<h1>App lock, name and icon</h1>
+<p>These are set separately on each device and don't sync.</p>
+<h2 id="App-lock-name-and-icon--app-lock">App lock</h2>
+<p>The lock is off until you turn it on in Settings, under <strong>App lock</strong>. Choose one of these:</p>
+<ul><li><strong>PIN:</strong> 4 to 32 digits.</li><li><strong>Password:</strong> 4 to 128 characters.</li></ul>
+<p>You can also unlock with what your device already uses. Your PIN or password always works too.</p>
+<div class="scroll" tabindex="0"><table><thead><tr><th>Device</th><th>Also unlocks with</th></tr></thead><tbody><tr><td>Android</td><td>Face, fingerprint, iris, or your phone's PIN, pattern or password, depending on the phone</td></tr><tr><td>Mac</td><td>Touch ID, Apple Watch or your Mac password, depending on the Mac</td></tr><tr><td>Web</td><td>Your device's own sign-in, if the browser supports it</td></tr></tbody></table></div>
+<p><strong>Options</strong></p>
+<ul><li><strong>When to lock again:</strong> right away, a preset time up to 8 hours, or your own time from 1 second to 24 hours.</li><li><strong>Shuffle the number pad:</strong> the digits move each time.</li><li><strong>Unlock as soon as the PIN is complete:</strong> no need to press Unlock. The lock screen then shows how many digits your PIN has.</li></ul>
+<p>After 5 wrong tries in a row you wait 30 seconds. The wait doubles with each further miss, up to 15 minutes.</p>
+<p><strong>Forgot it?</strong> Choose <strong>Forgot PIN?</strong> or <strong>Forgot password?</strong> on the lock screen and sign in with the same Google account. Your data isn't affected.</p>
+<p>The lock keeps people out of the app. To protect the data itself, turn on <a href="#Sync-and-encryption">encryption</a> as well.</p>
+<h2 id="App-lock-name-and-icon--name-and-icon">Name and icon</h2>
+<p>In Settings, under <strong>Name and icon</strong>, choose from 17 names and 23 icons, such as &quot;Planner&quot; with a plain icon. You can mix any name with any icon.</p>
+<div class="scroll" tabindex="0"><table><thead><tr><th>Device</th><th>What changes</th></tr></thead><tbody><tr><td>Android</td><td>The name and icon in the app list. <strong>Your own name</strong> adds a home-screen shortcut with any name you type.</td></tr><tr><td>Mac</td><td>The Dock and Finder icon, open or closed, and the window title. Finder still shows the name CannaTrack.</td></tr><tr><td>Web</td><td>The browser tab's icon and title</td></tr></tbody></table></div>
+<p>On Android, the icon may disappear from your home screen after a change. Add it again from the app list.</p>
+<p>A different name doesn't hide the app everywhere. Android's settings and Google Play can still show it as CannaTrack.</p>
+<nav class="pager" aria-label="Previous and next page"><a href="#Import-export-and-backup">← Import, export and backup</a><a href="#Customize-and-appearance">Customize and appearance →</a></nav>
+</article>
+
+<article id="Customize-and-appearance" data-title="Customize and appearance" tabindex="-1">
+<h1>Customize and appearance</h1>
+<h2 id="Customize-and-appearance--customize">Customize</h2>
+<p>These settings are under <strong>Customize</strong> and sync to your other devices.</p>
+<ul><li><strong>Lists:</strong> change the categories, strain types, infusion types, other ingredients and terpenes the app offers. Renaming an item also changes it on the entries that use it. Removing one leaves those entries as they are.</li><li><strong>Purchase form fields:</strong> hide the ones you don't use. Values already saved are kept.</li><li><strong>Custom fields:</strong> add your own, such as Batch, Effects or Rating. A field can be text, a number, yes / no, or a list of choices.</li></ul>
+<p>If you delete a custom field, its values stay in your data but no longer show anywhere. Export a backup first if you might want them.</p>
+<p><strong>Reset to the default list</strong> undoes your changes to a list.</p>
+<h2 id="Customize-and-appearance--appearance">Appearance</h2>
+<p>These are saved on each device.</p>
+<ul><li><strong>Mode:</strong> dark (the default), light or system.</li><li><strong>Pure black dark mode</strong>, which saves battery on OLED screens.</li><li><strong>Colour theme:</strong> 12 presets, or your own colour as a hex code.</li><li><strong>Match my wallpaper</strong>, on Android 12 or newer.</li><li><strong>Keep the screen on while an infusion is open</strong>, which is off by default.</li></ul>
+<nav class="pager" aria-label="Previous and next page"><a href="#App-lock-name-and-icon">← App lock, name and icon</a><a href="#Troubleshooting">Troubleshooting →</a></nav>
+</article>
+
+<article id="Troubleshooting" data-title="Troubleshooting" tabindex="-1">
+<h1>Troubleshooting</h1>
+<div class="scroll" tabindex="0"><table><thead><tr><th>What you see</th><th>What to do</th></tr></thead><tbody><tr><td><strong>Sign in again to sync</strong></td><td>Sign in with the same Google account. Changes on this device are kept and go up afterward.</td></tr><tr><td><strong>Pick where to save in Google Drive</strong></td><td>The app can't see an App Backups folder. Pick yours if you have one, and make a new one only if you don't.</td></tr><tr><td><strong>Sync failed</strong> on one device after turning on encryption</td><td>Update CannaTrack on that device, then enter your passphrase.</td></tr><tr><td>Red lock in the top bar</td><td>Tap it and enter your passphrase or recovery key.</td></tr><tr><td>Different data on two devices</td><td>Check in Settings that both use the same Google account, then choose <strong>Sync now</strong> on each.</td></tr><tr><td>The web app asks you to reconnect</td><td>This is normal about once an hour. Click to reconnect.</td></tr><tr><td>The icon left your Android home screen</td><td>Add it again from the app list.</td></tr><tr><td>A label photo won't read</td><td>Try a sharper, closer photo with even light, or type the details in.</td></tr><tr><td><strong>THC unknown</strong> or a missing-THC note</td><td>Open the purchase or ingredient and enter its THC %.</td></tr><tr><td>Concentrate is missing from On hand</td><td>Check that its category is RSO, FSHO, Distillate or Concentrate, that it has grams per unit, and that <strong>Used up</strong> is off.</td></tr><tr><td>An infusion isn't in Inventory</td><td>Mark it Made and enter how many it made.</td></tr><tr><td>Coconut oil is blank</td><td>Enter the number of capsules, or a target mg per capsule.</td></tr></tbody></table></div>
+<h2 id="Troubleshooting--send-feedback">Send feedback</h2>
+<p>In Settings, under <strong>Feedback</strong>, write what happened and choose <strong>Send feedback</strong>. It opens your email app with the app version filled in, and nothing goes out until you send it there. You can also write to <a href="mailto:drseussfreak@gmail.com">drseussfreak@gmail.com</a>.</p>
+<p>Please leave out your passphrase, recovery key and PIN.</p>
+<h2 id="Troubleshooting--delete-your-data">Delete your data</h2>
+<ul><li><strong>Some entries:</strong> delete them in the app. The deletion syncs to your other devices.</li><li><strong>One device:</strong> sign out. Your data stays in Google Drive.</li><li><strong>Everything:</strong> sign out on every device, delete the CannaTrack folder inside App Backups in Google Drive, then remove CannaTrack from your <a href="https://myaccount.google.com/permissions">Google account's connections</a>.</li></ul>
+<p>Read the full <a href="https://drseussfreak.github.io/cannatrack/privacy/">privacy policy</a>.</p>
+<nav class="pager" aria-label="Previous and next page"><a href="#Customize-and-appearance">← Customize and appearance</a></nav>
+</article>
+    </main>
+  </div>
+
+  <footer>
+    <div class="wrap">
+      <span>© 2026 DrSeussFreak Inc. · For adults 18+. Not medical advice.</span>
+      <span><a href="/cannatrack/privacy/">Privacy policy</a> · <a href="mailto:drseussfreak@gmail.com">drseussfreak@gmail.com</a></span>
+    </div>
+  </footer>
+
+  <script>
+    // Without JavaScript every page simply shows one after another.
+    (() => {
+      const $ = s => document.querySelector(s), articles = [...document.querySelectorAll("article")];
+      const q = $("#q"), results = $("#results"), side = $(".side"), menu = $(".menu");
+      document.documentElement.classList.add("js"); q.hidden = false;
+      // Page ids come off so the browser doesn't jump past the header and search box; headings keep theirs.
+      articles.forEach(a => { a.dataset.id = a.id; a.removeAttribute("id"); });
+      const setMenu = open => { side.classList.toggle("open", open); menu.setAttribute("aria-expanded", open); };
+      menu.onclick = () => setMenu(!side.classList.contains("open"));
+
+      function show(first) {
+        const id = decodeURIComponent(location.hash.slice(1)), target = id && document.getElementById(id);
+        const page = articles.find(a => a.dataset.id === id) || (target && target.closest("article")) || articles[0];
+        q.value = ""; results.hidden = true;
+        articles.forEach(a => a.hidden = a !== page);
+        document.querySelectorAll(".pages a").forEach(a =>
+          a.hash === "#" + page.dataset.id ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current"));
+        document.title = (page.dataset.id === "Home" ? "" : page.dataset.title + " – ") + "CannaTrack Help";
+        setMenu(false);
+        if (target && page.contains(target)) target.scrollIntoView();
+        else if (!first) { scrollTo(0, 0); page.focus({ preventScroll: true }); }
+      }
+      addEventListener("hashchange", () => show(false));
+      // a link to the page already open doesn't change the address, so close the search results here
+      document.addEventListener("click", e => { const a = e.target.closest('a[href^="#"]'); if (a && a.hash === location.hash) show(false); });
+
+      // One entry per heading, so a result opens at the right place.
+      const index = articles.flatMap(a => {
+        const parts = [{ id: a.dataset.id, title: a.dataset.title, text: "" }];
+        for (const el of a.children) {
+          if (el.tagName === "NAV" || el.tagName === "H1") continue;
+          if (el.tagName === "H2") parts.push({ id: el.id, title: a.dataset.title + " › " + el.textContent, text: "" });
+          else parts.at(-1).text += " " + [...el.querySelectorAll("td,th,li")].map(c => c.textContent).join(" · ") + (el.querySelector("td,li") ? "" : el.textContent);
+        }
+        return parts;
+      });
+      q.oninput = () => {
+        const words = q.value.toLowerCase().split(/\s+/).filter(Boolean);
+        if (!words.length) return show(true);
+        const has = (s, w) => s.toLowerCase().includes(w);
+        const hits = index.filter(p => words.every(w => has(p.title + p.text, w)))
+          .sort((a, b) => words.filter(w => has(b.title, w)).length - words.filter(w => has(a.title, w)).length);
+        articles.forEach(a => a.hidden = true); results.hidden = false; results.textContent = "";
+        const h = document.createElement("h1"); h.textContent = hits.length ? "Search results" : "Nothing found";
+        results.append(h);
+        if (!hits.length) { const p = document.createElement("p"); p.textContent = "Try a different word, or send a question from Settings > Feedback in the app."; results.append(p); return; }
+        const ul = document.createElement("ul");
+        for (const p of hits.slice(0, 20)) {
+          const li = document.createElement("li"), a = document.createElement("a"), at = Math.max(0, p.text.toLowerCase().indexOf(words[0]) - 50);
+          a.href = "#" + p.id; a.textContent = p.title;
+          li.append(a, (at ? "…" : "") + p.text.slice(at, at + 150).trim() + (p.text.length > at + 150 ? "…" : "")); ul.append(li);
+        }
+        results.append(ul);
+      };
+      show(true);
+    })();
+  </script>
+</body>
+</html>
