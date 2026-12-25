@@ -1,0 +1,36 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<!-- Made by tools/build_help.py from wiki/Backup-and-sync.md. Edit that file, not this one. -->
+<title>Backup and sync · Recipe Box Help</title><meta name="description" content="Google Drive backup is optional. With it on, your phone, Mac and browser share the same recipes."><meta name="color-scheme" content="light dark">
+<link rel="icon" type="image/png" sizes="32x32" href="/recipebox/favicon-32.png"><link rel="apple-touch-icon" href="/recipebox/apple-touch-icon.png">
+<link rel="stylesheet" href="/recipebox/help/help.css"><script src="/recipebox/help/help.js" defer></script></head><body>
+<a class="skip" href="#main">Skip to the page</a>
+<header><a class="brand" href="/recipebox/help/"><img src="/recipebox/icon.png" alt="" width="36" height="36">Recipe Box Help</a>
+<form role="search" class="search" hidden><input type="search" id="q" placeholder="Search help" aria-label="Search help" autocomplete="off"><div id="results" aria-live="polite" hidden></div></form>
+<a class="app" href="/recipebox/app/">Open Recipe Box</a></header>
+<div class="layout"><details class="side" open><summary>All pages</summary><nav aria-label="Help pages"><ul><li><a href="/recipebox/help/">Home</a></li></ul><h2>Start</h2><ul><li><a href="/recipebox/help/install/">Install</a></li><li><a href="/recipebox/help/first-steps/">First steps</a></li></ul><h2>Use</h2><ul><li><a href="/recipebox/help/cookbooks-and-recipes/">Cookbooks and recipes</a></li><li><a href="/recipebox/help/importing-recipes/">Importing recipes</a></li><li><a href="/recipebox/help/meal-planner/">Meal planner</a></li><li><a href="/recipebox/help/grocery-list-and-freezer/">Grocery list and freezer</a></li></ul><h2>Your data</h2><ul><li><a href="/recipebox/help/backup-and-sync/" aria-current=page>Backup and sync</a></li><li><a href="/recipebox/help/encryption/">Encryption</a></li><li><a href="/recipebox/help/privacy/">Privacy</a></li></ul><h2>More</h2><ul><li><a href="/recipebox/help/settings/">Settings</a></li><li><a href="/recipebox/help/assistants-and-links/">Assistants and links</a></li><li><a href="/recipebox/help/troubleshooting/">Troubleshooting</a></li><li><a href="/recipebox/help/release-notes/">Release notes</a></li></ul></nav></details>
+<main id="main" tabindex="-1"><h1>Backup and sync</h1>
+
+<p>Google Drive backup is optional. With it on, your phone, Mac and browser share the same recipes.</p>
+<nav class="toc" aria-label="On this page"><h2>On this page</h2><ul><li><a href="#turn-it-on">Turn it on</a></li><li><a href="#where-the-data-is">Where the data is</a></li><li><a href="#when-it-syncs">When it syncs</a></li><li><a href="#if-two-devices-change-the-same-thing">If two devices change the same thing</a></li><li><a href="#what-doesnt-sync">What doesn't sync</a></li><li><a href="#turn-it-off">Turn it off</a></li><li><a href="#backup-files">Backup files</a></li></ul></nav>
+<h2 id="turn-it-on">Turn it on</h2>
+<ol><li>Sign in with Google.</li><li>Open <strong>Settings</strong> and choose <strong>Connect Google Drive</strong>.</li><li>If Recipe Box can't see an <strong>App Backups</strong> folder, it asks what to do:<ul><li><strong>Pick App Backups in Google Drive</strong> if you already have one. Other apps by the same developer use it too.</li><li><strong>Make a new App Backups</strong> if you don't.</li></ul></li></ol>
+<p>Do the same on each device, with the same Google account.</p>
+<h2 id="where-the-data-is">Where the data is</h2>
+<p><code>My Drive › App Backups › RecipeBox › recipebox-data.json</code></p>
+<p>Don't edit or move this file by hand.</p>
+<h2 id="when-it-syncs">When it syncs</h2>
+<div class="table" tabindex="0"><table><thead><tr><th scope="col">Device</th><th scope="col">Sync times</th></tr></thead><tbody><tr><td>Android</td><td>When the app opens, a few seconds after a change, and every 15 minutes</td></tr><tr><td>Mac</td><td>When the app opens, a few seconds after a change, and every 5 minutes</td></tr><tr><td>Web</td><td>After a change, and every 5 minutes while the tab is visible</td></tr></tbody></table></div>
+<p>In the browser, Google's permission lasts about an hour. After that, use the reconnect button to back up again. Your changes are kept in the browser until then.</p>
+<p><strong>Sync now</strong> in Settings syncs right away.</p>
+<h2 id="if-two-devices-change-the-same-thing">If two devices change the same thing</h2>
+<p>Edits are combined field by field. If both changed the same field, the newest wins. Deletions carry over to your other devices. Changes made offline are merged in later.</p>
+<h2 id="what-doesnt-sync">What doesn't sync</h2>
+<ul><li>Photos copied from imported files. Import the same export on the other device to add them there.</li><li>AI keys and their order.</li><li>Colors and other Appearance settings.</li></ul>
+<h2 id="turn-it-off">Turn it off</h2>
+<p>Choose <strong>Turn off backup</strong> in Settings. Your recipes stay on the device, and the file stays in Drive.</p>
+<h2 id="backup-files">Backup files</h2>
+<p>On Android and Mac, <strong>Settings → Backup &amp; data</strong> can save:</p>
+<ul><li><strong>A full backup (.json)</strong>, to keep or move everything.</li><li><strong>Markdown</strong>, readable notes you can open anywhere.</li></ul>
+<p><strong>Restore / import</strong> reads either one back. It merges: nothing is deleted, and newer changes are kept. These files aren't encrypted, even when <a href="/recipebox/help/encryption/">encryption</a> is on.</p>
+<nav class="pager" aria-label="Previous and next page"><a class="prev" href="/recipebox/help/grocery-list-and-freezer/"><small>Previous</small>Grocery list and freezer</a><a class="next" href="/recipebox/help/encryption/"><small>Next</small>Encryption</a></nav>
+<footer><a href="/recipebox/">Recipe Box</a> by DrSeussFreak · <a href="/recipebox/privacy/">Privacy policy</a> · <a href="mailto:drseussfreak@gmail.com">drseussfreak@gmail.com</a></footer></main></div></body></html>

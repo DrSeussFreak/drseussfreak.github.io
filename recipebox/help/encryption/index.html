@@ -1,0 +1,26 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<!-- Made by tools/build_help.py from wiki/Encryption.md. Edit that file, not this one. -->
+<title>Encryption · Recipe Box Help</title><meta name="description" content="End-to-end encryption scrambles your recipe data in Google Drive so that only your devices can read it. It&#x27;s off until you turn it on."><meta name="color-scheme" content="light dark">
+<link rel="icon" type="image/png" sizes="32x32" href="/recipebox/favicon-32.png"><link rel="apple-touch-icon" href="/recipebox/apple-touch-icon.png">
+<link rel="stylesheet" href="/recipebox/help/help.css"><script src="/recipebox/help/help.js" defer></script></head><body>
+<a class="skip" href="#main">Skip to the page</a>
+<header><a class="brand" href="/recipebox/help/"><img src="/recipebox/icon.png" alt="" width="36" height="36">Recipe Box Help</a>
+<form role="search" class="search" hidden><input type="search" id="q" placeholder="Search help" aria-label="Search help" autocomplete="off"><div id="results" aria-live="polite" hidden></div></form>
+<a class="app" href="/recipebox/app/">Open Recipe Box</a></header>
+<div class="layout"><details class="side" open><summary>All pages</summary><nav aria-label="Help pages"><ul><li><a href="/recipebox/help/">Home</a></li></ul><h2>Start</h2><ul><li><a href="/recipebox/help/install/">Install</a></li><li><a href="/recipebox/help/first-steps/">First steps</a></li></ul><h2>Use</h2><ul><li><a href="/recipebox/help/cookbooks-and-recipes/">Cookbooks and recipes</a></li><li><a href="/recipebox/help/importing-recipes/">Importing recipes</a></li><li><a href="/recipebox/help/meal-planner/">Meal planner</a></li><li><a href="/recipebox/help/grocery-list-and-freezer/">Grocery list and freezer</a></li></ul><h2>Your data</h2><ul><li><a href="/recipebox/help/backup-and-sync/">Backup and sync</a></li><li><a href="/recipebox/help/encryption/" aria-current=page>Encryption</a></li><li><a href="/recipebox/help/privacy/">Privacy</a></li></ul><h2>More</h2><ul><li><a href="/recipebox/help/settings/">Settings</a></li><li><a href="/recipebox/help/assistants-and-links/">Assistants and links</a></li><li><a href="/recipebox/help/troubleshooting/">Troubleshooting</a></li><li><a href="/recipebox/help/release-notes/">Release notes</a></li></ul></nav></details>
+<main id="main" tabindex="-1"><h1>Encryption</h1>
+
+<p>End-to-end encryption scrambles your recipe data in Google Drive so that only your devices can read it. It's off until you turn it on.</p>
+<nav class="toc" aria-label="On this page"><h2>On this page</h2><ul><li><a href="#turn-it-on">Turn it on</a></li><li><a href="#change-things-later">Change things later</a></li><li><a href="#what-it-covers">What it covers</a></li><li><a href="#assistants-stop-working">Assistants stop working</a></li></ul></nav>
+<h2 id="turn-it-on">Turn it on</h2>
+<ol><li>Update Recipe Box on all your devices. Versions before 1.6 can't read encrypted data.</li><li>On Android or Mac, open <strong>Settings → Privacy &amp; encryption</strong> and choose <strong>Turn on</strong>.</li><li>Choose a passphrase of at least 8 characters. A few unrelated words work well.</li><li>Save the recovery key somewhere safe. It's shown only once.</li></ol>
+<p>Each of your other devices asks for the passphrase once. In the browser, that lasts until you sign out.</p>
+<p class="note"><strong>If you lose both the passphrase and the recovery key, nobody can recover the encrypted data, including the developer.</strong></p>
+<h2 id="change-things-later">Change things later</h2>
+<p>In the same place you can change the passphrase, make a new recovery key, or turn encryption off. A new recovery key stops the old one from working.</p>
+<h2 id="what-it-covers">What it covers</h2>
+<div class="table" tabindex="0"><table><thead><tr><td></td><th scope="col">Encrypted by this setting</th></tr></thead><tbody><tr><td>The recipe file in Google Drive</td><td>Yes (AES-256)</td></tr><tr><td>Recipe Box's data file on your Mac</td><td>Yes</td></tr><tr><td>Recipes stored on your phone</td><td>No. They're in the app's private storage, protected by Android</td></tr><tr><td>Photos copied from imported files</td><td>No. They stay on the device and are never uploaded</td></tr><tr><td>Backups and Markdown you export</td><td>No</td></tr></tbody></table></div>
+<h2 id="assistants-stop-working">Assistants stop working</h2>
+<p>While encryption is on, <a href="/recipebox/help/assistants-and-links/">Claude, Gemini, Alexa and Siri</a> can't read or add to your data. Sharing text to the Android app still works.</p>
+<nav class="pager" aria-label="Previous and next page"><a class="prev" href="/recipebox/help/backup-and-sync/"><small>Previous</small>Backup and sync</a><a class="next" href="/recipebox/help/privacy/"><small>Next</small>Privacy</a></nav>
+<footer><a href="/recipebox/">Recipe Box</a> by DrSeussFreak · <a href="/recipebox/privacy/">Privacy policy</a> · <a href="mailto:drseussfreak@gmail.com">drseussfreak@gmail.com</a></footer></main></div></body></html>
