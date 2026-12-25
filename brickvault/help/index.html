@@ -1,0 +1,283 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>BrickVault Help</title>
+  <meta name="description" content="BrickVault help: getting started, features, BrickVault Pro, how sets are valued, sync and backups, and release notes.">
+  <link rel="icon" href="/assets/apps/brickvault-icon.png">
+  <link rel="stylesheet" href="/assets/site.css">
+  <style>
+    .wiki { max-width: 1140px; margin: 0 auto; padding: 0 16px; display: grid; grid-template-columns: 210px minmax(0, 1fr); gap: 28px; }
+    .side { position: sticky; top: 0; align-self: start; max-height: 100vh; overflow-y: auto; padding: 22px 0; font-size: 15px; }
+    .side .logo { display: flex; align-items: center; gap: 8px; font-weight: 800; text-decoration: none; color: var(--text); margin-bottom: 14px; }
+    .side .logo img { width: 34px; height: 34px; border-radius: 8px; }
+    .side h4 { margin: 18px 0 6px; font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+    .side ul { list-style: none; margin: 0; padding: 0; }
+    .side li a { display: block; padding: 3px 8px; border-radius: 6px; text-decoration: none; }
+    .side li a:hover, .side li a.on { background: var(--card); text-decoration: underline; }
+    .side .search { width: 100%; padding: 7px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--text); font: inherit; }
+    article { padding: 10px 0 40px; min-width: 0; }
+    .crumbs { font-size: 14px; color: var(--muted); margin-top: 18px; }
+    .crumbs a { text-decoration: none; }
+    article h1 { font-family: Georgia, "Times New Roman", serif; font-weight: 400; margin: 8px 0 4px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+    .from { font-size: 14px; color: var(--muted); margin: 0 0 18px; }
+    article h2 { font-family: Georgia, "Times New Roman", serif; font-weight: 400; font-size: 27px; border-bottom: 1px solid var(--line); padding-bottom: 4px; margin-top: 38px; scroll-margin-top: 12px; }
+    article h3 { font-size: 18px; margin: 22px 0 6px; scroll-margin-top: 12px; }
+    .infobox { float: right; width: 270px; margin: 0 0 16px 20px; background: var(--card); border: 1px solid var(--line); font-size: 14px; border-collapse: collapse; }
+    .infobox caption { font-weight: 800; font-size: 17px; padding: 8px; background: var(--green); color: var(--ink); }
+    .infobox td, .infobox th { padding: 5px 9px; border-top: 1px solid var(--line); text-align: left; vertical-align: top; }
+    .infobox th { width: 42%; }
+    .infobox .pic { text-align: center; padding: 12px; }
+    .infobox .pic img { width: 96px; height: 96px; border-radius: 20px; }
+    .toc { display: inline-block; background: var(--card); border: 1px solid var(--line); padding: 10px 18px 10px 14px; font-size: 15px; margin: 6px 0 10px; }
+    .toc b { display: block; text-align: center; margin-bottom: 4px; }
+    .toc ol { margin: 0; padding-left: 20px; }
+    .toc ol ol { padding-left: 18px; }
+    table.grid { border-collapse: collapse; width: 100%; font-size: 15px; margin: 10px 0; background: var(--card); }
+    table.grid th, table.grid td { border: 1px solid var(--line); padding: 6px 10px; text-align: left; vertical-align: top; }
+    table.grid th { background: var(--bg); }
+    .hat { font-style: italic; color: var(--muted); padding-left: 20px; margin: 4px 0 10px; }
+    .tip { border-left: 4px solid var(--green-d); background: var(--card); padding: 8px 14px; margin: 14px 0; }
+    .lastmod { clear: both; border-top: 1px solid var(--line); margin-top: 40px; padding-top: 10px; font-size: 13px; color: var(--muted); }
+    .hide { display: none !important; }
+    @media (max-width: 820px) {
+      .wiki { grid-template-columns: 1fr; gap: 0; }
+      .side { position: static; max-height: none; padding-bottom: 0; }
+      .side h4, .side ul { display: none; }
+      .infobox { float: none; width: 100%; margin: 0 0 16px; }
+      .infobox .pic { padding: 6px; } .infobox .pic img { width: 56px; height: 56px; border-radius: 12px; }
+    }
+  </style>
+</head>
+<body>
+  <header class="top">
+    <div class="wrap">
+      <a class="brand" href="/"><img src="/assets/brand/icon-256.png" alt=""><span>DrSeussFreak Inc.</span></a>
+      <nav><a href="/brickvault/">BrickVault</a><a href="/brickvault/privacy/">Privacy</a><a href="mailto:drseussfreak@gmail.com">Contact</a></nav>
+    </div>
+  </header>
+
+  <div class="wiki">
+    <aside class="side">
+      <a class="logo" href="/brickvault/"><img src="/assets/apps/brickvault-icon.png" alt="">BrickVault Help</a>
+      <input class="search" id="q" type="search" placeholder="Search help" aria-label="Search help">
+      <h4>Pages</h4>
+      <ul id="nav">
+        <li><a href="#getting-started">Getting started</a></li>
+        <li><a href="#features">Features</a></li>
+        <li><a href="#pro">BrickVault Pro</a></li>
+        <li><a href="#values">How sets are valued</a></li>
+        <li><a href="#sync">Sync and backups</a></li>
+        <li><a href="#keys">Keys and privacy</a></li>
+        <li><a href="#faq">Common questions</a></li>
+        <li><a href="#releases">Release notes</a></li>
+      </ul>
+      <h4>Elsewhere</h4>
+      <ul>
+        <li><a href="/brickvault/app/">Web app</a></li>
+        <li><a href="/brickvault/privacy/">Privacy policy</a></li>
+        <li><a href="mailto:drseussfreak@gmail.com">Email support</a></li>
+      </ul>
+    </aside>
+
+    <article>
+      <div class="crumbs"><a href="/">DrSeussFreak Inc.</a> › <a href="/brickvault/">BrickVault</a> › Help</div>
+      <h1>BrickVault</h1>
+      <p class="from">From BrickVault Help, the guide to the BrickVault app</p>
+
+      <table class="infobox">
+        <caption>BrickVault</caption>
+        <tr><td class="pic" colspan="2"><img src="/assets/apps/brickvault-icon.png" alt="BrickVault icon"></td></tr>
+        <tr><th>Made by</th><td>DrSeussFreak Inc.</td></tr>
+        <tr><th>Version</th><td>1.9.3 (Android, Mac)<br>1.8.7 (web)</td></tr>
+        <tr><th>Platforms</th><td>Android, Mac, web</td></tr>
+        <tr><th>Price</th><td>Free; optional one-time Pro unlock on Android ($4.99)</td></tr>
+        <tr><th>Data from</th><td>Brickset, BrickEconomy, BrickLink, Brick Owl, Rebrickable</td></tr>
+        <tr><th>Backups</th><td>End-to-end encrypted, in your Google Drive</td></tr>
+        <tr><th>Support</th><td><a href="mailto:drseussfreak@gmail.com">drseussfreak@gmail.com</a></td></tr>
+      </table>
+
+      <p><b>BrickVault</b> is an app for keeping track of a LEGO® collection. It pulls the sets you own and want from your Brickset account, shows what they are worth, follows wishlist prices, finds deals, and scans sets and Collectible Minifigure boxes with your camera. It runs on Android phones, on the Mac, and in a web browser, and keeps all three in step through an encrypted backup in your own Google Drive.</p>
+
+      <div class="toc" id="toc"><b>Contents</b>
+        <ol>
+          <li><a href="#getting-started">Getting started</a><ol><li><a href="#new-phone">Moving to a new phone</a></li></ol></li>
+          <li><a href="#features">Features</a><ol>
+            <li><a href="#collection">Collection</a></li><li><a href="#wishlist">Wishlist</a></li><li><a href="#set-page">Set page</a></li>
+            <li><a href="#deals">Deals</a></li><li><a href="#scan">Scan</a></li><li><a href="#find">Find sets</a></li>
+            <li><a href="#daily">Daily check</a></li><li><a href="#other-sites">Sync to other sites</a></li></ol></li>
+          <li><a href="#pro">BrickVault Pro</a></li>
+          <li><a href="#values">How sets are valued</a></li>
+          <li><a href="#sync">Sync and backups</a></li>
+          <li><a href="#keys">Keys and privacy</a></li>
+          <li><a href="#faq">Common questions</a></li>
+          <li><a href="#releases">Release notes</a></li>
+        </ol>
+      </div>
+
+      <section>
+        <h2 id="getting-started">Getting started</h2>
+        <ol>
+          <li>Install BrickVault: Google Play on Android (in testing now; email to join), the Mac app, or the <a href="/brickvault/app/">web app</a>.</li>
+          <li>On first start a welcome screen explains the app. Tap <b>Try it with sample data</b> to look around without signing in to anything.</li>
+          <li>To use your own sets, open <b>Settings</b> and follow the <b>Getting started</b> checklist:
+            <ul>
+              <li><b>Brickset</b>: add a free <a href="https://brickset.com/tools/webservices/requestkey">Brickset API key</a> and log in with your Brickset username and password. Only the login token is kept, never your password.</li>
+              <li><b>Backup folder</b>: connect Google Drive and pick a folder. BrickVault uses <code>App Backups/BrickVault</code>.</li>
+              <li><b>Price sources</b> (Pro on Android): a BrickEconomy key, a price tracker if you have one, and optional Best Buy, Brick Owl and BrickLink keys.</li>
+            </ul></li>
+          <li>On <b>Collection</b>, tap ⟳ to pull your sets from Brickset.</li>
+        </ol>
+        <p>After each update a <b>What's new</b> card appears once with the changes (Android and Mac). A brand-new install doesn't show it.</p>
+        <h3 id="new-phone">Moving to a new phone</h3>
+        <p>Install BrickVault, connect the same Google account and enter your backup passphrase. Your collection, wishlist, sort orders, keys and logins come back from the encrypted backup. If you bought Pro, it unlocks again on its own from Google Play.</p>
+      </section>
+
+      <section>
+        <h2 id="features">Features</h2>
+        <h3 id="collection">Collection</h3>
+        <p>Your owned sets from Brickset, with sort, filter and charts. Totals count sets and copies, minifigures and LEGO elements, and note how many sets have no count. With <a href="#pro">Pro</a> it also shows the total value and your gain over retail.</p>
+        <h3 id="wishlist">Wishlist</h3>
+        <p>Your Brickset "wanted" sets. With Pro you get 90-day price trend lines; tap a set for its full chart and forecast.</p>
+        <h3 id="set-page">Set page</h3>
+        <p>Zoomable images and your copy's details. With Pro it adds the tracker price, the BrickEconomy value, and the lowest Brick Owl and BrickLink listings.</p>
+        <h3 id="deals">Deals</h3>
+        <p class="hat">Deals is part of BrickVault Pro on Android.</p>
+        <ul>
+          <li><b>Sales</b>: discounted sets, with filters for store, minimum discount, wishlist only, search and sort.</li>
+          <li><b>For you</b>: recommendations based on your collection and wishlist.</li>
+          <li><b>Price check</b>: one-tap searches for each wishlist set at Google Shopping, Amazon, Target, Walmart, Best Buy, Kohl's, Costco, Sam's Club, Barnes &amp; Noble and LEGO.com. Links open the store's own site.</li>
+        </ul>
+        <h3 id="scan">Scan</h3>
+        <ul>
+          <li><b>Sets and minifigures</b>: point the camera at a barcode or QR code to find the set and add it to your collection or wishlist. The result stays on screen so you can add it, remove it or see its price.</li>
+          <li><b>Collectible Minifigure boxes</b>: BrickVault reads the figure code printed on the box, so it names the figure inside without opening it. If it can't, it reads the series number and lets you pick the figure, and it remembers that code for next time.</li>
+          <li><b>Elements</b> (Pro): photograph a part and BrickVault identifies it, with BrickLink photos and prices. Parts you keep go into a synced Parts list.</li>
+        </ul>
+        <div class="tip">Scanning a box and getting a list of figures instead of one? Make sure Scan is set to sets and minifigs, not Elements, and hold the box so the printed code beside the barcode is in view.</div>
+        <h3 id="find">Find sets</h3>
+        <p>The 🔍 button on Collection and Wishlist searches all of Brickset. Add any set to your collection or wishlist, with Undo.</p>
+        <h3 id="daily">Daily check</h3>
+        <p>A daily background job syncs Brickset and records prices. With Pro it alerts you when a wishlist set drops in value by the amount you choose. To save your BrickEconomy allowance it checks at most 20 sets a day per device, and skips sets BrickEconomy has no data for, trying them again after 30 days.</p>
+        <h3 id="other-sites">Sync to other sites</h3>
+        <p><b>Add missing sets to Brickset</b> and <b>Send Brickset to all sites</b> copy your collection to your Rebrickable and Brick Owl lists. BrickLink and BrickEconomy get export files that you import there. BrickVault never deletes anything on another site, and you can mark sets to ignore for one site or all of them.</p>
+      </section>
+
+      <section>
+        <h2 id="pro">BrickVault Pro</h2>
+        <p>BrickVault Pro is a <b>one-time $4.99 unlock</b> on Android, bought through Google Play. There is no subscription. On the Mac and the web everything is already unlocked.</p>
+        <table class="grid">
+          <tr><th>Free</th><th>Pro</th></tr>
+          <tr><td>Collection and wishlist</td><td>Set values and the collection total</td></tr>
+          <tr><td>Brickset sync and Find sets</td><td>Price history charts and forecasts</td></tr>
+          <tr><td>Set, minifigure and box scanning</td><td>Daily price check and price-drop alerts</td></tr>
+          <tr><td>Collection totals</td><td>Deals: Sales, For you, Price check</td></tr>
+          <tr><td>Backups, sync and exports</td><td>BrickLink and Brick Owl price comparison</td></tr>
+          <tr><td>Sample data</td><td>Parts photo ID (Elements scan)</td></tr>
+        </table>
+        <p>To buy, open <b>Settings → BrickVault Pro</b> and tap <b>Unlock Pro</b>. The purchase is confirmed with Google Play right away; if a card is declined, BrickVault says clearly that nothing was charged. On a new phone, Pro unlocks again by itself; <b>Restore purchase</b> checks again by hand.</p>
+      </section>
+
+      <section>
+        <h2 id="values">How sets are valued</h2>
+        <p>Every value in BrickVault (collection totals, the set page, insights and exports) is the <b>Brick Checker price</b>: the highest of these, using whichever exist:</p>
+        <ul>
+          <li>BrickLink's 3-month sold average</li>
+          <li>BrickLink's 6-month sold average</li>
+          <li>BrickEconomy's new value</li>
+        </ul>
+        <p>The BrickLink averages come from a price tracker: every unit sold in whole calendar months, VAT included, leaving out sales more than 2 standard deviations from the rest. BrickEconomy's value comes from the tracker or your own BrickEconomy key. The set page also shows a <b>shelf price</b>: that price rounded to the nearest $5, never below retail. BrickLink's own price-guide average is shown for reference only.</p>
+        <p>To connect a tracker, open <b>Settings → Your price tracker</b>, paste its address and sign in with Google. <b>Price with tracker</b> on a set fetches fresh prices.</p>
+      </section>
+
+      <section>
+        <h2 id="sync">Sync and backups</h2>
+        <p>Your phone, Mac and web app stay in step through one end-to-end encrypted file in your Google Drive, in <code>App Backups/BrickVault</code>.</p>
+        <table class="grid">
+          <tr><th>What syncs</th><td>Collection, wishlist, Parts list, ignored sets, sort orders, all settings, keys and logins, and the set catalog</td></tr>
+          <tr><th>When</th><td>When the app opens or comes back to the front, after edits, every 5 minutes while open, and hourly in the background on Android</td></tr>
+          <tr><th>Conflicts</th><td>The most recent change wins</td></tr>
+          <tr><th>Passphrase</th><td>The first device sets a passphrase and gets a recovery key. Each other device joins once with either one.</td></tr>
+        </table>
+        <p>Without the passphrase or recovery key nobody can read the backup, including you, so keep them somewhere safe. BrickVault never overwrites a backup it can't read and never deletes your data. Use <b>Settings → Sync now</b> to sync by hand.</p>
+      </section>
+
+      <section>
+        <h2 id="keys">Keys and privacy</h2>
+        <p>BrickVault has no server and no accounts with us. It talks only to the services you connect:</p>
+        <table class="grid">
+          <tr><th>Service</th><th>Used for</th><th>You add</th></tr>
+          <tr><td>Brickset</td><td>Your collection and wishlist, set search</td><td>API key and login</td></tr>
+          <tr><td>BrickEconomy</td><td>Set values (Pro)</td><td>API key</td></tr>
+          <tr><td>Price tracker</td><td>BrickLink sold averages (Pro)</td><td>Google sign-in</td></tr>
+          <tr><td>Best Buy</td><td>Best Buy sales in Deals (optional)</td><td>Free API key</td></tr>
+          <tr><td>Brick Owl</td><td>Listings and wishlist sync (optional)</td><td>API key</td></tr>
+          <tr><td>BrickLink</td><td>Listings and prices (optional)</td><td>API token</td></tr>
+          <tr><td>Rebrickable</td><td>Part counts and list sync (optional)</td><td>API key</td></tr>
+        </table>
+        <p>Keys sync only inside BrickVault's encrypted backup. Parts photo ID sends a photo to the identification service only after a one-time notice. Amazon, Target and Walmart have no free price feeds, so Price check opens their own search pages. Read the full <a href="/brickvault/privacy/">privacy policy</a>.</p>
+      </section>
+
+      <section>
+        <h2 id="faq">Common questions</h2>
+        <h3>Why do some sets show "—" for value?</h3>
+        <p>None of your price sources has data for that set yet. The daily check fills values in over time, about 20 sets a day.</p>
+        <h3>I bought Pro but it's locked.</h3>
+        <p>Make sure the phone is signed in to Google Play with the account you bought it on, then tap <b>Restore purchase</b> in Settings.</p>
+        <h3>My second device can't read the backup.</h3>
+        <p>Enter the passphrase or recovery key from your first device. BrickVault won't replace a backup it can't read.</p>
+        <h3>Does BrickVault change my Brickset collection?</h3>
+        <p>Only when you add, remove or change a set yourself, or tap <b>Add missing sets to Brickset</b>. It never deletes sets on any site.</p>
+      </section>
+
+      <section>
+        <h2 id="releases">Release notes</h2>
+        <table class="grid">
+          <tr><th>Version</th><th>What changed</th></tr>
+          <tr><td>1.9.3</td><td>A What's new card after each update (Android and Mac).</td></tr>
+          <tr><td>1.9.2</td><td>A declined card says clearly that nothing was charged.</td></tr>
+          <tr><td>1.9.1</td><td>Pro purchases are confirmed with Google Play right away.</td></tr>
+          <tr><td>1.9.0</td><td>BrickVault Pro, a welcome screen and a Getting started checklist.</td></tr>
+          <tr><td>1.8.8 – 1.8.9</td><td>The daily price check checks at most 20 sets a day and skips sets with no data.</td></tr>
+          <tr><td>1.8.4 – 1.8.7</td><td>Collectible Minifigure box scan names the exact figure.</td></tr>
+          <tr><td>1.8.2</td><td>Pick your Drive backup folder with Google's folder picker.</td></tr>
+          <tr><td>1.7.1</td><td>Collection totals: sets, minifigures and LEGO elements.</td></tr>
+          <tr><td>1.7.0</td><td>Settings and the catalog sync between devices; ignore sets; For you recommendations.</td></tr>
+          <tr><td>1.6.0</td><td>Automatic barcode and QR scanning; identify a part from a photo.</td></tr>
+          <tr><td>1.4.0</td><td>Automatic encrypted sync between phone, Mac and web.</td></tr>
+          <tr><td>1.3.0</td><td>Mac and web apps; sync to Rebrickable and Brick Owl.</td></tr>
+          <tr><td>1.0 – 1.1</td><td>First release: collection, wishlist, values, Deals, Find sets, box scanner, price tracker.</td></tr>
+        </table>
+      </section>
+
+      <p id="none" class="hide">No help sections match your search.</p>
+      <div class="lastmod">This page was last updated on 24 December 2026. LEGO® is a trademark of the LEGO Group, which does not sponsor, authorize or endorse this app. BrickVault isn't affiliated with Brickset, BrickEconomy, BrickLink, Brick Owl, Rebrickable or any store.</div>
+    </article>
+  </div>
+
+  <footer>
+    <div class="wrap">
+      <span>© 2026 DrSeussFreak Inc.</span>
+      <span><a href="/brickvault/privacy/">Privacy policy</a> · <a href="mailto:drseussfreak@gmail.com">drseussfreak@gmail.com</a></span>
+    </div>
+  </footer>
+  <script>
+    // Search: show only sections that contain every typed word.
+    const q = document.getElementById('q'), secs = [...document.querySelectorAll('article section')];
+    q.addEventListener('input', () => {
+      const words = q.value.toLowerCase().split(/\s+/).filter(Boolean);
+      let shown = 0;
+      secs.forEach(s => { const hit = words.every(w => s.textContent.toLowerCase().includes(w)); s.classList.toggle('hide', !hit); shown += hit; });
+      document.getElementById('toc').classList.toggle('hide', words.length > 0);
+      document.getElementById('none').classList.toggle('hide', shown > 0);
+    });
+    // Highlight the sidebar link for the section in view.
+    const links = [...document.querySelectorAll('#nav a')];
+    const io = new IntersectionObserver(es => es.forEach(e => {
+      if (e.isIntersecting) links.forEach(a => a.classList.toggle('on', a.hash === '#' + e.target.id));
+    }), { rootMargin: '0px 0px -70% 0px' });
+    links.forEach(a => { const h = document.querySelector(a.hash); if (h) io.observe(h); });
+  </script>
+</body>
+</html>
