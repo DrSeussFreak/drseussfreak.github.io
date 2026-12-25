@@ -1,0 +1,324 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SpiceTracker Help</title>
+  <meta name="description" content="How to use SpiceTracker: rating sauces, logging purchases, importing, syncing, backups and encryption.">
+  <link rel="icon" href="/assets/apps/spicetracker-icon.png">
+  <link rel="stylesheet" href="/assets/site.css">
+  <style>
+    .wrap { max-width: 1080px; }
+    .help { display: grid; grid-template-columns: 230px minmax(0, 1fr); gap: 36px; padding-top: 24px; }
+    .side { position: sticky; top: 16px; align-self: start; max-height: calc(100vh - 32px); overflow: auto; font-size: 16px; }
+    .side h2 { font-size: 14px; margin: 18px 0 4px; color: var(--muted); }
+    .side ul { list-style: none; margin: 0; padding: 0; }
+    .side li a { display: block; padding: 5px 10px; border-radius: 8px; text-decoration: none; }
+    .side li a:hover { background: var(--card); }
+    .side li a[aria-current] { background: var(--green); color: var(--ink); font-weight: 700; }
+    #q { width: 100%; font: inherit; padding: 9px 12px; margin-bottom: 10px; border: 1px solid var(--muted); border-radius: 10px; background: var(--card); color: var(--text); }
+    .menu { display: none; }
+    article h1, #results h1 { font-size: 36px; margin: 0 0 12px; }
+    article h2 { font-size: 24px; scroll-margin-top: 16px; }
+    article:focus { outline: none; }
+    article + article { margin-top: 56px; }
+    .js article + article { margin-top: 0; }
+    .toc { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 12px 18px; margin: 0 0 20px; display: inline-block; font-size: 16px; }
+    .toc ul { margin: 4px 0 0; padding-left: 20px; }
+    .scroll { overflow-x: auto; margin: 16px 0; }
+    table { border-collapse: collapse; width: 100%; background: var(--card); font-size: 16px; }
+    th, td { border: 1px solid var(--line); padding: 9px 12px; text-align: left; vertical-align: top; }
+    code { background: var(--card); border: 1px solid var(--line); border-radius: 5px; padding: 1px 5px; font-size: .9em; }
+    .warn { background: var(--card); border-left: 6px solid var(--yellow); border-radius: 10px; padding: 12px 16px; }
+    .pager { display: flex; justify-content: space-between; gap: 16px; margin-top: 36px; padding-top: 16px; border-top: 1px solid var(--line); }
+    #results a { display: block; font-weight: 700; }
+    #results li { margin-bottom: 14px; }
+    #results ul { list-style: none; padding: 0; }
+    [hidden] { display: none !important; }
+    @media (max-width: 760px) {
+      .help { display: block; padding-top: 16px; }
+      .side { position: static; max-height: none; margin-bottom: 24px; }
+      .js .menu { display: block; width: 100%; font: inherit; font-weight: 700; text-align: left; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); color: var(--text); }
+      .js .side:not(.open) .pages { display: none; }
+      .side li a { padding: 9px 10px; }
+      article h1, #results h1 { font-size: 30px; }
+    }
+  </style>
+</head>
+<body>
+  <header class="top">
+    <div class="wrap">
+      <a class="brand" href="/"><img src="/assets/brand/icon-256.png" alt="DrSeussFreak Inc. home"><span>DrSeussFreak Inc.</span></a>
+      <nav><a href="/spicetracker/">SpiceTracker</a><a href="/spicetracker/app/">Web app</a><a href="/spicetracker/privacy/">Privacy</a></nav>
+    </div>
+  </header>
+
+  <div class="wrap help">
+    <aside class="side">
+      <input id="q" type="search" placeholder="Search help" aria-label="Search help" hidden>
+      <button class="menu" type="button" aria-expanded="false">All help pages</button>
+      <nav class="pages" aria-label="Help pages">
+<ul><li><a href="#Home">Home</a></li></ul>
+<h2>Start</h2><ul><li><a href="#Install">Install</a></li><li><a href="#Release-notes">Release notes</a></li></ul>
+<h2>Use</h2><ul><li><a href="#Sauces-and-ratings">Sauces and ratings</a></li><li><a href="#Purchases">Purchases</a></li><li><a href="#Heatonist-heat">Heatonist heat</a></li><li><a href="#Import-and-export">Import and export</a></li><li><a href="#Customize">Customize</a></li></ul>
+<h2>Your data</h2><ul><li><a href="#Sync">Sync</a></li><li><a href="#Backups">Backups</a></li><li><a href="#Encryption">Encryption</a></li><li><a href="#Privacy">Privacy</a></li></ul>
+<h2>Help</h2><ul><li><a href="#Troubleshooting">Troubleshooting</a></li></ul>
+      </nav>
+    </aside>
+    <main>
+      <section id="results" aria-live="polite" hidden></section>
+<article id="Home" data-title="Home" tabindex="-1">
+<h1>SpiceTracker</h1>
+<p>SpiceTracker is a free, personal log for hot sauce fans. Record every bottle you try or buy, what you thought of it, and whether you'd buy it again. It runs on Android, Mac and in a web browser, and syncs through your own Google Drive.</p>
+<p>This guide describes version 1.3.9 on Android and Mac, and 1.3.8 on the web.</p>
+<h2 id="Home--start-here">Start here</h2>
+<ol><li><a href="#Install">Install SpiceTracker</a>, or open the <a href="https://drseussfreak.github.io/spicetracker/app/">web app</a>.</li><li>Sign in with Google, or tap <strong>Try it with sample data</strong> to look around first.</li><li><a href="#Sauces-and-ratings">Add your first sauce</a>, or <a href="#Import-and-export">import a spreadsheet</a>.</li></ol>
+<h2 id="Home--find-a-page">Find a page</h2>
+<div class="scroll" tabindex="0"><table><thead><tr><th>I want to…</th><th>Page</th></tr></thead><tbody><tr><td>Add and rate sauces, search, filter and sort</td><td><a href="#Sauces-and-ratings">Sauces and ratings</a></td></tr><tr><td>Log what I bought and see what I've spent</td><td><a href="#Purchases">Purchases</a></td></tr><tr><td>See Heatonist's heat next to mine</td><td><a href="#Heatonist-heat">Heatonist heat</a></td></tr><tr><td>Bring in a spreadsheet, or take my data out</td><td><a href="#Import-and-export">Import and export</a></td></tr><tr><td>Hide fields or add my own</td><td><a href="#Customize">Customize</a></td></tr><tr><td>Know how my devices stay in step</td><td><a href="#Sync">Sync</a></td></tr><tr><td>Go back to an earlier copy</td><td><a href="#Backups">Backups</a></td></tr><tr><td>Lock my data with a passphrase</td><td><a href="#Encryption">Encryption</a></td></tr><tr><td>Fix a problem</td><td><a href="#Troubleshooting">Troubleshooting</a></td></tr></tbody></table></div>
+<p>SpiceTracker isn't affiliated with any hot sauce brand or store.</p>
+<nav class="pager" aria-label="Previous and next page"><span></span><a href="#Install">Install →</a></nav>
+</article>
+
+<article id="Install" data-title="Install" tabindex="-1">
+<h1>Install</h1><nav class="toc" aria-label="On this page"><strong>On this page</strong><ul><li><a href="#Install--android">Android</a></li><li><a href="#Install--mac">Mac</a></li><li><a href="#Install--web">Web</a></li><li><a href="#Install--what-differs-by-platform">What differs by platform</a></li><li><a href="#Install--signing-in">Signing in</a></li></ul></nav>
+<h2 id="Install--android">Android</h2>
+<p>SpiceTracker is in a closed test on Google Play.</p>
+<ol><li>Join the <a href="https://groups.google.com/g/spicetracker-testers">SpiceTracker Testers group</a> with the Google account your phone's Play Store uses.</li><li>Open the <a href="https://play.google.com/apps/testing/com.drseussfreakinc.hotsauce">opt-in page</a> and tap <strong>Become a tester</strong>.</li><li>Install SpiceTracker from the Play Store link on that page.</li></ol>
+<p>Google needs 12 testers to stay for 14 days before the app can launch, so please keep it installed. Updates arrive through Google Play.</p>
+<h2 id="Install--mac">Mac</h2>
+<p>There is no public Mac download yet. Email <a href="mailto:drseussfreak@gmail.com">drseussfreak@gmail.com</a> if you'd like to try it.</p>
+<h2 id="Install--web">Web</h2>
+<p>Open <a href="https://drseussfreak.github.io/spicetracker/app/">https://drseussfreak.github.io/spicetracker/app/</a>. There is nothing to install.</p>
+<h2 id="Install--what-differs-by-platform">What differs by platform</h2>
+<div class="scroll" tabindex="0"><table><thead><tr><th></th><th>Android</th><th>Mac</th><th>Web</th></tr></thead><tbody><tr><td>Sauces, purchases, sync, backups, encryption</td><td>Yes</td><td>Yes</td><td>Yes</td></tr><tr><td>Fill in from a photo of the label</td><td>Yes</td><td>Yes</td><td>No</td></tr><tr><td>Look up heat on Heatonist</td><td>Yes</td><td>Yes</td><td>No, but results found on other devices appear</td></tr><tr><td>What's new card after an update</td><td>Yes</td><td>Yes</td><td>No</td></tr></tbody></table></div>
+<h2 id="Install--signing-in">Signing in</h2>
+<p>Choose <strong>Sign in with Google</strong> and pick the account whose Drive should hold your data. Use the same account on every device. You stay signed in until you choose <strong>Settings &gt; Account &gt; Sign out</strong>.</p>
+<p>Signing out removes your data from that device. It stays in Google Drive and comes back when you sign in again. If some changes haven't synced, the app warns you first, because signing out would lose them.</p>
+<nav class="pager" aria-label="Previous and next page"><a href="#Home">← Home</a><a href="#Release-notes">Release notes →</a></nav>
+</article>
+
+<article id="Release-notes" data-title="Release notes" tabindex="-1">
+<h1>Release notes</h1><nav class="toc" aria-label="On this page"><strong>On this page</strong><ul><li><a href="#Release-notes--1-3-9-android-and-mac">1.3.9 (Android and Mac)</a></li><li><a href="#Release-notes--1-3-8">1.3.8</a></li><li><a href="#Release-notes--1-3-7">1.3.7</a></li></ul></nav>
+<h2 id="Release-notes--1-3-9-android-and-mac">1.3.9 (Android and Mac)</h2>
+<ul><li>A What's new card shows what changed after each update.</li></ul>
+<h2 id="Release-notes--1-3-8">1.3.8</h2>
+<ul><li>Backups stay together in one App Backups folder in your Google Drive.</li></ul>
+<h2 id="Release-notes--1-3-7">1.3.7</h2>
+<ul><li>Settings has a Feedback card for sending an idea or reporting a problem.</li></ul>
+<nav class="pager" aria-label="Previous and next page"><a href="#Install">← Install</a><a href="#Sauces-and-ratings">Sauces and ratings →</a></nav>
+</article>
+
+<article id="Sauces-and-ratings" data-title="Sauces and ratings" tabindex="-1">
+<h1>Sauces and ratings</h1><nav class="toc" aria-label="On this page"><strong>On this page</strong><ul><li><a href="#Sauces-and-ratings--add-a-sauce">Add a sauce</a></li><li><a href="#Sauces-and-ratings--fill-in-from-a-photo-of-the-label">Fill in from a photo of the label</a></li><li><a href="#Sauces-and-ratings--update-a-sauce-quickly">Update a sauce quickly</a></li><li><a href="#Sauces-and-ratings--search-filter-and-sort">Search, filter and sort</a></li><li><a href="#Sauces-and-ratings--delete-a-sauce">Delete a sauce</a></li></ul></nav>
+<h2 id="Sauces-and-ratings--add-a-sauce">Add a sauce</h2>
+<p>On the <strong>Sauces</strong> tab, choose <strong>Add sauce</strong> and enter the brand and name. The rest is optional:</p>
+<div class="scroll" tabindex="0"><table><thead><tr><th>Field</th><th>Meaning</th></tr></thead><tbody><tr><td>Heat</td><td>Your own score: 0 is no heat, 10 is brutal, 11 is Last Dab level</td></tr><tr><td>Rating</td><td>How much you liked it, out of 10</td></tr><tr><td>Would re-order?</td><td>Yes, no, or undecided</td></tr><tr><td>Peppers / main ingredients</td><td>Tap to pick from the list, or type</td></tr><tr><td>Notes</td><td>Anything you want to remember</td></tr></tbody></table></div>
+<p>You can <a href="#Customize">hide fields or add your own</a>.</p>
+<h2 id="Sauces-and-ratings--fill-in-from-a-photo-of-the-label">Fill in from a photo of the label</h2>
+<p>On Android and Mac, choose <strong>Fill in from a photo of the label</strong> in the sauce form. SpiceTracker reads the brand, name, peppers and other details, then shows what it found so you can correct it. It fills in blank fields only and never replaces what you've typed. A sharp, close photo works best.</p>
+<h2 id="Sauces-and-ratings--update-a-sauce-quickly">Update a sauce quickly</h2>
+<p><strong>Update</strong> on a sauce's card changes your heat, rating and re-order choice without opening the full form.</p>
+<h2 id="Sauces-and-ratings--search-filter-and-sort">Search, filter and sort</h2>
+<p>Search covers the sauce, brand, peppers and notes. You can filter by:</p>
+<ul><li>brand, or store you bought it from</li><li>your heat: Mild (0–3), Medium (4–6), Hot (7–8), Extreme (9–11), or not set</li><li>Heatonist's flames</li><li>rated or still needs a rating</li><li>re-order choice</li><li>when you last ordered it</li><li>club or not</li></ul>
+<p>Sorts include name, rating, heat, Heatonist heat, order date, most bought and most spent. <strong>Reset</strong> clears the filters.</p>
+<h2 id="Sauces-and-ratings--delete-a-sauce">Delete a sauce</h2>
+<p>Deleting a sauce also deletes its purchases, on all your devices. To undo it, restore a <a href="#Backups">backup</a>.</p>
+<nav class="pager" aria-label="Previous and next page"><a href="#Release-notes">← Release notes</a><a href="#Purchases">Purchases →</a></nav>
+</article>
+
+<article id="Purchases" data-title="Purchases" tabindex="-1">
+<h1>Purchases</h1><nav class="toc" aria-label="On this page"><strong>On this page</strong><ul><li><a href="#Purchases--add-a-purchase">Add a purchase</a></li><li><a href="#Purchases--totals">Totals</a></li><li><a href="#Purchases--search-and-filter">Search and filter</a></li></ul></nav>
+<p>The <strong>Purchases</strong> tab lists what you bought, grouped by date.</p>
+<h2 id="Purchases--add-a-purchase">Add a purchase</h2>
+<p>Choose <strong>Add purchase</strong>, or open a sauce and add one from there. Pick a sauce you already have or make a new one.</p>
+<div class="scroll" tabindex="0"><table><thead><tr><th>Field</th><th>Notes</th></tr></thead><tbody><tr><td>Date</td><td>Can be left unknown</td></tr><tr><td>Store</td><td>Suggestions come from your <a href="#Customize">store list</a></td></tr><tr><td>Qty</td><td>Number of bottles</td></tr><tr><td>Price each</td><td>Price for one bottle, not the whole order</td></tr><tr><td>Order #</td><td>Useful for matching imports</td></tr><tr><td>Hot Sauce Club</td><td>Turn on if it came in a subscription box</td></tr><tr><td>Notes</td><td>Anything else</td></tr></tbody></table></div>
+<h2 id="Purchases--totals">Totals</h2>
+<p>The top of the tab shows bottles, orders and money spent for the purchases in view. <strong>Spent</strong> is the price of each bottle times the quantity. Purchases without a price add nothing.</p>
+<h2 id="Purchases--search-and-filter">Search and filter</h2>
+<p>Search by sauce, brand, store or order number. Filter by year, store, club and heat, and show the newest or oldest first.</p>
+<p>Deleting a purchase keeps the sauce and its rating.</p>
+<nav class="pager" aria-label="Previous and next page"><a href="#Sauces-and-ratings">← Sauces and ratings</a><a href="#Heatonist-heat">Heatonist heat →</a></nav>
+</article>
+
+<article id="Heatonist-heat" data-title="Heatonist heat" tabindex="-1">
+<h1>Heatonist heat</h1><nav class="toc" aria-label="On this page"><strong>On this page</strong><ul><li><a href="#Heatonist-heat--one-sauce">One sauce</a></li><li><a href="#Heatonist-heat--all-your-sauces">All your sauces</a></li><li><a href="#Heatonist-heat--when-nothing-is-found">When nothing is found</a></li></ul></nav>
+<p>SpiceTracker can look up a sauce on <a href="https://heatonist.com">heatonist.com</a> and show its heat, in flames out of 5, next to your own. It never replaces your heat or rating.</p>
+<p>Lookups run in the Android and Mac apps. The results sync to the web app.</p>
+<h2 id="Heatonist-heat--one-sauce">One sauce</h2>
+<p>Choose <strong>Update</strong> on the sauce's card, then <strong>Check Heatonist</strong>.</p>
+<h2 id="Heatonist-heat--all-your-sauces">All your sauces</h2>
+<ol><li>Go to <strong>Settings &gt; Heatonist &gt; Update heat from Heatonist…</strong></li><li>Choose whether to check only sauces that haven't been checked yet.</li><li>Choose <strong>Start</strong>. It takes 1–2 seconds per sauce, and you can stop at any time.</li></ol>
+<p>Settings shows how many sauces need checking. That means never checked, or not checked in more than 90 days.</p>
+<h2 id="Heatonist-heat--when-nothing-is-found">When nothing is found</h2>
+<p>Heatonist doesn't carry every sauce, and older ones disappear from its shop. SpiceTracker ignores results for a different sauce, so a sauce may show as not found. If Heatonist says it's busy, wait a few minutes.</p>
+<p>A lookup sends only the sauce's brand and name to heatonist.com.</p>
+<nav class="pager" aria-label="Previous and next page"><a href="#Purchases">← Purchases</a><a href="#Import-and-export">Import and export →</a></nav>
+</article>
+
+<article id="Import-and-export" data-title="Import and export" tabindex="-1">
+<h1>Import and export</h1>
+<p>Both are under <strong>Settings &gt; Backup &amp; data</strong>.</p>
+<h2 id="Import-and-export--import">Import</h2>
+<p>Choose <strong>Restore / import…</strong> and pick a file. You'll see what will be added before anything changes.</p>
+<p><strong>Files it reads:</strong> Excel (.xlsx), OpenDocument (.ods, .odt), Word (.docx), RTF, CSV, TSV, Markdown tables, JSON, plain-text tables, and SpiceTracker's own backups and Markdown exports.</p>
+<p><strong>Files it can't read:</strong> PDF and Apple Numbers. Export those to Excel or CSV first.</p>
+<h3 id="Import-and-export--columns">Columns</h3>
+<p>The first row must hold column names. Only a sauce name column is required.</p>
+<div class="scroll" tabindex="0"><table><thead><tr><th>Data</th><th>Column names that work</th></tr></thead><tbody><tr><td>Sauce</td><td>Sauce, Name, Product, Title</td></tr><tr><td>Brand</td><td>Brand, Maker, Vendor</td></tr><tr><td>Heat</td><td>Heat</td></tr><tr><td>Rating</td><td>Rating, Score, Stars</td></tr><tr><td>Re-order</td><td>Would Re-Order?, Reorder, Buy again</td></tr><tr><td>Date</td><td>Date, Purchased on, Order date</td></tr><tr><td>Price</td><td>Price, Cost</td></tr><tr><td>Quantity</td><td>Qty, Quantity</td></tr><tr><td>Store</td><td>Store, Purchased from, Source, Shop</td></tr><tr><td>Order number</td><td>Order #, Order number</td></tr><tr><td>Club</td><td>Hot Sauce Club, Club</td></tr><tr><td>Peppers</td><td>Peppers</td></tr><tr><td>Notes</td><td>Notes, Comments</td></tr></tbody></table></div>
+<p>A column named after one of your <a href="#Customize">custom fields</a> goes into that field. Dates can look like <code>2026-03-04</code>, <code>3/4/2026</code> (month first) or <code>March 4, 2026</code>.</p>
+<h3 id="Import-and-export--how-rows-are-matched">How rows are matched</h3>
+<ul><li>Sauces match on brand and name, ignoring capitals, accents, punctuation and small spelling differences in the brand.</li><li>For sauces you already have, only blanks are filled in.</li><li>A dated row fills in an undated purchase of the same sauce.</li><li>Purchases you already have are skipped.</li></ul>
+<h2 id="Import-and-export--export">Export</h2>
+<div class="scroll" tabindex="0"><table><thead><tr><th>Export</th><th>Use it for</th></tr></thead><tbody><tr><td>Backup (.json)</td><td>A full copy you can restore</td></tr><tr><td>Sauces (.csv), Purchases (.csv)</td><td>Spreadsheets</td></tr><tr><td>Markdown</td><td>Readable notes for everything, one section or a single sauce. Importing the file brings its data back.</td></tr></tbody></table></div>
+<p>Exported files are not encrypted, even when <a href="#Encryption">encryption</a> is on.</p>
+<nav class="pager" aria-label="Previous and next page"><a href="#Heatonist-heat">← Heatonist heat</a><a href="#Customize">Customize →</a></nav>
+</article>
+
+<article id="Customize" data-title="Customize" tabindex="-1">
+<h1>Customize</h1><nav class="toc" aria-label="On this page"><strong>On this page</strong><ul><li><a href="#Customize--stores-and-peppers">Stores and peppers</a></li><li><a href="#Customize--hide-fields">Hide fields</a></li><li><a href="#Customize--custom-fields">Custom fields</a></li><li><a href="#Customize--appearance">Appearance</a></li></ul></nav>
+<p><strong>Settings &gt; Customize</strong> changes the forms to suit you. These choices sync to your other devices.</p>
+<h2 id="Customize--stores-and-peppers">Stores and peppers</h2>
+<p>Edit the suggestions offered on the forms: add, rename, reorder or remove them. Renaming also changes the sauces or purchases that use the name. Removing only stops it being suggested. You can go back to the default list.</p>
+<h2 id="Customize--hide-fields">Hide fields</h2>
+<p>Turn off the fields you don't use. Values already saved are kept. Brand and sauce name always show, and so do a purchase's sauce, date and quantity.</p>
+<h2 id="Customize--custom-fields">Custom fields</h2>
+<p>Add your own fields to sauces or purchases, such as Scoville, bottle size or who gave it to you.</p>
+<div class="scroll" tabindex="0"><table><thead><tr><th>Type</th><th>Example</th></tr></thead><tbody><tr><td>Text</td><td>Pairs with</td></tr><tr><td>Number, with an optional unit</td><td>Scoville, in SHU</td></tr><tr><td>Yes / no</td><td>Finished?</td></tr><tr><td>Choice</td><td>Bottle size: small, medium, large</td></tr></tbody></table></div>
+<p>Deleting a custom field means its values no longer show anywhere. Export a backup first if you might want them.</p>
+<h2 id="Customize--appearance">Appearance</h2>
+<p><strong>Settings &gt; Appearance</strong> has light, dark and system modes, pure black for OLED screens, colour themes and your own custom colour. On Android you can match your wallpaper. Appearance is saved on each device separately.</p>
+<nav class="pager" aria-label="Previous and next page"><a href="#Import-and-export">← Import and export</a><a href="#Sync">Sync →</a></nav>
+</article>
+
+<article id="Sync" data-title="Sync" tabindex="-1">
+<h1>Sync</h1><nav class="toc" aria-label="On this page"><strong>On this page</strong><ul><li><a href="#Sync--when-it-syncs">When it syncs</a></li><li><a href="#Sync--if-two-devices-change-the-same-thing">If two devices change the same thing</a></li><li><a href="#Sync--choosing-the-app-backups-folder">Choosing the App Backups folder</a></li><li><a href="#Sync--staying-connected-on-the-web">Staying connected on the web</a></li></ul></nav>
+<p>SpiceTracker keeps your data in your own Google Drive, in <strong>App Backups &gt; SpiceTracker</strong>. It can see only the files it creates and any folder you pick for it.</p>
+<h2 id="Sync--when-it-syncs">When it syncs</h2>
+<ul><li>when the app opens</li><li>a few seconds after each change</li><li>every 5 minutes while it's open</li><li>when you choose <strong>Settings &gt; Sync &gt; Sync now</strong></li></ul>
+<p>You can use the app offline. Settings shows how many changes are waiting.</p>
+<h2 id="Sync--if-two-devices-change-the-same-thing">If two devices change the same thing</h2>
+<p>Changes to different fields are combined. If both changed the same field, the newest change wins. Deletions sync too.</p>
+<h2 id="Sync--choosing-the-app-backups-folder">Choosing the App Backups folder</h2>
+<p>If another app already made an <strong>App Backups</strong> folder, SpiceTracker can't see it until you pick it. When asked, pick that folder so you don't end up with two. If you don't have one, let SpiceTracker make it. You can change this under <strong>Settings &gt; Sync</strong>.</p>
+<h2 id="Sync--staying-connected-on-the-web">Staying connected on the web</h2>
+<p>Google's permission in a browser lasts about an hour. When it runs out, the app says <strong>Click anywhere to reconnect to Google</strong>. A Google window opens briefly and syncing continues.</p>
+<nav class="pager" aria-label="Previous and next page"><a href="#Customize">← Customize</a><a href="#Backups">Backups →</a></nav>
+</article>
+
+<article id="Backups" data-title="Backups" tabindex="-1">
+<h1>Backups</h1><nav class="toc" aria-label="On this page"><strong>On this page</strong><ul><li><a href="#Backups--schedule">Schedule</a></li><li><a href="#Backups--restore">Restore</a></li><li><a href="#Backups--your-own-copies">Your own copies</a></li></ul></nav>
+<p>Backups are full copies of your data, saved in Google Drive in <strong>App Backups &gt; SpiceTracker &gt; Backups</strong>. They're managed in <strong>Settings</strong>, in the <strong>Backups</strong> card.</p>
+<h2 id="Backups--schedule">Schedule</h2>
+<p>Automatic backups are weekly unless you change them to daily, monthly or off. A backup is made after a sync when one is due. All your devices share one schedule. <strong>Back up now</strong> makes one straight away.</p>
+<p>SpiceTracker keeps the newest 3, or any number from 1 to 30. Older ones go to the Drive trash, where they can be recovered for 30 days.</p>
+<h2 id="Backups--restore">Restore</h2>
+<p>Open the list of saved backups and choose one:</p>
+<div class="scroll" tabindex="0"><table><thead><tr><th>Choice</th><th>What happens</th></tr></thead><tbody><tr><td><strong>Merge in</strong></td><td>Adds what's missing and keeps newer edits. It doesn't bring back things you deleted; use Replace for that.</td></tr><tr><td><strong>Replace…</strong></td><td>Makes your data match the backup exactly, on all your devices</td></tr></tbody></table></div>
+<p>Replace saves a backup of your current data first, so you can undo it.</p>
+<p>If a backup was encrypted with a different key, the app asks for the passphrase or recovery key you were using when it was made.</p>
+<h2 id="Backups--your-own-copies">Your own copies</h2>
+<p>You can also save a backup file anywhere you like. See <a href="#Import-and-export">Import and export</a>.</p>
+<nav class="pager" aria-label="Previous and next page"><a href="#Sync">← Sync</a><a href="#Encryption">Encryption →</a></nav>
+</article>
+
+<article id="Encryption" data-title="Encryption" tabindex="-1">
+<h1>Encryption</h1><nav class="toc" aria-label="On this page"><strong>On this page</strong><ul><li><a href="#Encryption--turn-it-on">Turn it on</a></li><li><a href="#Encryption--later-changes">Later changes</a></li><li><a href="#Encryption--not-covered">Not covered</a></li><li><a href="#Encryption--technical-details">Technical details</a></li></ul></nav>
+<p>End-to-end encryption is optional and off by default. When it's on, your data and Drive backups are scrambled on your device and in Google Drive. Only your passphrase or recovery key can unlock them.</p>
+<p class="warn"><strong>If you lose both your passphrase and your recovery key, your data can't be recovered by anyone, including us.</strong></p>
+<h2 id="Encryption--turn-it-on">Turn it on</h2>
+<ol><li>Update SpiceTracker on all your devices. Very old versions can't read encrypted data.</li><li>Go to <strong>Settings &gt; Privacy &amp; encryption</strong> and choose <strong>Turn on</strong>.</li><li>Set a passphrase of at least 8 characters. A few unrelated words work well.</li><li>Save the recovery key somewhere safe, such as a password manager. It's shown only once.</li></ol>
+<p>Each of your other devices asks for the passphrase once.</p>
+<h2 id="Encryption--later-changes">Later changes</h2>
+<ul><li><strong>Change passphrase:</strong> devices already unlocked keep working.</li><li><strong>New recovery key:</strong> the old key stops working.</li><li><strong>Turn off encryption:</strong> your data is stored unencrypted again on all your devices. Backups made while it was on stay encrypted, so keep that passphrase or recovery key.</li></ul>
+<h2 id="Encryption--not-covered">Not covered</h2>
+<p>Files you export yourself (.json, .csv and Markdown) are not encrypted.</p>
+<h2 id="Encryption--technical-details">Technical details</h2>
+<p>Data is encrypted with AES-256-GCM using a random key. That key is locked twice, once with your passphrase (PBKDF2-HMAC-SHA256, 600,000 rounds) and once with your recovery key.</p>
+<nav class="pager" aria-label="Previous and next page"><a href="#Backups">← Backups</a><a href="#Privacy">Privacy →</a></nav>
+</article>
+
+<article id="Privacy" data-title="Privacy" tabindex="-1">
+<h1>Privacy</h1>
+<ul><li>Your data is stored on your devices and in your own Google Drive.</li><li>There are no SpiceTracker servers, no ads and no analytics.</li><li>In Google Drive, the app can see only the files it creates and any folder you pick for it.</li><li>Heatonist lookups send only the sauce's brand and name to heatonist.com.</li><li>Feedback opens in your own email app. Nothing is sent until you press send.</li><li>You can add <a href="#Encryption">end-to-end encryption</a>.</li></ul>
+<p>Read the full <a href="https://drseussfreak.github.io/spicetracker/privacy/">privacy policy</a>, including how to delete your data.</p>
+<nav class="pager" aria-label="Previous and next page"><a href="#Encryption">← Encryption</a><a href="#Troubleshooting">Troubleshooting →</a></nav>
+</article>
+
+<article id="Troubleshooting" data-title="Troubleshooting" tabindex="-1">
+<h1>Troubleshooting</h1>
+<div class="scroll" tabindex="0"><table><thead><tr><th>What you see</th><th>What to do</th></tr></thead><tbody><tr><td>The Play Store page says the app isn't available</td><td>Join the testers group and opt in with the same Google account your Play Store uses. See <a href="#Install">Install</a>.</td></tr><tr><td>Google sign-in fails</td><td>Update the app and try again. If an error shows a code, include it when you contact us.</td></tr><tr><td><strong>Sign in again to sync</strong></td><td>Google's permission expired. Sign in again with the same account. Changes on the device are kept.</td></tr><tr><td><strong>Click anywhere to reconnect to Google</strong> (web)</td><td>Click the page. If nothing opens, allow pop-ups for the site.</td></tr><tr><td><strong>Choose your App Backups folder</strong></td><td>Pick your existing folder, or let the app make one. See <a href="#Sync">Sync</a>.</td></tr><tr><td><strong>Unlock your data</strong></td><td>Encryption was turned on. Enter your passphrase or recovery key. See <a href="#Encryption">Encryption</a>.</td></tr><tr><td>My sauces are missing on another device</td><td>Check both devices use the same Google account, then choose <strong>Settings &gt; Sync &gt; Sync now</strong> on each.</td></tr><tr><td>The label photo couldn't be read</td><td>Take a sharper, closer photo in good light.</td></tr><tr><td><strong>Heatonist is busy</strong></td><td>Wait a few minutes, then start again.</td></tr><tr><td>Import says it can't find a Sauce / Name column</td><td>Put the column names in the first row. See <a href="#Import-and-export">Import and export</a>.</td></tr><tr><td>I deleted something by mistake</td><td>Restore a backup with <strong>Replace…</strong>. See <a href="#Backups">Backups</a>.</td></tr></tbody></table></div>
+<h2 id="Troubleshooting--get-help">Get help</h2>
+<p>Use <strong>Settings &gt; Feedback</strong> in the app, which adds your app version, or email <a href="mailto:drseussfreak@gmail.com">drseussfreak@gmail.com</a>. Testers can also post in the <a href="https://groups.google.com/g/spicetracker-testers">testers group</a>.</p>
+<nav class="pager" aria-label="Previous and next page"><a href="#Privacy">← Privacy</a></nav>
+</article>
+    </main>
+  </div>
+
+  <footer>
+    <div class="wrap">
+      <span>© 2026 DrSeussFreak Inc.</span>
+      <span><a href="/spicetracker/privacy/">Privacy policy</a> · <a href="mailto:drseussfreak@gmail.com">drseussfreak@gmail.com</a></span>
+    </div>
+  </footer>
+
+  <script>
+    // Without JavaScript every page simply shows one after another.
+    (() => {
+      const $ = s => document.querySelector(s), articles = [...document.querySelectorAll("article")];
+      const q = $("#q"), results = $("#results"), side = $(".side"), menu = $(".menu");
+      document.documentElement.classList.add("js"); q.hidden = false;
+      // Page ids come off so the browser doesn't jump past the header and search box; headings keep theirs.
+      articles.forEach(a => { a.dataset.id = a.id; a.removeAttribute("id"); });
+      const setMenu = open => { side.classList.toggle("open", open); menu.setAttribute("aria-expanded", open); };
+      menu.onclick = () => setMenu(!side.classList.contains("open"));
+
+      function show(first) {
+        const id = decodeURIComponent(location.hash.slice(1)), target = id && document.getElementById(id);
+        const page = articles.find(a => a.dataset.id === id) || (target && target.closest("article")) || articles[0];
+        q.value = ""; results.hidden = true;
+        articles.forEach(a => a.hidden = a !== page);
+        document.querySelectorAll(".pages a").forEach(a =>
+          a.hash === "#" + page.dataset.id ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current"));
+        document.title = (page.dataset.id === "Home" ? "" : page.dataset.title + " – ") + "SpiceTracker Help";
+        setMenu(false);
+        if (target && page.contains(target)) target.scrollIntoView();
+        else if (!first) { scrollTo(0, 0); page.focus({ preventScroll: true }); }
+      }
+      addEventListener("hashchange", () => show(false));
+      // a link to the page already open doesn't change the address, so close the search results here
+      document.addEventListener("click", e => { const a = e.target.closest('a[href^="#"]'); if (a && a.hash === location.hash) show(false); });
+
+      // One entry per heading, so a result opens at the right place.
+      const index = articles.flatMap(a => {
+        const parts = [{ id: a.dataset.id, title: a.dataset.title, text: "" }];
+        for (const el of a.children) {
+          if (el.tagName === "NAV" || el.tagName === "H1") continue;
+          if (el.tagName === "H2") parts.push({ id: el.id, title: a.dataset.title + " › " + el.textContent, text: "" });
+          else parts.at(-1).text += " " + [...el.querySelectorAll("td,th,li")].map(c => c.textContent).join(" · ") + (el.querySelector("td,li") ? "" : el.textContent);
+        }
+        return parts;
+      });
+      q.oninput = () => {
+        const words = q.value.toLowerCase().split(/\s+/).filter(Boolean);
+        if (!words.length) return show(true);
+        const has = (s, w) => s.toLowerCase().includes(w);
+        const hits = index.filter(p => words.every(w => has(p.title + p.text, w)))
+          .sort((a, b) => words.filter(w => has(b.title, w)).length - words.filter(w => has(a.title, w)).length);
+        articles.forEach(a => a.hidden = true); results.hidden = false; results.textContent = "";
+        const h = document.createElement("h1"); h.textContent = hits.length ? "Search results" : "Nothing found";
+        results.append(h);
+        if (!hits.length) { const p = document.createElement("p"); p.textContent = "Try a different word, or send a question from Settings > Feedback in the app."; results.append(p); return; }
+        const ul = document.createElement("ul");
+        for (const p of hits.slice(0, 20)) {
+          const li = document.createElement("li"), a = document.createElement("a"), at = Math.max(0, p.text.toLowerCase().indexOf(words[0]) - 50);
+          a.href = "#" + p.id; a.textContent = p.title;
+          li.append(a, (at ? "…" : "") + p.text.slice(at, at + 150).trim() + (p.text.length > at + 150 ? "…" : "")); ul.append(li);
+        }
+        results.append(ul);
+      };
+      show(true);
+    })();
+  </script>
+</body>
+</html>
