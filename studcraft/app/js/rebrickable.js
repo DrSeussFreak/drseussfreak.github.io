@@ -1,6 +1,9 @@
 // Rebrickable elements: reads the user's own Rebrickable download in this browser (zip, tar.gz, gz or CSV files),
 // keeps the compact catalog the shared Kotlin engine builds, and offers any 1x1 element as the stud.
+// A list made from BrickCraft's data is built in (part-data.js); an import takes its place.
 // Nothing is fetched from rebrickable.com; the file never leaves this device.
+import partData from './part-data.js';
+
 export const STORE_KEY = 'studcraft.rebrickable';
 const MAX_FILE = 300 * 1024 * 1024;
 const MAX_CSV = 64 * 1024 * 1024;
@@ -113,6 +116,7 @@ export async function readRebrickableFiles(files, wants) {
 export function createRebrickable({ engine, callWorker, store, colors, notify, el, getStyle, setStyleAndPalette, extras, reconvert }) {
   const $ = (id) => document.getElementById(id);
   let summary = '';
+  let imported = false;
 
   const refreshColors = () => {
     for (const c of JSON.parse(engine.extraColorsJson()).items) colors.set(c.id, c);
@@ -120,6 +124,7 @@ export function createRebrickable({ engine, callWorker, store, colors, notify, e
 
   async function install(text) {
     summary = engine.rebrickableInstall(text);
+    imported = Boolean(text);
     await callWorker('rebrickable', { text });
     refreshColors();
     render();
@@ -127,8 +132,8 @@ export function createRebrickable({ engine, callWorker, store, colors, notify, e
 
   function render() {
     $('rbStatus').textContent = summary || 'No catalog imported. Stud parts use StudCraft\'s built-in color rules.';
-    $('rbRemove').hidden = !summary;
-    $('rbImport').textContent = summary ? 'Replace…' : 'Import Rebrickable file…';
+    $('rbRemove').hidden = !imported;
+    $('rbImport').textContent = imported ? 'Replace…' : 'Import Rebrickable file…';
     renderPicker();
   }
 
@@ -184,7 +189,7 @@ export function createRebrickable({ engine, callWorker, store, colors, notify, e
     await install('');
     extras.setStudPart(null);
     reconvert();
-    notify('Catalog removed. Built-in color rules are back.');
+    notify('Your import is removed. The built-in part list is back.');
   });
   $('studPartSearch').addEventListener('input', renderPicker);
   $('studPartPrinted').addEventListener('change', renderPicker);
@@ -198,9 +203,10 @@ export function createRebrickable({ engine, callWorker, store, colors, notify, e
   return {
     /** Installs the catalog saved on this device (if any) in both engines. */
     async start() {
+      summary = engine.rebrickableBuiltIn(partData);
       refreshColors();
       const text = store.get(STORE_KEY) ?? '';
-      if (text) await install(text).catch(() => { summary = ''; });
+      if (text) await install(text).catch(() => install('')).catch(() => {});
       render();
     },
     renderPicker,

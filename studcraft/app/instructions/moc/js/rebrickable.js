@@ -5,6 +5,7 @@ import { pieceCount } from './guide.js';
 import { stepPages, cellBoxes, firstLines } from './steplayout.js';
 import { packModel } from './credit.js';
 import { embedPicture } from './pdfpics.js';
+import { kidPages, renderKidPDF } from './kid.js';
 
 const { PDFDocument, StandardFonts, rgb } = window.PDFLib;
 const W = 792, H = 612;
@@ -16,12 +17,14 @@ export const major = (v) => (String(v).split('.')[0] || '1');
 const safe = (s) => String(s ?? '').replace(/[–—]/g, '-').replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/…/g, '...').replace(/[^\x20-\x7E\xA0-\xFF·×]/g, '');
 
 export function totalPages(d) {
+  if (d.kid) return kidPages(d);
   const all = [...d.parts, ...d.extraParts];
   const steps = stepPages(d);
   return 1 + (d.includeParts && all.length ? Math.ceil(all.length / 15) : 0) + d.infoPages.length + steps.length + (d.includeFinished && !steps.some((p) => p.finished) ? 1 : 0);
 }
 
 export async function renderRebrickablePDF(d, pics, srcBytes) {
+  if (d.kid) return renderKidPDF(d, pics, srcBytes, { safe, font: (p) => p.embedFont(StandardFonts.HelveticaBold) });
   const pdf = await PDFDocument.create();
   pdf.setTitle(`${d.title} - Building instructions`); pdf.setCreator('MOC Instructions');
   const F = await pdf.embedFont(StandardFonts.Helvetica), B = await pdf.embedFont(StandardFonts.HelveticaBold);

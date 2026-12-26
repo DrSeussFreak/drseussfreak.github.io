@@ -2,8 +2,10 @@
 import * as engine from './engine.js';
 import { sanitizeCsv } from './security.js';
 import setData from './set-data.js';
+import partData from './part-data.js';
 
 engine.loadSets(setData);
+engine.rebrickableBuiltIn(partData);
 const extraArgs = (c) => [c.width, c.height, c.style, c.backing, c.palette, c.rarity, c.tolerance, c.dither, c.legal, c.brightness, c.contrast, c.saturation, c.extras];
 
 const ALLOWED = {
