@@ -1,9 +1,9 @@
 // The Rebrickable upload pack (same shape as the Mac app and the hand-made Rebrickable/v1 folders):
 // plain instructions PDF, Rebrickable CSV, BrickLink wanted list, 5:4 picture, README, model copy.
-import { colorBanner, COLOR_HEADING, orderParts } from './guide.js?v=20261225192520';
-import { pieceCount } from './guide.js?v=20261225192520';
-import { stepPages, cellBoxes, firstLines } from './steplayout.js?v=20261225192520';
-import { embedPicture } from './pdfpics.js?v=20261225192520';
+import { colorBanner, colorLabel, COLOR_HEADING, ideaRGB, isIdea } from './guide.js?v=20261225200431';
+import { pieceCount } from './guide.js?v=20261225200431';
+import { stepPages, cellBoxes, firstLines } from './steplayout.js?v=20261225200431';
+import { embedPicture } from './pdfpics.js?v=20261225200431';
 
 const { PDFDocument, StandardFonts, rgb } = window.PDFLib;
 const W = 792, H = 612;
@@ -34,6 +34,9 @@ export async function renderRebrickablePDF(d, pics, srcBytes) {
     lines.forEach((l, i) => page.drawText(l, { x: right ? x + w - f.widthOfTextAtSize(l, size) : x, y: Y(y + size * 0.9 + i * lh), size, font: f, color: c }));
     return lines.length * lh;
   };
+  const dot = (p, x, y, r = 3.25) => page.drawCircle({ x, y: Y(y), size: r, color: rgb(...ideaRGB(p)), borderColor: MUTED, borderWidth: 0.5 });
+  /** The colour line of a part. In a one-colour guide: a dot and "Try Red". */
+  const colorText = (p, x, y, w, size) => { if (!p.color) return 0; const i = isIdea(d, p) ? 9 : 0; if (i) dot(p, x + 3, y + size * 0.62, 2.75); return text(colorLabel(d, p), x + i, y, w - i, F, size, MUTED); };
   const box = (x, y, w, h, r) => page.drawSvgPath(`M ${x + r} ${y} L ${x + w - r} ${y} Q ${x + w} ${y} ${x + w} ${y + r} L ${x + w} ${y + h - r} Q ${x + w} ${y + h} ${x + w - r} ${y + h} L ${x + r} ${y + h} Q ${x} ${y + h} ${x} ${y + h - r} L ${x} ${y + r} Q ${x} ${y} ${x + r} ${y} Z`, { x: 0, y: H, borderColor: LINE, borderWidth: 0.8 });
   const pic = async (p, x, y, w, h, maxScale = 6) => {
     if (!p) return;
@@ -82,7 +85,7 @@ export async function renderRebrickablePDF(d, pics, srcBytes) {
       let ty = yy + 13;
       ty += text(`${p.qty}x`, x + 100, ty, 120, B, 12, INK) + 2;
       ty += text(p.name, x + 100, ty, 122, F, 7, INK, { max: 2 }) + 1;
-      if (p.color) ty += text(p.color, x + 100, ty, 122, F, 7, MUTED);
+      ty += colorText(p, x + 100, ty, 122, 7);
       const num = p.blNumber || p.number; if (num) text('#' + num, x + 100, ty, 122, F, 7, MUTED);
     }
     end();
@@ -98,7 +101,7 @@ export async function renderRebrickablePDF(d, pics, srcBytes) {
       const list = s.parts.slice(0, 8), rh = 56, h = list.length * rh + 12; box(32, y, 196, h, 10);
       for (const [k, p] of list.entries()) {
         const ry = y + 8 + k * rh; await pic(p.pic, 40, ry + 2, 70, rh - 8, 3);
-        let ty = ry + 8; ty += text(`${p.qty}x`, 118, ty, 100, B, 11, INK) + 1; ty += text(p.name, 118, ty, 104, F, 6.6, INK, { max: 2 }); if (p.color) text(p.color, 118, ty, 104, F, 6.6, MUTED);
+        let ty = ry + 8; ty += text(`${p.qty}x`, 118, ty, 100, B, 11, INK) + 1; ty += text(p.name, 118, ty, 104, F, 6.6, INK, { max: 2 }); colorText(p, 118, ty, 104, 6.6);
       }
       y += h + 14;
     }
@@ -131,7 +134,7 @@ export async function renderRebrickablePDF(d, pics, srcBytes) {
       const shown = s.parts.slice(0, per * rows - (s.parts.length > per * rows ? 1 : 0));
       for (const [k, p] of shown.entries()) {
         const cx = px + (k % per) * cw, cy = y + Math.floor(k / per) * 44;
-        await pic(p.pic, cx + 2, cy, cw - 6, 28, 3);
+        await pic(p.pic, cx + 2, cy, cw - 6, 28, 3); if (isIdea(d, p)) dot(p, cx + 9, cy + 35.5);
         const q = `${p.qty}x`; text(q, cx + (cw - 2 - B.widthOfTextAtSize(q, 8)) / 2, cy + 30, cw, B, 8, INK);
       }
       const more = s.parts.length - shown.length;
@@ -184,7 +187,7 @@ export async function rebrickablePack(d, pics, srcBytes, modelFile) {
     zip.file(`${base}.${ext}`, await modelFile.arrayBuffer());
     files.push([`${base}.${ext}`, ext === 'io' ? 'BrickLink Studio model' : 'LDraw model with build steps']);
   }
-  const lego = orderParts(d).filter((p) => !/not lego/i.test(p.note || '')).sort((a, b) => b.qty - a.qty);
+  const lego = [...d.parts, ...d.extraParts].filter((p) => !/not lego/i.test(p.note || '')).sort((a, b) => b.qty - a.qty);
   if (lego.length) {
     zip.file(`${base}-parts-rebrickable.csv`, 'Part,Color,Quantity\n' + lego.map((p) => `${p.number},${p.ldrawColor ?? ''},${p.qty}`).join('\n') + '\n');
     files.push([`${base}-parts-rebrickable.csv`, 'Parts list (Part, Color, Quantity; Rebrickable colour IDs)']);
@@ -216,7 +219,7 @@ export async function cbsPackage(d, pics, cbsPdfBytes, modelFile, guideName) {
   const zip = new JSZip(); let sl = slug(d.title); if (sl.startsWith('cbs-')) sl = sl.slice(4);
   const base = `cbs-${sl}-v${major(d.version)}`;
   zip.file(guideName, cbsPdfBytes);
-  const lego = orderParts(d).filter((p) => !/not lego/i.test(p.note || '')).sort((a, b) => b.qty - a.qty);
+  const lego = [...d.parts, ...d.extraParts].filter((p) => !/not lego/i.test(p.note || '')).sort((a, b) => b.qty - a.qty);
   if (lego.length) {
     const q = (s) => (/[",]/.test(String(s)) ? '"' + String(s).replace(/"/g, '""') + '"' : String(s ?? ''));
     zip.file(`${base}-parts.csv`, 'BrickLink ID,Part,Color,BrickLink color ID,Qty\n' + lego.map((p) => [p.blNumber || p.number, p.name, p.color, p.blColor ?? '', p.qty].map(q).join(',')).join('\n') + '\n');

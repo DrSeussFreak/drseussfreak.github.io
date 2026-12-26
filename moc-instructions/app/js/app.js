@@ -1,17 +1,17 @@
 // MOC Instructions — web app. Everything runs in this browser; files never leave the device.
-import { showAfterUpdate, showAllUpdates } from './whatsnew.js?v=20261225192520';
-import { PER_PAGE_CHOICES, ARRANGE, perPageLabel, stepsPerPage, appStepsPerPage, stepPages, setPageSteps, setRoom, roomOf, layoutText, readLayout } from './steplayout.js?v=20261225192520';
-import { loadColors, Library, key } from './ldraw.js?v=20261225192520';
-import { ModelBuild, STYLES } from './model.js?v=20261225192520';
-import { ANY_COLORS, colorBanner, colorLine, orderParts, Pictures, docFromModel, piecesLabel, pieceCount } from './guide.js?v=20261225192520';
-import { docFromPDF, pagePNG, loadPDF } from './pdfin.js?v=20261225192520';
-import { saveModel } from './writer.js?v=20261225192520';
-import { sendToBrickLink, sendToRebrickable, rebrickableSignIn, rebrickableSignOut, rebrickableForgetKey, rbState, openExternal, RB_MOCS, brickLinkXML, rebrickableCSV, RB_IMPORT } from './share.js?v=20261225192520';
-import { fullCheck, loadElements, report as checkReport, whyUnchecked } from './buildcheck.js?v=20261225192520';
-import { rebrickablePack, renderRebrickablePDF, slug as rbSlug, major as rbMajor } from './rebrickable.js?v=20261225192520';
-import { createModelCatalog, title as modelTitle, PROVIDERS } from './modellists.js?v=20261225192520';
-import { KEY_PAGES, bearerGet, cloudKeyToken, createKeyFinder, takeKeyRedirect } from './geminikey.js?v=20261225192520';
-import { createPriceChecker, renderGoogleButton, TrackerAuthError, PRICE_SOURCE, DEFAULT_TRACKER_URL, WEB_CLIENT_ID } from './pricecheck.js?v=20261225192520';
+import { showAfterUpdate, showAllUpdates } from './whatsnew.js?v=20261225200431';
+import { PER_PAGE_CHOICES, ARRANGE, perPageLabel, stepsPerPage, appStepsPerPage, stepPages, setPageSteps, setRoom, roomOf, layoutText, readLayout } from './steplayout.js?v=20261225200431';
+import { loadColors, Library, key } from './ldraw.js?v=20261225200431';
+import { ModelBuild, STYLES } from './model.js?v=20261225200431';
+import { ANY_COLORS, colorBanner, colorLabel, colorLine, Pictures, docFromModel, piecesLabel, pieceCount } from './guide.js?v=20261225200431';
+import { docFromPDF, pagePNG, loadPDF } from './pdfin.js?v=20261225200431';
+import { saveModel } from './writer.js?v=20261225200431';
+import { sendToBrickLink, sendToRebrickable, rebrickableSignIn, rebrickableSignOut, rebrickableForgetKey, rbState, openExternal, RB_MOCS, brickLinkXML, rebrickableCSV, RB_IMPORT } from './share.js?v=20261225200431';
+import { fullCheck, loadElements, report as checkReport, whyUnchecked } from './buildcheck.js?v=20261225200431';
+import { rebrickablePack, renderRebrickablePDF, slug as rbSlug, major as rbMajor } from './rebrickable.js?v=20261225200431';
+import { createModelCatalog, title as modelTitle, PROVIDERS } from './modellists.js?v=20261225200431';
+import { KEY_PAGES, bearerGet, cloudKeyToken, createKeyFinder, takeKeyRedirect } from './geminikey.js?v=20261225200431';
+import { createPriceChecker, renderGoogleButton, TrackerAuthError, PRICE_SOURCE, DEFAULT_TRACKER_URL, WEB_CLIENT_ID } from './pricecheck.js?v=20261225200431';
 
 const guidePDF = (d) => renderRebrickablePDF(d, S.pics, S.pdfBytes);
 const guideName = (d) => `${rbSlug(d.title)}-v${rbMajor(d.version)}-instructions.pdf`;
@@ -25,7 +25,7 @@ function status(t) { $('#status').textContent = t; }
 const checker = createPriceChecker({ storage: localStorage });
 if (!checker.state().url) { try { checker.setUrl(DEFAULT_TRACKER_URL); } catch { /* fine */ } }
 const money = (n) => '$' + n.toFixed(2);
-const priceLots = (d) => orderParts(d).filter((p) => !/not lego/i.test(p.note || ''));
+const priceLots = (d) => [...d.parts, ...d.extraParts].filter((p) => !/not lego/i.test(p.note || ''));
 const priceKey = (p) => (p.blColor != null ? `${p.blNumber || p.number}:${p.blColor}` : null);
 S.prices = null; // { prices: {key: usd}, failed: [keys], at }
 
@@ -116,7 +116,7 @@ function busy(on) { S.busy = on; document.body.classList.toggle('busy', on); }
 const runKey = () => S.file ? `moc.run.${S.file.name}.${S.file.size}` : null;
 function saveRun() {
   if (!S.doc || !runKey()) return;
-  const d = { ...S.doc, hero: null, steps: S.doc.steps.map((s) => ({ title: s.title, text: s.text, badge: s.badge, aiFixed: s.aiFixed, layout: layoutText(s) })), stepPages: null, listParts: null, parts: [], extraParts: [], infoPages: [] };
+  const d = { ...S.doc, hero: null, steps: S.doc.steps.map((s) => ({ title: s.title, text: s.text, badge: s.badge, aiFixed: s.aiFixed, layout: layoutText(s) })), stepPages: null, parts: [], extraParts: [], infoPages: [] };
   try { localStorage.setItem(runKey(), JSON.stringify(d)); } catch { /* storage full: skip */ }
 }
 /** Saved edits for this file; ones saved under an older key name still count. */
@@ -207,7 +207,7 @@ async function redraw(msg, edited = true) {
   for (const k of ['title', 'series', 'version', 'date', 'about', 'finishedTagline', 'includeAbout', 'includeParts', 'includeFinished', 'usedAI', 'ignoredIssues', 'buildAnyway', 'specs', 'changes', 'showChanges', 'plain', 'stepsPerPage', 'colorNote']) if (old[k] !== undefined) S.doc[k] = old[k];
   // the Colours line follows the guide unless the user wrote their own
   const cl = S.doc.specs.find((s) => s.label === 'Colours');
-  if (cl && [ANY_COLORS, colorLine(S.doc.listParts || S.doc.parts)].includes(cl.value)) cl.value = S.doc.oneColor ? ANY_COLORS : colorLine(S.doc.parts);
+  if (cl && [ANY_COLORS, colorLine(S.doc.parts), colorLine(S.doc.parts, true)].includes(cl.value)) cl.value = colorLine(S.doc.parts, !!S.doc.oneColor);
   attachChanges();
   S.doc.issues = fullCheck(b, new Set(S.doc.ignoredIssues || []));
   if (S.report) S.report = checkReport(b, S.doc, S.doc.issues);
@@ -354,7 +354,7 @@ async function aiFix(only) {
   for (const s of list) {
     status(`AI is rewording step ${s.number}…`);
     try {
-      const ctx = `"${s.title}": ${s.text} Parts: ${s.parts.map((p) => `${p.qty}x ${p.name} ${p.color}`).join('; ')}`;
+      const ctx = `"${s.title}": ${s.text} Parts: ${s.parts.map((p) => `${p.qty}x ${p.name} ${colorLabel(S.doc, p)}`).join('; ')}`;
       const r = await askAI(await stepPNG(s), ctx, note);
       if (r.json.title) s.title = r.json.title; if (r.json.text) s.text = r.json.text; s.aiFixed = true; done++; used.add(r.used);
     } catch (e) { status('AI: ' + e.message); if (!done) break; }
@@ -500,8 +500,8 @@ function renderAll() {
     <label>About this build<textarea data-f="about" rows="4">${esc(d.about.join('\n\n'))}</textarea></label>
     <label>Finished line<input data-f="finishedTagline" value="${esc(d.finishedTagline)}" placeholder="Press it, pop it, press it again."></label>
     <div class="chks"><label class="chk"><input type="checkbox" data-b="includeAbout" ${d.includeAbout ? 'checked' : ''}>About page</label><label class="chk"><input type="checkbox" data-b="includeParts" ${d.includeParts ? 'checked' : ''}>Parts list</label><label class="chk"><input type="checkbox" data-b="includeFinished" ${d.includeFinished ? 'checked' : ''}>Finished page</label></div>
-    <div class="chks col"><label class="chk"><input type="checkbox" id="oneColor" ${d.oneColor ? 'checked' : ''} ${S.build ? '' : 'disabled'}>All parts in one color (light bluish gray)</label><label class="chk"><input type="checkbox" data-b="colorNote" ${colorBanner(d) ? 'checked' : ''} ${d.oneColor ? 'disabled' : ''}>Add a bold “Pick your own colors” banner</label></div>
-    <div class="sub">${!S.build ? 'One color needs a Stud.io or LDraw model: a PDF\u2019s pictures can\u2019t be recolored.' : d.oneColor ? 'The banner is included. Your model, prices and shopping lists keep the real colors.' : 'One color includes the banner.'}</div>
+    <div class="chks col"><label class="chk"><input type="checkbox" data-b="colorNote" ${colorBanner(d) ? 'checked' : ''} ${d.oneColor ? 'disabled' : ''}>Add a bold “Pick your own colors” banner</label><label class="chk"><input type="checkbox" id="oneColor" ${d.oneColor ? 'checked' : ''} ${S.build ? '' : 'disabled'}>All parts in one color (light bluish gray)</label></div>
+    <div class="sub">${!S.build ? 'One color needs a Stud.io or LDraw model: a PDF\u2019s pictures can\u2019t be recolored.' : d.oneColor ? 'The banner is included, and the model\u2019s own colors become ideas. Prices and shopping lists keep the real colors.' : 'One color includes the banner.'}</div>
     <label>Steps per page<select id="stepsPerPage"><option value="" ${d.stepsPerPage == null ? 'selected' : ''}>From Settings: ${perPageLabel(appStepsPerPage())}</option>${PER_PAGE_CHOICES.map(([v, l]) => `<option value="${v}" ${d.stepsPerPage === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label><div class="sub" id="perPageNote" aria-live="polite">${esc(pageNote())}</div></section>`);
   if (d.parts.length) {
     const rbs = rbState();
@@ -545,7 +545,7 @@ document.addEventListener('change', (e) => {
   const t = e.target; if (!S.doc || S.busy) return;
   if (t.dataset.b) { S.doc[t.dataset.b] = t.checked; saveRun(); schedulePreview(); }
   if (t.id === 'anyway') { S.doc.buildAnyway = t.checked; saveRun(); }
-  if (t.id === 'oneColor') { if (t.checked) S.doc.oneColor = true; else delete S.doc.oneColor; redraw(t.checked ? 'Every part is light bluish gray now. Your model keeps its colors.' : 'Showing the model\u2019s own colors again.', false); }
+  if (t.id === 'oneColor') { if (t.checked) S.doc.oneColor = true; else delete S.doc.oneColor; redraw(t.checked ? 'Every part is light bluish gray now, with your model\u2019s colors as ideas.' : 'Showing the model\u2019s own colors again.', false); }
   if (t.id === 'showChanges') { S.doc.showChanges = t.checked; saveRun(); schedulePreview(); }
   if (t.id === 'stepsPerPage') { S.doc.stepsPerPage = t.value === '' ? null : +t.value; saveRun(); redrawNow(); }
   if (t.id === 'aiOnConvert') localStorage.setItem('ai.onConvert', t.checked ? '1' : '0');

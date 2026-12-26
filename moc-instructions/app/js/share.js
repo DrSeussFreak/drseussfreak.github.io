@@ -2,7 +2,6 @@
 // Rebrickable: official API v3 (your API key + a one-time sign-in; only the returned user token is kept).
 // BrickLink has no API for wanted lists, so the list is copied and BrickLink's upload page opens for one paste.
 // Rebrickable has no API for MOC uploads, so the pack is downloaded and your MOCs page opens.
-import { orderParts } from './guide.js?v=20261225192520';
 
 const RB = 'https://rebrickable.com/api/v3';
 export const BL_UPLOAD = 'https://www.bricklink.com/v2/wanted/upload.page';
@@ -21,7 +20,7 @@ export async function copyText(t) {
   }
 }
 
-const lego = (d) => orderParts(d).filter((p) => !/not lego/i.test(p.note || '')).sort((a, b) => b.qty - a.qty);
+const lego = (d) => [...d.parts, ...d.extraParts].filter((p) => !/not lego/i.test(p.note || '')).sort((a, b) => b.qty - a.qty);
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;');
 
 export function brickLinkXML(d) {

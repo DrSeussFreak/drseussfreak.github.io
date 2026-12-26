@@ -1,7 +1,7 @@
 // Writes edited steps back into .ldr / .mpd / .io. Part lines stay untouched except parts a
 // build-check fix moved; step titles/text you changed go in as "0 !MOC TITLE/TEXT" comments.
-import { layoutText } from './steplayout.js?v=20261225192520';
-import { key } from './ldraw.js?v=20261225192520';
+import { layoutText } from './steplayout.js?v=20261225200431';
+import { key } from './ldraw.js?v=20261225200431';
 
 const oneLine = (s) => String(s).replace(/[\r\n]+/g, ' ');
 const refLines = (body) => body.split(/\r\n|\r|\n/).map((l) => l.trim()).filter((l) => l.startsWith('1 ') || l.startsWith('11 '));

@@ -1,9 +1,9 @@
 // Builds the guide (doc) from a model, and draws it as a CBS-branded PDF (US Letter landscape),
 // matching CBS-Button-Build-v1.0.pdf.
-import { key, color, partNumber } from './ldraw.js?v=20261225192520';
-import { Renderer3D } from './render3d.js?v=20261225192520';
-import { stepPages, cellBoxes, firstLines, sharedFront, readLayout } from './steplayout.js?v=20261225192520';
-import { embedPicture } from './pdfpics.js?v=20261225192520';
+import { key, color, partNumber } from './ldraw.js?v=20261225200431';
+import { Renderer3D } from './render3d.js?v=20261225200431';
+import { stepPages, cellBoxes, firstLines, sharedFront, readLayout } from './steplayout.js?v=20261225200431';
+import { embedPicture } from './pdfpics.js?v=20261225200431';
 
 const { PDFDocument, rgb } = window.PDFLib;
 
@@ -80,26 +80,31 @@ function simpleName(name) {
 }
 const plural = (w) => /(s|x|ch)$/.test(w) ? w + 'es' : /[^e]y$/.test(w) ? w.slice(0, -1) + 'ies' : w + 's';
 // "Pick your own colors": every part drawn light bluish gray, or just the banner (the same words are in Sources/Model.swift)
-export const ANY_COLOR = 'Any color', ANY_COLORS = 'Any you like', COLOR_HEADING = 'PICK YOUR OWN COLORS';
-export const colorBanner = (d) => (d.oneColor ? 'The gray is only a stand-in. Build it in any colors you like.'
+export const ANY_COLORS = 'Any you like', COLOR_HEADING = 'PICK YOUR OWN COLORS';
+export const colorBanner = (d) => (d.oneColor ? 'The gray is a stand-in. Try our color ideas or pick your own.'
   : d.colorNote ? 'The colors shown are just one idea. Build it in any colors you like.' : '');
-/** The parts for shopping lists and prices: the design's real colours, also when the guide is drawn in one colour. */
-export const orderParts = (d) => [...(d.listParts || d.parts), ...d.extraParts];
+/** In a one-colour guide the design's own colour is an idea: a dot of that colour and "Try Red". */
+export const isIdea = (d, p) => !!(d.oneColor && p.color && p.color !== 'Sub-assembly');
+export const colorLabel = (d, p) => (isIdea(d, p) ? `Try ${p.color}` : p.color);
+export const ideaRGB = (p) => color(p.ldrawColor).rgb;
 /** What the Colours line of the About page says for these parts. */
-export const colorLine = (parts) => [...new Set(parts.map((p) => p.color))].slice(0, 8).join(', ');
-export function stepText(parts, sub, count) {
+export const colorLine = (parts, ideas = false) => (ideas ? `${ANY_COLORS}. Ideas: ` : '') + [...new Set(parts.map((p) => p.color))].slice(0, 8).join(', ');
+/** With `ideas` (a one-colour guide) the colours are suggestions: "Add two 2 x 2 bricks (try orange) and the 1 x 1 plate (try red)." */
+export function stepText(parts, sub, count, ideas = false) {
   if (!parts.length) return '';
+  const hues = [...new Set(parts.map((p) => p.color.toLowerCase()))].filter((c) => c !== 'sub-assembly');
   const bits = parts.slice(0, 4).map((p) => {
     const n = WORDS[p.qty] || String(p.qty);
     if (p.color === 'Sub-assembly') return p.qty === 1 ? `the ${p.name.toLowerCase()} you just built` : `the ${n} ${p.name.toLowerCase()} pieces you just built`;
     const { desc, noun } = simpleName(p.name);
     const thing = [desc, p.qty === 1 ? noun : plural(noun)].filter(Boolean).join(' ');
-    const what = p.color === ANY_COLOR ? thing : `${p.color.toLowerCase()} ${thing}`; // no colour to name in a one-colour guide
+    const what = !ideas ? `${p.color.toLowerCase()} ${thing}` : hues.length === 1 ? thing : `${thing} (try ${p.color.toLowerCase()})`;
     return p.qty === 1 ? `the ${what}` : `${n} ${what}`;
   });
   let s = 'Add ' + (bits.length === 1 ? bits[0] : bits.slice(0, -1).join(', ') + ' and ' + bits[bits.length - 1]);
   if (parts.length > 4) s += ', plus the other new pieces shown';
   s += '.';
+  if (ideas && hues.length === 1) s += ` Color idea: ${hues[0]}.`;
   if (sub && count > 1) s += ` Build ${WORDS[count] || count} of these.`;
   return s[0].toUpperCase() + s.slice(1);
 }
@@ -146,16 +151,14 @@ export async function docFromModel(b, pics, progress = () => {}, { oneColor = fa
   const icon = (p) => {
     const k = `${p.file.toLowerCase()}|${p.color}`;
     if (!iconCache.has(k)) {
-      const q = { ...p, id: 'icon:' + k, m: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1] };
+      const q = { ...shade([p])[0], id: 'icon:' + k, m: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1] };
       iconCache.set(k, pics.add(r.render([{ part: q, faded: false, highlight: false }], [q], 300, 300)));
     }
     return iconCache.get(k);
   };
-  const real = (p, qty) => { const c = color(p.color); return { qty, name: b.lib.partName(p.file), color: c.name, number: partNumber(p.file), pic: null, note: '', ldrawColor: p.color === 16 ? 71 : p.color, blNumber: b.lib.blNumber(p.file), blColor: c.bl }; };
-  const lot = (p, qty) => ({ ...real(p, qty), pic: icon(p), ...(oneColor ? { color: ANY_COLOR } : {}) });
+  const lot = (p, qty) => { const c = color(p.color); return { qty, name: b.lib.partName(p.file), color: c.name, number: partNumber(p.file), pic: icon(p), note: '', ldrawColor: p.color === 16 ? 71 : p.color, blNumber: b.lib.blNumber(p.file), blColor: c.bl }; };
   const count = (list) => { const m = new Map(); for (const p of list) { const k = `${p.file.toLowerCase()}|${p.color}`; if (m.has(k)) m.get(k)[1]++; else m.set(k, [p, 1]); } return [...m.values()]; };
-  d.parts = count(all).map(([p, n]) => lot(p, n)).sort((x, y) => (x.color + x.name).localeCompare(y.color + y.name));
-  if (oneColor) d.listParts = count(b.allParts).map(([p, n]) => real(p, n)).sort((x, y) => (x.color + x.name).localeCompare(y.color + y.name)); // shopping lists keep the real colours
+  d.parts = count(b.allParts).map(([p, n]) => lot(p, n)).sort((x, y) => (x.color + x.name).localeCompare(y.color + y.name));
   const built = new Map(), subIcon = new Map();
   for (let n = 0; n < b.steps.length; n++) {
     const s = b.steps[n];
@@ -163,26 +166,26 @@ export async function docFromModel(b, pics, progress = () => {}, { oneColor = fa
     const ok = key(s.owner), isMain = ok === key(b.mainName);
     const before = built.get(ok) || [];
     const subParts = shade(s.addsSub.flatMap((x) => b.placedSubParts(s.owner, x.name)));
-    const own = shade(s.parts), nw = [...own, ...subParts];
+    const nw = [...shade(s.parts), ...subParts];
     const frame = isMain ? all : (b.subParts.get(ok) || [...before, ...nw]);
     const R = b.rotation(s.owner);
     const up = (ps) => ps.map((p) => ({ ...p, id: p.id + ':u', m: mul(R, p.m) }));
     const img = r.render([...up(before).map((p) => ({ part: p, faded: true, highlight: false })), ...up(nw).map((p) => ({ part: p, faded: false, highlight: true }))], up(frame), 1200, 1200, true);
     built.set(ok, [...before, ...nw]);
-    const card = count(own).map(([p, q]) => lot(p, q));
+    const card = count(s.parts).map(([p, q]) => lot(p, q));
     for (const x of s.addsSub) {
       const k = key(x.name);
       if (!subIcon.has(k) && b.subParts.get(k)) { const ps = b.subParts.get(k).map((p) => ({ ...p, color: oneColor || p.color === 16 ? 71 : p.color })); subIcon.set(k, pics.add(r.render(ps.map((p) => ({ part: p, faded: false, highlight: false })), ps, 400, 400))); }
       card.push({ qty: x.count, name: prettyName(x.name), color: 'Sub-assembly', number: '', pic: subIcon.get(k) || null, note: '' });
     }
-    const autoTitle = stepTitle(b, s, n), autoText = stepText(card, !isMain, s.subCount);
+    const autoTitle = stepTitle(b, s, n), autoText = stepText(card, !isMain, s.subCount, oneColor);
     d.steps.push({ number: n + 1, title: s.savedTitle || autoTitle, text: s.savedText || autoText, autoTitle, autoText,
       parts: card, pic: pics.add(img), callouts: [], badge: !isMain && s.subCount > 1 ? `Build ${s.subCount}x` : '', modelStep: s.id, ...readLayout(s.savedLayout) });
   }
   const sb = r.sceneBounds(all.map((p) => ({ ...p, id: p.id + ':s', m: mul(b.rotation(b.wrapper || b.mainName), p.m) })));
   const w = (sb.hi[0] - sb.lo[0]) / 20, dd = (sb.hi[2] - sb.lo[2]) / 20, h = (sb.hi[1] - sb.lo[1]) * 0.04;
   d.specs = [{ label: 'Base', value: `${Math.round(w)} x ${Math.round(dd)} studs (${(w * 0.8).toFixed(1)} x ${(dd * 0.8).toFixed(1)} cm)` }, { label: 'Height', value: `${h.toFixed(1)} cm` }];
-  if (d.parts.length) d.specs.push({ label: 'Colours', value: oneColor ? ANY_COLORS : colorLine(d.parts) });
+  if (d.parts.length) d.specs.push({ label: 'Colours', value: colorLine(d.parts, oneColor) });
   d.about = [`${d.title} is built from ${pieceCount(d)} pieces in ${d.steps.length} steps.`, 'In each step, the new pieces are outlined in gold and everything you have already built is shown faded.'];
   return d;
 }
@@ -263,6 +266,9 @@ export async function renderPDF(d, pics, sourcePdfBytes = null) {
     });
     return lines.length * lh;
   };
+  const dot = (p, x, y, r = 3.25) => page.drawCircle({ x, y: Y(y), size: r, color: rgb(...ideaRGB(p)), borderColor: C.muted, borderWidth: 0.5 });
+  /** The colour line of a part. In a one-colour guide: a dot and "Try Red". */
+  const colorText = (p, x, y, w, size) => { if (!p.color) return 0; const i = isIdea(d, p) ? 9 : 0; if (i) dot(p, x + 3, y + size * 0.66, 2.75); return text(colorLabel(d, p), x + i, y, w - i, F.text, size, C.muted); };
   const round = (x, y, w, h, r, fillC, stroke, bw = 0.75) => {
     const p = `M ${x + r} ${y} L ${x + w - r} ${y} Q ${x + w} ${y} ${x + w} ${y + r} L ${x + w} ${y + h - r} Q ${x + w} ${y + h} ${x + w - r} ${y + h} L ${x + r} ${y + h} Q ${x} ${y + h} ${x} ${y + h - r} L ${x} ${y + r} Q ${x} ${y} ${x + r} ${y} Z`;
     page.drawSvgPath(p, { x: 0, y: H, color: fillC || undefined, borderColor: stroke || undefined, borderWidth: stroke ? bw : 0 });
@@ -306,7 +312,7 @@ export async function renderPDF(d, pics, sourcePdfBytes = null) {
     let ty = yy + ih + 8;
     ty += text(`${p.qty}x`, x, ty, 110, F.bold, 10.5, C.ink) + 1;
     ty += text(p.name, x, ty, 112, F.medium, 6.6, C.ink, { maxLines: 2 }) + 1;
-    if (p.color) ty += text(p.color, x, ty, 112, F.text, 6.1, C.muted);
+    ty += colorText(p, x, ty, 112, 6.1);
     if (p.number) ty += text('#' + p.number, x, ty, 112, F.text, 6.1, C.muted);
     if (p.note) text(p.note, x, ty, 112, F.text, 6.1, C.muted, { maxLines: noteLines });
   };
@@ -399,7 +405,7 @@ export async function renderPDF(d, pics, sourcePdfBytes = null) {
           let ty = cy + (cols === 1 && list.length === 1 ? 13 : 6);
           ty += text(`${p.qty}x`, tx, ty, tw, F.bold, cols === 1 ? 10.5 : 9, C.ink);
           ty += text(p.name, tx, ty, tw, F.medium, 6.4, C.ink, { maxLines: 2 });
-          if (p.color) text(p.color, tx, ty + 0.5, tw, F.text, 6, C.muted);
+          colorText(p, tx, ty + 0.5, tw, 6);
         }
         y += ch + 16;
       }
@@ -438,7 +444,7 @@ export async function renderPDF(d, pics, sourcePdfBytes = null) {
       const shown = s.parts.slice(0, per * rows - (s.parts.length > per * rows ? 1 : 0));
       for (const [k, p] of shown.entries()) {
         const cx = px + (k % per) * cw, cy = y + Math.floor(k / per) * 44;
-        await partIcon(p, cx + 2, cy, cw - 6, 28);
+        await partIcon(p, cx + 2, cy, cw - 6, 28); if (isIdea(d, p)) dot(p, cx + 9, cy + 35.5);
         text(`${p.qty}x`, cx, cy + 30, cw - 2, F.bold, 8, C.ink, { align: 'center' });
       }
       if (shown.length < s.parts.length) {
