@@ -1,9 +1,10 @@
 // The Rebrickable upload pack (same shape as the Mac app and the hand-made Rebrickable/v1 folders):
 // plain instructions PDF, Rebrickable CSV, BrickLink wanted list, 5:4 picture, README, model copy.
-import { colorBanner, colorLabel, COLOR_HEADING, ideaRGB, isIdea } from './guide.js?v=20261225200431';
-import { pieceCount } from './guide.js?v=20261225200431';
-import { stepPages, cellBoxes, firstLines } from './steplayout.js?v=20261225200431';
-import { embedPicture } from './pdfpics.js?v=20261225200431';
+import { colorBanner, colorLabel, COLOR_HEADING, ideaRGB, isIdea } from './guide.js?v=20261225201945';
+import { pieceCount } from './guide.js?v=20261225201945';
+import { stepPages, cellBoxes, firstLines } from './steplayout.js?v=20261225201945';
+import { embedPicture } from './pdfpics.js?v=20261225201945';
+import { kidPages, renderKidPDF } from './kid.js?v=20261225201945';
 
 const { PDFDocument, StandardFonts, rgb } = window.PDFLib;
 const W = 792, H = 612;
@@ -15,12 +16,14 @@ export const major = (v) => (String(v).split('.')[0] || '1');
 const safe = (s) => String(s ?? '').replace(/[–—]/g, '-').replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/…/g, '...').replace(/[^\x20-\x7E\xA0-\xFF·×]/g, '');
 
 export function totalPages(d) {
+  if (d.kid) return kidPages(d);
   const all = [...d.parts, ...d.extraParts];
   const steps = stepPages(d);
   return 1 + (d.includeParts && all.length ? Math.ceil(all.length / 15) : 0) + d.infoPages.length + steps.length + (d.includeFinished && !steps.some((p) => p.finished) ? 1 : 0);
 }
 
 export async function renderRebrickablePDF(d, pics, srcBytes) {
+  if (d.kid) return renderKidPDF(d, pics, srcBytes, { safe, font: (p) => p.embedFont(StandardFonts.HelveticaBold) });
   const pdf = await PDFDocument.create();
   const F = await pdf.embedFont(StandardFonts.Helvetica), B = await pdf.embedFont(StandardFonts.HelveticaBold);
   const src = srcBytes ? await PDFDocument.load(srcBytes) : null;

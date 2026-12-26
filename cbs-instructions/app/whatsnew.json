@@ -1,4 +1,5 @@
 [
+  {"mac": "1.22.0", "android": "1.15.0", "date": "2026-12-25", "items": ["Make any guide kid friendly with one button: big pictures, a few pieces a step and very few words", "Kids check off their pieces, color a star for each step and get a “You did it!” award page"]},
   {"mac": "1.21.1", "android": "1.14.1", "date": "2026-12-25", "items": ["Gray guides keep each color on its own line, with the model’s colors as ideas to try", "A small dot beside each gray part shows the color idea"]},
   {"mac": "1.21.0", "android": "1.14.0", "date": "2026-12-25", "items": ["Show all parts in one color, so builders can pick their own", "Add a bold “Pick your own colors” banner to any guide"]},
   {"mac": "1.20.0", "android": "1.13.0", "date": "2026-12-25", "items": ["Up to 8 steps on a page, or as many as fit", "Choose how many steps go on each page, one page at a time", "Large steps get more room by themselves, or make any step Large or Full page", "Three steps on a page can be 1 on top and 2 below, 2 on top and 1 below, or side by side"]},

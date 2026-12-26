@@ -44,6 +44,7 @@ function split(run, size, most, limit, even) {
  *  finished = the Finished picture goes in the free slot after the last step (never with 1 a page).
  *  big = which slot is the large one, when just one is; arrange = how three slots share the page. */
 export function stepPages(d) {
+  if (d.kid) return (d.steps || []).map((_, i) => ({ steps: [i], cells: 1, finished: false, pinned: false })); // always one step a page
   const per = stepsPerPage(d), steps = d.steps || [], n = steps.length;
   const infoAfter = (i) => (d.infoPages || []).some((p) => p.afterStep === steps[i].number);
   const auto = (i) => Math.min(2, sizeOf(steps[i])), asked = (i) => (steps[i].room === 2 ? 2 : 1);

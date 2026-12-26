@@ -1,20 +1,20 @@
 // MOC Instructions — web app. Everything runs in this browser; files never leave the device.
-import { showAfterUpdate, showAllUpdates } from './whatsnew.js?v=20261225200431';
-import { PER_PAGE_CHOICES, ARRANGE, perPageLabel, stepsPerPage, appStepsPerPage, stepPages, setPageSteps, setRoom, roomOf, layoutText, readLayout } from './steplayout.js?v=20261225200431';
-import { loadColors, Library, key } from './ldraw.js?v=20261225200431';
-import { ModelBuild, STYLES } from './model.js?v=20261225200431';
-import { ANY_COLORS, colorBanner, colorLabel, colorLine, Pictures, docFromModel, piecesLabel, pieceCount } from './guide.js?v=20261225200431';
-import { docFromPDF, pagePNG, loadPDF } from './pdfin.js?v=20261225200431';
-import { saveModel } from './writer.js?v=20261225200431';
-import { sendToBrickLink, sendToRebrickable, rebrickableSignIn, rebrickableSignOut, rebrickableForgetKey, rbState, openExternal, RB_MOCS, brickLinkXML, rebrickableCSV, RB_IMPORT } from './share.js?v=20261225200431';
-import { fullCheck, loadElements, report as checkReport, whyUnchecked } from './buildcheck.js?v=20261225200431';
-import { rebrickablePack, renderRebrickablePDF, slug as rbSlug, major as rbMajor } from './rebrickable.js?v=20261225200431';
-import { createModelCatalog, title as modelTitle, PROVIDERS } from './modellists.js?v=20261225200431';
-import { KEY_PAGES, bearerGet, cloudKeyToken, createKeyFinder, takeKeyRedirect } from './geminikey.js?v=20261225200431';
-import { createPriceChecker, renderGoogleButton, TrackerAuthError, PRICE_SOURCE, DEFAULT_TRACKER_URL, WEB_CLIENT_ID } from './pricecheck.js?v=20261225200431';
+import { showAfterUpdate, showAllUpdates } from './whatsnew.js?v=20261225201945';
+import { PER_PAGE_CHOICES, ARRANGE, perPageLabel, stepsPerPage, appStepsPerPage, stepPages, setPageSteps, setRoom, roomOf, layoutText, readLayout } from './steplayout.js?v=20261225201945';
+import { loadColors, Library, key } from './ldraw.js?v=20261225201945';
+import { ModelBuild, STYLES } from './model.js?v=20261225201945';
+import { ANY_COLORS, colorBanner, colorLabel, colorLine, Pictures, docFromModel, piecesLabel, pieceCount } from './guide.js?v=20261225201945';
+import { docFromPDF, pagePNG, loadPDF } from './pdfin.js?v=20261225201945';
+import { saveModel } from './writer.js?v=20261225201945';
+import { sendToBrickLink, sendToRebrickable, rebrickableSignIn, rebrickableSignOut, rebrickableForgetKey, rbState, openExternal, RB_MOCS, brickLinkXML, rebrickableCSV, RB_IMPORT } from './share.js?v=20261225201945';
+import { fullCheck, loadElements, report as checkReport, whyUnchecked } from './buildcheck.js?v=20261225201945';
+import { rebrickablePack, renderRebrickablePDF, slug as rbSlug, major as rbMajor } from './rebrickable.js?v=20261225201945';
+import { createModelCatalog, title as modelTitle, PROVIDERS } from './modellists.js?v=20261225201945';
+import { KEY_PAGES, bearerGet, cloudKeyToken, createKeyFinder, takeKeyRedirect } from './geminikey.js?v=20261225201945';
+import { createPriceChecker, renderGoogleButton, TrackerAuthError, PRICE_SOURCE, DEFAULT_TRACKER_URL, WEB_CLIENT_ID } from './pricecheck.js?v=20261225201945';
 
 const guidePDF = (d) => renderRebrickablePDF(d, S.pics, S.pdfBytes);
-const guideName = (d) => `${rbSlug(d.title)}-v${rbMajor(d.version)}-instructions.pdf`;
+const guideName = (d) => `${rbSlug(d.title)}-v${rbMajor(d.version)}-${d.kid ? 'kids' : 'instructions'}.pdf`;
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const S = { file: null, handle: null, kind: null, pdfBytes: null, build: null, doc: null, pics: new Pictures(), lib: new Library(), busy: false, dirty: false, notes: [], lastExport: null };
@@ -126,7 +126,7 @@ function loadRun() {
 }
 function restoreInto(d, old) {
   if (!old) return;
-  for (const k of ['title', 'series', 'version', 'date', 'about', 'finishedTagline', 'includeAbout', 'includeParts', 'includeFinished', 'usedAI', 'ignoredIssues', 'buildAnyway', 'changes', 'showChanges', 'plain', 'stepsPerPage', 'colorNote']) if (old[k] !== undefined) d[k] = old[k];
+  for (const k of ['title', 'series', 'version', 'date', 'about', 'finishedTagline', 'includeAbout', 'includeParts', 'includeFinished', 'usedAI', 'ignoredIssues', 'buildAnyway', 'changes', 'showChanges', 'plain', 'stepsPerPage', 'colorNote', 'kid', 'ownSteps']) if (old[k] !== undefined) d[k] = old[k];
   const laid = (old.steps || []).some((s) => s.layout); // pages set by hand: this run's, or else the file's own
   if (old.steps && old.steps.length === d.steps.length) d.steps.forEach((s, i) => { if (laid) { for (const k of ['pageSteps', 'room', 'arrange']) delete s[k]; Object.assign(s, readLayout(old.steps[i].layout)); } Object.assign(s, { title: old.steps[i].title, text: old.steps[i].text, badge: old.steps[i].badge, aiFixed: old.steps[i].aiFixed }); });
 }
@@ -147,7 +147,8 @@ async function openFile(file, handle = null) {
       S.build = await ModelBuild.load(file, S.lib, style === 'keep' ? null : style);
       S.notes = [...S.build.notes];
       const old = loadRun();
-      S.doc = await docFromModel(S.build, S.pics, status, { oneColor: !!old?.oneColor });
+      S.own = old?.kid ? kidSteps(S.build, old.ownSteps) : null;
+      S.doc = await docFromModel(S.build, S.pics, status, { oneColor: !!old?.oneColor, kid: !!old?.kid });
       restoreInto(S.doc, old); attachChanges();
       await loadElements();
       S.report = null;
@@ -194,17 +195,45 @@ function newProject() {
   pickFile();
 }
 
+// ---------- the kid-friendly guide ----------
+/** Cuts the steps down to 3 pieces at most. Returns the steps as they were, with the user's own wording back on them. */
+function kidSteps(b, wording) {
+  if (wording?.length === b.steps.length) b.steps.forEach((s, i) => { s.savedTitle = wording[i].title; s.savedText = wording[i].text; s.savedLayout = wording[i].layout; });
+  const own = b.steps.map((s) => ({ ...s, parts: [...s.parts] }));
+  b.restep(STYLES.junior);
+  return own;
+}
+/** Switches it on or off. The model file is only touched by Save Steps to Model. */
+async function setKid(on) {
+  const b = S.build, d = S.doc;
+  if (on) d.kid = true; else delete d.kid;
+  if (!b) { saveRun(); renderAll(); status('Redrawing the preview…'); await preview(); status(on ? 'Showing the kid-friendly guide.' : 'Showing the standard guide.'); return; }
+  keepWording();
+  if (on) { d.ownSteps = b.steps.map((s) => ({ title: s.savedTitle || '', text: s.savedText || '', layout: s.savedLayout || '' })); S.own = kidSteps(b); d.steps = []; }
+  else if (S.own) {
+    const at = (s, p) => `${s.owner.toLowerCase()}|${p.src}`, now = new Map(); // parts fixed or removed meanwhile stay that way
+    for (const s of b.steps) for (const p of s.parts) if (p.src >= 0) now.set(at(s, p), p);
+    b.steps = S.own.map((s) => ({ ...s, parts: s.parts.map((p) => (p.src >= 0 ? now.get(at(s, p)) : p)).filter(Boolean) }));
+    S.own = null; delete d.ownSteps; d.steps = [];
+  }
+  await redraw(on ? 'Kid-friendly guide: 3 pieces a step at most, one step a page.' : 'Back to the standard guide and its steps.', false);
+}
+
 // ---------- editing a model ----------
+/** Puts wording the user changed on the model's steps. */
+function keepWording() {
+  const b = S.build;
+  for (const d of S.doc.steps) { const st = b.steps.find((s) => s.id === d.modelStep); if (st) { st.savedTitle = d.title !== d.autoTitle ? d.title : ''; st.savedText = d.text !== d.autoText ? d.text : ''; st.savedLayout = layoutText(d); } }
+}
 async function redraw(msg, edited = true) {
   const b = S.build; if (!b) return;
-  // keep wording the user changed
-  for (const d of S.doc.steps) { const st = b.steps.find((s) => s.id === d.modelStep); if (st) { st.savedTitle = d.title !== d.autoTitle ? d.title : ''; st.savedText = d.text !== d.autoText ? d.text : ''; st.savedLayout = layoutText(d); } }
+  keepWording();
   b.steps = b.steps.filter((s) => s.parts.length || s.addsSub.length);
   busy(true); if (edited) S.dirty = true;
   const old = S.doc;
   S.pics = new Pictures();
-  S.doc = await docFromModel(b, S.pics, status, { oneColor: !!old.oneColor });
-  for (const k of ['title', 'series', 'version', 'date', 'about', 'finishedTagline', 'includeAbout', 'includeParts', 'includeFinished', 'usedAI', 'ignoredIssues', 'buildAnyway', 'specs', 'changes', 'showChanges', 'plain', 'stepsPerPage', 'colorNote']) if (old[k] !== undefined) S.doc[k] = old[k];
+  S.doc = await docFromModel(b, S.pics, status, { oneColor: !!old.oneColor, kid: !!old.kid });
+  for (const k of ['title', 'series', 'version', 'date', 'about', 'finishedTagline', 'includeAbout', 'includeParts', 'includeFinished', 'usedAI', 'ignoredIssues', 'buildAnyway', 'specs', 'changes', 'showChanges', 'plain', 'stepsPerPage', 'colorNote', 'kid', 'ownSteps']) if (old[k] !== undefined) S.doc[k] = old[k];
   // the Colours line follows the guide unless the user wrote their own
   const cl = S.doc.specs.find((s) => s.label === 'Colours');
   if (cl && [ANY_COLORS, colorLine(S.doc.parts), colorLine(S.doc.parts, true)].includes(cl.value)) cl.value = colorLine(S.doc.parts, !!S.doc.oneColor);
@@ -355,7 +384,7 @@ async function aiFix(only) {
     status(`AI is rewording step ${s.number}…`);
     try {
       const ctx = `"${s.title}": ${s.text} Parts: ${s.parts.map((p) => `${p.qty}x ${p.name} ${colorLabel(S.doc, p)}`).join('; ')}`;
-      const r = await askAI(await stepPNG(s), ctx, note);
+      const r = await askAI(await stepPNG(s), ctx, S.doc.kid ? note + ' Write for a young child: very short, simple sentences.' : note);
       if (r.json.title) s.title = r.json.title; if (r.json.text) s.text = r.json.text; s.aiFixed = true; done++; used.add(r.used);
     } catch (e) { status('AI: ' + e.message); if (!done) break; }
   }
@@ -368,7 +397,7 @@ let previewTimer = null, previewRun = 0;
 const perPageStatus = () => { if (S.doc) status(`Steps per page: ${perPageLabel(stepsPerPage(S.doc))}${S.doc.stepsPerPage == null ? ' (from Settings)' : ' for this guide'}.`); };
 function schedulePreview() { clearTimeout(previewTimer); previewTimer = setTimeout(preview, 700); }
 /// Says how the guide came out, right under the Steps per page menu.
-const pageNote = () => (S.doc && S.pageCount ? `${perPageLabel(stepsPerPage(S.doc))}${stepsPerPage(S.doc) % 9 ? ' per page' : ''}: ${S.pageCount} pages in this guide` : '');
+const pageNote = () => (S.doc && S.pageCount ? `${S.doc.kid ? 'One step a page' : perPageLabel(stepsPerPage(S.doc)) + (stepsPerPage(S.doc) % 9 ? ' per page' : '')}: ${S.pageCount} pages in this guide` : '');
 function showPageNote(text = pageNote()) { const n = $('#perPageNote'); if (n) n.textContent = text; }
 /// A new steps-per-page choice: no typing pause, and the menu says what is happening.
 async function redrawNow() { showPageNote('Updating…'); status('Redrawing the preview…');
@@ -461,6 +490,7 @@ async function saveToModel(asNew = false) {
 function pageRow(d, pg, n) {
   const a = d.steps[n].number, z = d.steps[pg.steps[pg.steps.length - 1]].number, opt = (v, l, on) => `<option value="${v}" ${on ? 'selected' : ''}>${l}</option>`;
   const own = d.steps[n].arrange || '';
+  if (d.kid) return ''; // always one step a page
   return `<div class="pagerow"><b>${pg.steps.length > 1 ? `Steps ${a}–${z} share a page` : `Step ${a} has its own page`}</b>
     <label>Steps on this page <select data-pagesteps="${n}">${opt(0, `Auto${pg.pinned ? '' : ` (${pg.steps.length})`}`, !pg.pinned)}${[1, 2, 3, 4, 5, 6, 7, 8, 9].map((v) => opt(v, v === 9 ? 'As many as fit' : v, pg.pinned && d.steps[n].pageSteps === v)).join('')}</select></label>
     ${pg.cells === 3 ? `<label>Arrange <select data-arrange="${n}">${opt('', 'Auto', !own)}${ARRANGE.map(([v, l]) => opt(v, l, own === v)).join('')}</select></label>` : ''}</div>`;
@@ -500,9 +530,11 @@ function renderAll() {
     <label>About this build<textarea data-f="about" rows="4">${esc(d.about.join('\n\n'))}</textarea></label>
     <label>Finished line<input data-f="finishedTagline" value="${esc(d.finishedTagline)}" placeholder="Press it, pop it, press it again."></label>
     <div class="chks"><label class="chk"><input type="checkbox" data-b="includeAbout" ${d.includeAbout ? 'checked' : ''}>About page</label><label class="chk"><input type="checkbox" data-b="includeParts" ${d.includeParts ? 'checked' : ''}>Parts list</label><label class="chk"><input type="checkbox" data-b="includeFinished" ${d.includeFinished ? 'checked' : ''}>Finished page</label></div>
+    <button class="kid" id="kid" aria-pressed="${!!d.kid}">★ ${d.kid ? 'Kid-friendly guide is on' : 'Make it kid friendly'}</button>
+    <div class="sub">${d.kid ? 'Big pictures, few words and a star to color for each step. Press it again to go back to your own steps.' : 'Big pictures, a few pieces a step, few words and a star to color.'}</div>
     <div class="chks col"><label class="chk"><input type="checkbox" data-b="colorNote" ${colorBanner(d) ? 'checked' : ''} ${d.oneColor ? 'disabled' : ''}>Add a bold “Pick your own colors” banner</label><label class="chk"><input type="checkbox" id="oneColor" ${d.oneColor ? 'checked' : ''} ${S.build ? '' : 'disabled'}>All parts in one color (light bluish gray)</label></div>
     <div class="sub">${!S.build ? 'One color needs a Stud.io or LDraw model: a PDF\u2019s pictures can\u2019t be recolored.' : d.oneColor ? 'The banner is included, and the model\u2019s own colors become ideas. Prices and shopping lists keep the real colors.' : 'One color includes the banner.'}</div>
-    <label>Steps per page<select id="stepsPerPage"><option value="" ${d.stepsPerPage == null ? 'selected' : ''}>From Settings: ${perPageLabel(appStepsPerPage())}</option>${PER_PAGE_CHOICES.map(([v, l]) => `<option value="${v}" ${d.stepsPerPage === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label><div class="sub" id="perPageNote" aria-live="polite">${esc(pageNote())}</div></section>`);
+    <label>Steps per page<select id="stepsPerPage" ${d.kid ? 'disabled' : ''}><option value="" ${d.stepsPerPage == null ? 'selected' : ''}>From Settings: ${perPageLabel(appStepsPerPage())}</option>${PER_PAGE_CHOICES.map(([v, l]) => `<option value="${v}" ${d.stepsPerPage === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label><div class="sub" id="perPageNote" aria-live="polite">${esc(pageNote())}</div></section>`);
   if (d.parts.length) {
     const rbs = rbState();
     h.push(`<section class="card"><h3>Send</h3>
@@ -563,6 +595,7 @@ document.addEventListener('change', (e) => {
 });
 document.addEventListener('click', (e) => {
   const b = e.target.closest('button'); if (!b || S.busy && b.dataset.act !== 'settings') return;
+  if (b.id === 'kid') { setKid(!S.doc.kid); return; }
   const a = b.dataset.act; const iss = S.doc?.issues || [];
   if (a === 'fix') ops.fix(iss[+b.dataset.i], iss[+b.dataset.i].fixes[+b.dataset.f]);
   if (a === 'ignore') ops.ignore(iss[+b.dataset.i]);

@@ -1,9 +1,10 @@
 // Builds the guide (doc) from a model, and draws it as a CBS-branded PDF (US Letter landscape),
 // matching CBS-Button-Build-v1.0.pdf.
-import { key, color, partNumber } from './ldraw.js?v=20261225200431';
-import { Renderer3D } from './render3d.js?v=20261225200431';
-import { stepPages, cellBoxes, firstLines, sharedFront, readLayout } from './steplayout.js?v=20261225200431';
-import { embedPicture } from './pdfpics.js?v=20261225200431';
+import { key, color, partNumber } from './ldraw.js?v=20261225201945';
+import { Renderer3D } from './render3d.js?v=20261225201945';
+import { stepPages, cellBoxes, firstLines, sharedFront, readLayout } from './steplayout.js?v=20261225201945';
+import { embedPicture } from './pdfpics.js?v=20261225201945';
+import { renderKidPDF } from './kid.js?v=20261225201945';
 
 const { PDFDocument, rgb } = window.PDFLib;
 
@@ -89,6 +90,14 @@ export const colorLabel = (d, p) => (isIdea(d, p) ? `Try ${p.color}` : p.color);
 export const ideaRGB = (p) => color(p.ldrawColor).rgb;
 /** What the Colours line of the About page says for these parts. */
 export const colorLine = (parts, ideas = false) => (ideas ? `${ANY_COLORS}. Ideas: ` : '') + [...new Set(parts.map((p) => p.color))].slice(0, 8).join(', ');
+/** The words of a kid-friendly step (the same as KidGuide.text on the Mac): "Find these 3 pieces. Put them where you see the gold lines." */
+export function kidText(n, subs, start) {
+  const get = !subs ? '' : subs === 1 ? 'Get the part you built. ' : `Get the ${subs} parts you built. `;
+  if (subs && !n) return get + `Put ${subs === 1 ? 'it' : 'them'} ` + (start ? 'down like in the picture.' : 'where you see the gold lines.');
+  const find = get + (n === 1 ? 'Find this piece. ' : `Find these ${n} pieces. `), one = n === 1 && !subs;
+  if (start) return find + (one ? 'Put it down like in the picture.' : 'Put them together like the picture.');
+  return find + `Put ${one ? 'it' : 'them'} where you see the gold lines.`;
+}
 /** With `ideas` (a one-colour guide) the colours are suggestions: "Add two 2 x 2 bricks (try orange) and the 1 x 1 plate (try red)." */
 export function stepText(parts, sub, count, ideas = false) {
   if (!parts.length) return '';
@@ -135,7 +144,7 @@ function stepTitle(b, s, index) {
 }
 
 /** Draws every picture and assembles the guide for a model build. */
-export async function docFromModel(b, pics, progress = () => {}, { oneColor = false } = {}) {
+export async function docFromModel(b, pics, progress = () => {}, { oneColor = false, kid = false } = {}) {
   const r = new Renderer3D(b);
   const d = newDoc();
   d.fromModel = true;
@@ -144,6 +153,7 @@ export async function docFromModel(b, pics, progress = () => {}, { oneColor = fa
   const tick = () => new Promise((res) => setTimeout(res, 0));
   const shade = (ps) => (oneColor ? ps.map((p) => ({ ...p, color: 71 })) : ps); // only the drawings change, never the model
   if (oneColor) d.oneColor = true;
+  if (kid) d.kid = true;
   const all = shade(b.allParts);
   progress('Drawing the finished model…'); await tick();
   d.hero = pics.add(r.render(all.map((p) => ({ part: p, faded: false, highlight: false })), all, 1300, 1300));
@@ -170,7 +180,7 @@ export async function docFromModel(b, pics, progress = () => {}, { oneColor = fa
     const frame = isMain ? all : (b.subParts.get(ok) || [...before, ...nw]);
     const R = b.rotation(s.owner);
     const up = (ps) => ps.map((p) => ({ ...p, id: p.id + ':u', m: mul(R, p.m) }));
-    const img = r.render([...up(before).map((p) => ({ part: p, faded: true, highlight: false })), ...up(nw).map((p) => ({ part: p, faded: false, highlight: true }))], up(frame), 1200, 1200, true);
+    const img = r.render([...up(before).map((p) => ({ part: p, faded: true, highlight: false })), ...up(nw).map((p) => ({ part: p, faded: false, highlight: true }))], up(frame), 1200, 1200, true, kid);
     built.set(ok, [...before, ...nw]);
     const card = count(s.parts).map(([p, q]) => lot(p, q));
     for (const x of s.addsSub) {
@@ -178,7 +188,7 @@ export async function docFromModel(b, pics, progress = () => {}, { oneColor = fa
       if (!subIcon.has(k) && b.subParts.get(k)) { const ps = b.subParts.get(k).map((p) => ({ ...p, color: oneColor || p.color === 16 ? 71 : p.color })); subIcon.set(k, pics.add(r.render(ps.map((p) => ({ part: p, faded: false, highlight: false })), ps, 400, 400))); }
       card.push({ qty: x.count, name: prettyName(x.name), color: 'Sub-assembly', number: '', pic: subIcon.get(k) || null, note: '' });
     }
-    const autoTitle = stepTitle(b, s, n), autoText = stepText(card, !isMain, s.subCount, oneColor);
+    const autoTitle = stepTitle(b, s, n), autoText = kid ? kidText(s.parts.length, s.addsSub.reduce((a, x) => a + x.count, 0), !before.length) : stepText(card, !isMain, s.subCount, oneColor);
     d.steps.push({ number: n + 1, title: s.savedTitle || autoTitle, text: s.savedText || autoText, autoTitle, autoText,
       parts: card, pic: pics.add(img), callouts: [], badge: !isMain && s.subCount > 1 ? `Build ${s.subCount}x` : '', modelStep: s.id, ...readLayout(s.savedLayout) });
   }
@@ -229,6 +239,7 @@ async function assets() {
 /** Renders the guide. `sourcePdfBytes` is set for PDF-made guides (pictures are cropped from it). */
 export async function renderPDF(d, pics, sourcePdfBytes = null) {
   await assets();
+  if (d.kid) return renderKidPDF(d, pics, sourcePdfBytes, { logo: LOGO, smallPrint: BRAND().disclaimer, scale: 1.12, font: (p) => { p.registerFontkit(window.fontkit); return p.embedFont(FONTBYTES.bold, { subset: true }); } });
   const pdf = await PDFDocument.create();
   pdf.registerFontkit(window.fontkit);
   const F = {};

@@ -1,7 +1,7 @@
 // Draws LDraw parts with three.js in the Button guide's look:
 // new parts full colour with a gold outline, earlier parts faded, thin dark edges.
-import * as THREE from '../vendor/three.module.js?v=20261225200431';
-import { M, color } from './ldraw.js?v=20261225200431';
+import * as THREE from '../vendor/three.module.js?v=20261225201945';
+import { M, color } from './ldraw.js?v=20261225201945';
 
 const VIEW = new THREE.Vector3(0.62, 0.55, 0.95).normalize();   // scene space: +Y up, model front faces +Z
 const GOLD = [212, 173, 89];
@@ -118,7 +118,7 @@ export class Renderer3D {
   }
 
   /** items: [{part, faded, highlight}] -> canvas */
-  render(items, frame, w = 1200, h = 1200, outline = false) {
+  render(items, frame, w = 1200, h = 1200, outline = false, bold = false) {
     const cam = this.camera(frame.length ? frame : items.map((i) => i.part), w / h);
     const base = this.snap(this.scene(items, false), cam, w, h);
     if (!outline || !items.some((i) => i.highlight)) return base;
@@ -127,7 +127,7 @@ export class Renderer3D {
     const md = mctx.getImageData(0, 0, w, h).data;
     const on = new Uint8Array(w * h);
     for (let i = 0; i < w * h; i++) on[i] = md[i * 4] > 128 ? 1 : 0;
-    const r = Math.max(3, Math.round(w / 260));
+    const r = bold ? Math.round(w / 110) : Math.max(3, Math.round(w / 260)), ink = bold ? [255, 184, 0] : GOLD; // bold: easy to spot for a child
     // separable max filter = dilation
     const tmp = new Uint8Array(w * h), dil = new Uint8Array(w * h);
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
@@ -140,7 +140,7 @@ export class Renderer3D {
     }
     const bctx = base.getContext('2d');
     const img = bctx.getImageData(0, 0, w, h); const d = img.data;
-    for (let i = 0; i < w * h; i++) if (dil[i] && !on[i]) { d[i * 4] = GOLD[0]; d[i * 4 + 1] = GOLD[1]; d[i * 4 + 2] = GOLD[2]; }
+    for (let i = 0; i < w * h; i++) if (dil[i] && !on[i]) { d[i * 4] = ink[0]; d[i * 4 + 1] = ink[1]; d[i * 4 + 2] = ink[2]; }
     bctx.putImageData(img, 0, 0);
     return base;
   }
