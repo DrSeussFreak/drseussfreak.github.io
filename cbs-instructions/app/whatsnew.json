@@ -1,4 +1,5 @@
 [
+  {"mac": "1.21.0", "android": "1.14.0", "date": "2026-12-25", "items": ["Show all parts in one color, so builders can pick their own", "Add a bold “Pick your own colors” banner to any guide"]},
   {"mac": "1.20.0", "android": "1.13.0", "date": "2026-12-25", "items": ["Up to 8 steps on a page, or as many as fit", "Choose how many steps go on each page, one page at a time", "Large steps get more room by themselves, or make any step Large or Full page", "Three steps on a page can be 1 on top and 2 below, 2 on top and 1 below, or side by side"]},
   {"mac": "1.19.0", "android": "1.12.0", "date": "2026-12-24", "items": ["This card, so you can see what changed after each update", "Every earlier update is one tap away under All updates"]},
   {"mac": "1.18.1", "android": "1.11.6", "date": "2026-12-24", "items": ["Saved models keep their steps when you open them again", "A step you joined or split by hand stays that way after saving"]},

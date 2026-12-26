@@ -1,8 +1,9 @@
 // The Rebrickable upload pack (same shape as the Mac app and the hand-made Rebrickable/v1 folders):
 // plain instructions PDF, Rebrickable CSV, BrickLink wanted list, 5:4 picture, README, model copy.
-import { pieceCount } from './guide.js?v=20261225163050';
-import { stepPages, cellBoxes, firstLines } from './steplayout.js?v=20261225163050';
-import { embedPicture } from './pdfpics.js?v=20261225163050';
+import { colorBanner, COLOR_HEADING, orderParts } from './guide.js?v=20261225192520';
+import { pieceCount } from './guide.js?v=20261225192520';
+import { stepPages, cellBoxes, firstLines } from './steplayout.js?v=20261225192520';
+import { embedPicture } from './pdfpics.js?v=20261225192520';
 
 const { PDFDocument, StandardFonts, rgb } = window.PDFLib;
 const W = 792, H = 612;
@@ -51,6 +52,8 @@ export async function renderRebrickablePDF(d, pics, srcBytes) {
   const end = () => { text(`${d.title}  ·  v${mj}`, 28, 588, 400, F, 7, MUTED); text(`${n} / ${total}`, 556, 588, 210, F, 7, MUTED, { right: true }); };
   const notGold = (p) => !/outlined in gold/i.test(p);
 
+  const note = colorBanner(d), WHITE = rgb(1, 1, 1);
+  const mid = (s, x, y, w, f, size) => text(s, x + (w - f.widthOfTextAtSize(s, size)) / 2, y, w, f, size, WHITE);
   // cover
   begin(); page.drawRectangle({ x: 0, y: H - 7, width: W, height: 7, color: RED });
   let y = 40; y += text(d.title, 40, y, 470, B, 29, INK) + 2;
@@ -60,13 +63,19 @@ export async function renderRebrickablePDF(d, pics, srcBytes) {
     text(l, 40, y, 80, B, 9, INK); y += Math.max(19, text(v, 112, y, 200, F, 9, INK) + 6);
   }
   y += 14;
-  for (const p of d.about.filter(notGold)) { y += text(p, 40, y, 270, F, 8.5, INK, { gap: 3 }) + 9; if (y > 560) break; }
-  await pic(d.hero, 300, 70, 460, 500); end();
+  for (const p of d.about.filter(notGold)) { y += text(p, 40, y, 270, F, 8.5, INK, { gap: 3 }) + 9; if (y > (note ? 500 : 560)) break; }
+  await pic(d.hero, 300, 70, 460, note ? 432 : 500);
+  if (note) { page.drawRectangle({ x: 0, y: Y(514, 66), width: W, height: 66, color: RED }); mid(COLOR_HEADING, 40, 521, 712, B, 29); mid(note, 40, 556, 712, F, 12.5); }
+  end();
 
   // parts
   const all = [...d.parts, ...d.extraParts];
   if (d.includeParts && all.length) for (let i = 0; i < all.length; i += 15) {
-    begin(); text(i ? 'Parts list (continued)' : 'Parts list', 40, 34, 500, B, 18, INK); text(`${pieceCount(d)} pieces  ·  BrickLink part numbers`, 40, 58, 500, F, 8.5, MUTED);
+    begin(); text(i ? 'Parts list (continued)' : 'Parts list', 40, 34, 500, B, 18, INK); text(`${pieceCount(d)} pieces  ·  BrickLink part numbers`, 40, 58, 330, F, 8.5, MUTED);
+    if (note) {
+      page.drawSvgPath('M 388 26 L 740 26 Q 748 26 748 34 L 748 72 Q 748 80 740 80 L 388 80 Q 380 80 380 72 L 380 34 Q 380 26 388 26 Z', { x: 0, y: H, color: RED });
+      mid(COLOR_HEADING, 390, 33, 348, B, 20); mid(note, 390, 58, 348, F, 9.5);
+    }
     for (const [k, p] of all.slice(i, i + 15).entries()) {
       const x = 40 + (k % 3) * 240, yy = 94 + Math.floor(k / 3) * 92;
       box(x, yy, 228, 80, 8); await pic(p.pic, x + 8, yy + 8, 82, 64, 3);
@@ -175,7 +184,7 @@ export async function rebrickablePack(d, pics, srcBytes, modelFile) {
     zip.file(`${base}.${ext}`, await modelFile.arrayBuffer());
     files.push([`${base}.${ext}`, ext === 'io' ? 'BrickLink Studio model' : 'LDraw model with build steps']);
   }
-  const lego = [...d.parts, ...d.extraParts].filter((p) => !/not lego/i.test(p.note || '')).sort((a, b) => b.qty - a.qty);
+  const lego = orderParts(d).filter((p) => !/not lego/i.test(p.note || '')).sort((a, b) => b.qty - a.qty);
   if (lego.length) {
     zip.file(`${base}-parts-rebrickable.csv`, 'Part,Color,Quantity\n' + lego.map((p) => `${p.number},${p.ldrawColor ?? ''},${p.qty}`).join('\n') + '\n');
     files.push([`${base}-parts-rebrickable.csv`, 'Parts list (Part, Color, Quantity; Rebrickable colour IDs)']);
@@ -207,7 +216,7 @@ export async function cbsPackage(d, pics, cbsPdfBytes, modelFile, guideName) {
   const zip = new JSZip(); let sl = slug(d.title); if (sl.startsWith('cbs-')) sl = sl.slice(4);
   const base = `cbs-${sl}-v${major(d.version)}`;
   zip.file(guideName, cbsPdfBytes);
-  const lego = [...d.parts, ...d.extraParts].filter((p) => !/not lego/i.test(p.note || '')).sort((a, b) => b.qty - a.qty);
+  const lego = orderParts(d).filter((p) => !/not lego/i.test(p.note || '')).sort((a, b) => b.qty - a.qty);
   if (lego.length) {
     const q = (s) => (/[",]/.test(String(s)) ? '"' + String(s).replace(/"/g, '""') + '"' : String(s ?? ''));
     zip.file(`${base}-parts.csv`, 'BrickLink ID,Part,Color,BrickLink color ID,Qty\n' + lego.map((p) => [p.blNumber || p.number, p.name, p.color, p.blColor ?? '', p.qty].map(q).join(',')).join('\n') + '\n');

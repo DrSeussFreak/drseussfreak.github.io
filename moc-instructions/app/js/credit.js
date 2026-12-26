@@ -1,6 +1,6 @@
 // The model copy in a Rebrickable pack leaves out one house author line ("0 Author: ...") and keeps
 // everyone else's credit. The original file is never changed. Same rule as Sources/ModelCopy.swift.
-import { readModelFile } from './model.js?v=20261225163050';
+import { readModelFile } from './model.js?v=20261225192520';
 
 const HOUSE = 393180197;   // FNV-1a of the house name (three lowercase words), so the name itself isn't in the app
 const fnv = (s) => { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619) >>> 0; return h; };
