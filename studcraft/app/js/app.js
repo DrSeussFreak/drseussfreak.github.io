@@ -7,6 +7,7 @@ import { SCENE_LIMITS, paintScene } from './drawing.js';
 import { KeyStore, MIN_PASSPHRASE, clearVault, decryptKeys, encryptKeys, readVault, writeVault } from './vault.js';
 import { colorMap, drawMosaic, drawStep } from './render.js';
 import { createRebrickable } from './rebrickable.js';
+import { createPacks } from './packs.js';
 import { LARGE_STUDS, MAX_SIDE, side, sliderTop } from './limits.js';
 import { FILE_NAME, VaultError, describePayload, openVault, passphraseProblem, sealVault, vaultTheme, webTheme } from './settings-vault.js';
 import { SESSION_HINT, createCloud } from './cloud.js';
@@ -767,7 +768,11 @@ async function downloadPro(item, button) {
   }
 }
 
+const packs = createPacks({ box: $('packBox'), el, notify, needResult, saveName: nextName,
+  mosaic: async () => { await editor.flush(); const out = await callWorker('pro', { kind: 'LDRAW_LDR', title: state.name }); return { title: state.name, pieces: state.result.pieces, ldraw: new TextDecoder().decode(out.bytes) }; } });
+
 function renderExports() {
+  packs.changed();
   const c = state.catalog;
   if (!$('proList').childElementCount) {
     $('proList').replaceChildren(...PRO_EXPORTS.map((item) => el('div', { class: 'list-item', ...(item.frame ? { 'data-frame-only': '1' } : {}) },

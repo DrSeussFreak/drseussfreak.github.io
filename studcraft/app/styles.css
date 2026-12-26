@@ -268,3 +268,10 @@ dialog.frame-maker { max-width: min(520px, calc(100vw - 32px)); }
 .set-idea-flag { color: #d97706; font-size: 16px; line-height: 1.2; }
 .set-idea b { display: block; }
 .set-idea small { display: block; opacity: .8; margin-top: 2px; }
+
+/* Instruction packs: the pages are made in a frame. It keeps a real size out of sight, so the pages are laid out as they will be shown. */
+.pack-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 10px 0; }
+.pack-bar label { display: inline-flex; align-items: center; gap: 6px; margin: 0; } .pack-bar label[hidden] { display: none; } .pack-bar select { width: auto; max-width: 100%; }
+.pack-frames { position: relative; } .pack-frames.shown { height: calc(100dvh - 170px); min-height: 520px; }
+.pack-frames iframe { position: absolute; inset: 0; width: 100%; height: 640px; border: 0; visibility: hidden; pointer-events: none; }
+.pack-frames.shown iframe { height: 100%; } .pack-frames iframe.shown { visibility: visible; pointer-events: auto; border: 1px solid var(--line); border-radius: 9px; }
