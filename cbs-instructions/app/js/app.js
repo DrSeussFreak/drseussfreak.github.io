@@ -1,20 +1,20 @@
 // CBS Instructions — web app. Everything runs in this browser; files never leave the device.
-import { showAfterUpdate, showAllUpdates } from './whatsnew.js?v=20261225201945';
-import { PER_PAGE_CHOICES, ARRANGE, perPageLabel, stepsPerPage, appStepsPerPage, stepPages, setPageSteps, setRoom, roomOf, layoutText, readLayout } from './steplayout.js?v=20261225201945';
-import { loadColors, Library, key } from './ldraw.js?v=20261225201945';
-import { ModelBuild, STYLES } from './model.js?v=20261225201945';
-import { ANY_COLORS, colorBanner, colorLabel, colorLine, Pictures, docFromModel, renderPDF, fileName, piecesLabel, pieceCount } from './guide.js?v=20261225201945';
-import { docFromPDF, pagePNG, loadPDF } from './pdfin.js?v=20261225201945';
-import { saveModel } from './writer.js?v=20261225201945';
-import { sendToBrickLink, sendToRebrickable, rebrickableSignIn, rebrickableSignOut, rebrickableForgetKey, rbState, openExternal, RB_MOCS, brickLinkXML, rebrickableCSV, RB_IMPORT } from './share.js?v=20261225201945';
-import { fullCheck, loadElements, report as checkReport, whyUnchecked } from './buildcheck.js?v=20261225201945';
+import { showAfterUpdate, showAllUpdates } from './whatsnew.js?v=20261226173534';
+import { PER_PAGE_CHOICES, ARRANGE, perPageLabel, stepsPerPage, KID_CHOICES, kidPerPage, appStepsPerPage, stepPages, setPageSteps, setRoom, roomOf, layoutText, readLayout } from './steplayout.js?v=20261226173534';
+import { loadColors, Library, key } from './ldraw.js?v=20261226173534';
+import { ModelBuild, STYLES } from './model.js?v=20261226173534';
+import { ANY_COLORS, colorBanner, colorLabel, colorLine, Pictures, docFromModel, renderPDF, fileName, piecesLabel, pieceCount } from './guide.js?v=20261226173534';
+import { docFromPDF, pagePNG, loadPDF } from './pdfin.js?v=20261226173534';
+import { saveModel } from './writer.js?v=20261226173534';
+import { sendToBrickLink, sendToRebrickable, rebrickableSignIn, rebrickableSignOut, rebrickableForgetKey, rbState, openExternal, RB_MOCS, brickLinkXML, rebrickableCSV, RB_IMPORT } from './share.js?v=20261226173534';
+import { fullCheck, loadElements, report as checkReport, whyUnchecked } from './buildcheck.js?v=20261226173534';
 const isPlain = () => !!S.doc?.plain;
 const guidePDF = (d) => (isPlain() ? renderRebrickablePDF(d, S.pics, S.pdfBytes) : renderPDF(d, S.pics, S.pdfBytes));
 const guideName = (d) => (d.kid ? `${rbSlug(d.title)}-v${rbMajor(d.version)}-kids.pdf` : isPlain() ? `${rbSlug(d.title)}-v${rbMajor(d.version)}-instructions.pdf` : fileName(d));
-import { rebrickablePack, renderRebrickablePDF, cbsPackage, slug as rbSlug, major as rbMajor } from './rebrickable.js?v=20261225201945';
-import { createModelCatalog, title as modelTitle } from './modellists.js?v=20261225201945';
-import { KEY_PAGES, bearerGet, cloudKeyToken, createKeyFinder, takeKeyRedirect } from './geminikey.js?v=20261225201945';
-import { createPriceChecker, renderGoogleButton, TrackerAuthError, PRICE_SOURCE, DEFAULT_TRACKER_URL, CBS_WEB_CLIENT_ID } from './pricecheck.js?v=20261225201945';
+import { rebrickablePack, renderRebrickablePDF, cbsPackage, slug as rbSlug, major as rbMajor } from './rebrickable.js?v=20261226173534';
+import { createModelCatalog, title as modelTitle } from './modellists.js?v=20261226173534';
+import { KEY_PAGES, bearerGet, cloudKeyToken, createKeyFinder, takeKeyRedirect } from './geminikey.js?v=20261226173534';
+import { createPriceChecker, renderGoogleButton, TrackerAuthError, PRICE_SOURCE, DEFAULT_TRACKER_URL, CBS_WEB_CLIENT_ID } from './pricecheck.js?v=20261226173534';
 
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -123,7 +123,7 @@ function saveRun() {
 function loadRun() { try { return JSON.parse(localStorage.getItem(runKey()) || 'null'); } catch { return null; } }
 function restoreInto(d, old) {
   if (!old) return;
-  for (const k of ['title', 'series', 'version', 'date', 'about', 'finishedTagline', 'includeAbout', 'includeParts', 'includeFinished', 'usedAI', 'ignoredIssues', 'buildAnyway', 'changes', 'showChanges', 'plain', 'stepsPerPage', 'colorNote', 'kid', 'ownSteps']) if (old[k] !== undefined) d[k] = old[k];
+  for (const k of ['title', 'series', 'version', 'date', 'about', 'finishedTagline', 'includeAbout', 'includeParts', 'includeFinished', 'usedAI', 'ignoredIssues', 'buildAnyway', 'changes', 'showChanges', 'plain', 'stepsPerPage', 'kidPerPage', 'colorNote', 'kid', 'ownSteps']) if (old[k] !== undefined) d[k] = old[k];
   const laid = (old.steps || []).some((s) => s.layout); // pages set by hand: this run's, or else the file's own
   if (old.steps && old.steps.length === d.steps.length) d.steps.forEach((s, i) => { if (laid) { for (const k of ['pageSteps', 'room', 'arrange']) delete s[k]; Object.assign(s, readLayout(old.steps[i].layout)); } Object.assign(s, { title: old.steps[i].title, text: old.steps[i].text, badge: old.steps[i].badge, aiFixed: old.steps[i].aiFixed }); });
 }
@@ -213,7 +213,7 @@ async function setKid(on) {
     b.steps = S.own.map((s) => ({ ...s, parts: s.parts.map((p) => (p.src >= 0 ? now.get(at(s, p)) : p)).filter(Boolean) }));
     S.own = null; delete d.ownSteps; d.steps = [];
   }
-  await redraw(on ? 'Kid-friendly guide: 3 pieces a step at most, one step a page.' : 'Back to the standard guide and its steps.', false);
+  await redraw(on ? 'Kid-friendly guide: 3 pieces a step at most.' : 'Back to the standard guide and its steps.', false);
 }
 
 // ---------- editing a model ----------
@@ -230,7 +230,7 @@ async function redraw(msg, edited = true) {
   const old = S.doc;
   S.pics = new Pictures();
   S.doc = await docFromModel(b, S.pics, status, { oneColor: !!old.oneColor, kid: !!old.kid });
-  for (const k of ['title', 'series', 'version', 'date', 'about', 'finishedTagline', 'includeAbout', 'includeParts', 'includeFinished', 'usedAI', 'ignoredIssues', 'buildAnyway', 'specs', 'changes', 'showChanges', 'plain', 'stepsPerPage', 'colorNote', 'kid', 'ownSteps']) if (old[k] !== undefined) S.doc[k] = old[k];
+  for (const k of ['title', 'series', 'version', 'date', 'about', 'finishedTagline', 'includeAbout', 'includeParts', 'includeFinished', 'usedAI', 'ignoredIssues', 'buildAnyway', 'specs', 'changes', 'showChanges', 'plain', 'stepsPerPage', 'kidPerPage', 'colorNote', 'kid', 'ownSteps']) if (old[k] !== undefined) S.doc[k] = old[k];
   // the Colours line follows the guide unless the user wrote their own
   const cl = S.doc.specs.find((s) => s.label === 'Colours');
   if (cl && [ANY_COLORS, colorLine(S.doc.parts), colorLine(S.doc.parts, true)].includes(cl.value)) cl.value = colorLine(S.doc.parts, !!S.doc.oneColor);
@@ -389,10 +389,10 @@ async function aiFix(only) {
 
 // ---------- preview / export / save ----------
 let previewTimer = null, previewRun = 0;
-const perPageStatus = () => { if (S.doc) status(`Steps per page: ${perPageLabel(stepsPerPage(S.doc))}${S.doc.stepsPerPage == null ? ' (from Settings)' : ' for this guide'}.`); };
+const perPageStatus = () => { if (S.doc) status(S.doc.kid ? `Steps per page: ${kidPerPage(S.doc)} in the kid-friendly guide.` : `Steps per page: ${perPageLabel(stepsPerPage(S.doc))}${S.doc.stepsPerPage == null ? ' (from Settings)' : ' for this guide'}.`); };
 function schedulePreview() { clearTimeout(previewTimer); previewTimer = setTimeout(preview, 700); }
 /// Says how the guide came out, right under the Steps per page menu.
-const pageNote = () => (S.doc && S.pageCount ? `${S.doc.kid ? 'One step a page' : perPageLabel(stepsPerPage(S.doc)) + (stepsPerPage(S.doc) % 9 ? ' per page' : '')}: ${S.pageCount} pages in this guide` : '');
+const pageNote = () => (S.doc && S.pageCount ? `${S.doc.kid ? (kidPerPage(S.doc) === 1 ? 'One step a page' : `Up to ${kidPerPage(S.doc)} steps a page`) : perPageLabel(stepsPerPage(S.doc)) + (stepsPerPage(S.doc) % 9 ? ' per page' : '')}: ${S.pageCount} pages in this guide` : '');
 function showPageNote(text = pageNote()) { const n = $('#perPageNote'); if (n) n.textContent = text; }
 /// A new steps-per-page choice: no typing pause, and the menu says what is happening.
 async function redrawNow() { showPageNote('Updating…'); status('Redrawing the preview…');
@@ -485,7 +485,7 @@ async function saveToModel(asNew = false) {
 function pageRow(d, pg, n) {
   const a = d.steps[n].number, z = d.steps[pg.steps[pg.steps.length - 1]].number, opt = (v, l, on) => `<option value="${v}" ${on ? 'selected' : ''}>${l}</option>`;
   const own = d.steps[n].arrange || '';
-  if (d.kid) return ''; // always one step a page
+  if (d.kid) return ''; // its pages follow the one menu in the Guide box
   return `<div class="pagerow"><b>${pg.steps.length > 1 ? `Steps ${a}–${z} share a page` : `Step ${a} has its own page`}</b>
     <label>Steps on this page <select data-pagesteps="${n}">${opt(0, `Auto${pg.pinned ? '' : ` (${pg.steps.length})`}`, !pg.pinned)}${[1, 2, 3, 4, 5, 6, 7, 8, 9].map((v) => opt(v, v === 9 ? 'As many as fit' : v, pg.pinned && d.steps[n].pageSteps === v)).join('')}</select></label>
     ${pg.cells === 3 ? `<label>Arrange <select data-arrange="${n}">${opt('', 'Auto', !own)}${ARRANGE.map(([v, l]) => opt(v, l, own === v)).join('')}</select></label>` : ''}</div>`;
@@ -531,7 +531,7 @@ function renderAll() {
     <div class="sub">${d.kid ? 'Big pictures, few words and a star to color for each step. Press it again to go back to your own steps.' : 'Big pictures, a few pieces a step, few words and a star to color.'}</div>
     <div class="chks col"><label class="chk"><input type="checkbox" data-b="colorNote" ${colorBanner(d) ? 'checked' : ''} ${d.oneColor ? 'disabled' : ''}>Add a bold “Pick your own colors” banner</label><label class="chk"><input type="checkbox" id="oneColor" ${d.oneColor ? 'checked' : ''} ${S.build ? '' : 'disabled'}>All parts in one color (light bluish gray)</label></div>
     <div class="sub">${!S.build ? 'One color needs a Stud.io or LDraw model: a PDF\u2019s pictures can\u2019t be recolored.' : d.oneColor ? 'The banner is included, and the model\u2019s own colors become ideas. Prices and shopping lists keep the real colors.' : 'One color includes the banner.'}</div>
-    <label>Steps per page<select id="stepsPerPage" ${d.kid ? 'disabled' : ''}><option value="" ${d.stepsPerPage == null ? 'selected' : ''}>From Settings: ${perPageLabel(appStepsPerPage())}</option>${PER_PAGE_CHOICES.map(([v, l]) => `<option value="${v}" ${d.stepsPerPage === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label><div class="sub" id="perPageNote" aria-live="polite">${esc(pageNote())}</div></section>`);
+    <label>Steps per page${d.kid ? `<select id="kidPerPage">${KID_CHOICES.map((v) => `<option value="${v}" ${kidPerPage(d) === v ? 'selected' : ''}>${v === 1 ? '1 (biggest pictures)' : v}</option>`).join('')}</select>` : `<select id="stepsPerPage"><option value="" ${d.stepsPerPage == null ? 'selected' : ''}>From Settings: ${perPageLabel(appStepsPerPage())}</option>${PER_PAGE_CHOICES.map(([v, l]) => `<option value="${v}" ${d.stepsPerPage === v ? 'selected' : ''}>${l}</option>`).join('')}</select>`}</label><div class="sub" id="perPageNote" aria-live="polite">${esc(pageNote())}</div></section>`);
   if (d.parts.length) {
     const rbs = rbState();
     h.push(`<section class="card"><h3>Send</h3>
@@ -579,6 +579,7 @@ document.addEventListener('change', (e) => {
   if (t.name === 'style') { S.doc.plain = t.value === 'plain'; saveRun(); renderAll(); status('Redrawing the preview…'); preview().then(() => status(S.doc.plain ? 'Showing the non-CBS (plain) guide.' : 'Showing the CBS branded guide.')); }
   if (t.id === 'oneColor') { if (t.checked) S.doc.oneColor = true; else delete S.doc.oneColor; redraw(t.checked ? 'Every part is light bluish gray now, with your model\u2019s colors as ideas.' : 'Showing the model\u2019s own colors again.', false); }
   if (t.id === 'showChanges') { S.doc.showChanges = t.checked; saveRun(); schedulePreview(); }
+  if (t.id === 'kidPerPage') { S.doc.kidPerPage = +t.value === 1 ? null : +t.value; saveRun(); redrawNow(); }
   if (t.id === 'stepsPerPage') { S.doc.stepsPerPage = t.value === '' ? null : +t.value; saveRun(); redrawNow(); }
   if (t.id === 'aiOnConvert') localStorage.setItem('ai.onConvert', t.checked ? '1' : '0');
   if (t.id === 'restep' && t.value) ops.restep(t.value);

@@ -40,11 +40,28 @@ function split(run, size, most, limit, even) {
   return out;
 }
 
+export const KID_CHOICES = [1, 2, 3, 4, 6]; // steps a page in the kid-friendly guide
+export const kidPerPage = (d) => (KID_CHOICES.includes(+d.kidPerPage) ? +d.kidPerPage : 1);
+/** Which steps share a page of the kid-friendly guide (the same as KidGuide.pages on the Mac). A step with extra pictures,
+ *  many pieces or a long text keeps a page of its own; an info page starts a new one. */
+export function kidGroups(d) {
+  const per = kidPerPage(d), lots = per > 3 ? 3 : 6, words = per > 3 ? 110 : 200, out = []; let now = [];
+  const flush = () => { if (now.length) out.push(now); now = []; };
+  (d.steps || []).forEach((s, i) => {
+    const alone = per === 1 || (s.callouts || []).length > 0 || (s.parts || []).length > lots || (s.text || '').length > words;
+    if (alone || now.length === per) flush();
+    now.push(i);
+    if (alone || (d.infoPages || []).some((p) => p.afterStep === s.number)) flush();
+  });
+  flush();
+  return out;
+}
+
 /** The step pages: [{ steps: [index, ...], cells, finished, big, arrange, pinned }]. Info pages after a step always start a new page.
  *  finished = the Finished picture goes in the free slot after the last step (never with 1 a page).
  *  big = which slot is the large one, when just one is; arrange = how three slots share the page. */
 export function stepPages(d) {
-  if (d.kid) return (d.steps || []).map((_, i) => ({ steps: [i], cells: 1, finished: false, pinned: false })); // always one step a page
+  if (d.kid) return kidGroups(d).map((g) => ({ steps: g, cells: g.length, finished: false, pinned: false })); // its own, simpler rule
   const per = stepsPerPage(d), steps = d.steps || [], n = steps.length;
   const infoAfter = (i) => (d.infoPages || []).some((p) => p.afterStep === steps[i].number);
   const auto = (i) => Math.min(2, sizeOf(steps[i])), asked = (i) => (steps[i].room === 2 ? 2 : 1);

@@ -1,10 +1,10 @@
 // Builds the guide (doc) from a model, and draws it as a CBS-branded PDF (US Letter landscape),
 // matching CBS-Button-Build-v1.0.pdf.
-import { key, color, partNumber } from './ldraw.js?v=20261225201945';
-import { Renderer3D } from './render3d.js?v=20261225201945';
-import { stepPages, cellBoxes, firstLines, sharedFront, readLayout } from './steplayout.js?v=20261225201945';
-import { embedPicture } from './pdfpics.js?v=20261225201945';
-import { renderKidPDF } from './kid.js?v=20261225201945';
+import { key, color, partNumber } from './ldraw.js?v=20261226173534';
+import { Renderer3D } from './render3d.js?v=20261226173534';
+import { stepPages, cellBoxes, firstLines, sharedFront, readLayout } from './steplayout.js?v=20261226173534';
+import { embedPicture } from './pdfpics.js?v=20261226173534';
+import { renderKidPDF } from './kid.js?v=20261226173534';
 
 const { PDFDocument, rgb } = window.PDFLib;
 

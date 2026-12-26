@@ -1,10 +1,10 @@
 // The Rebrickable upload pack (same shape as the Mac app and the hand-made Rebrickable/v1 folders):
 // plain instructions PDF, Rebrickable CSV, BrickLink wanted list, 5:4 picture, README, model copy.
-import { colorBanner, colorLabel, COLOR_HEADING, ideaRGB, isIdea } from './guide.js?v=20261225201945';
-import { pieceCount } from './guide.js?v=20261225201945';
-import { stepPages, cellBoxes, firstLines } from './steplayout.js?v=20261225201945';
-import { embedPicture } from './pdfpics.js?v=20261225201945';
-import { kidPages, renderKidPDF } from './kid.js?v=20261225201945';
+import { colorBanner, colorLabel, COLOR_HEADING, ideaRGB, isIdea } from './guide.js?v=20261226173534';
+import { pieceCount } from './guide.js?v=20261226173534';
+import { stepPages, cellBoxes, firstLines } from './steplayout.js?v=20261226173534';
+import { embedPicture } from './pdfpics.js?v=20261226173534';
+import { kidPages, renderKidPDF } from './kid.js?v=20261226173534';
 
 const { PDFDocument, StandardFonts, rgb } = window.PDFLib;
 const W = 792, H = 612;

@@ -1,7 +1,7 @@
 // Builds the guide (doc) from a model. rebrickable.js draws it.
-import { readLayout } from './steplayout.js?v=20261225201945';
-import { key, color, partNumber } from './ldraw.js?v=20261225201945';
-import { Renderer3D } from './render3d.js?v=20261225201945';
+import { readLayout } from './steplayout.js?v=20261226173534';
+import { key, color, partNumber } from './ldraw.js?v=20261226173534';
+import { Renderer3D } from './render3d.js?v=20261226173534';
 
 export const today = () => new Date().toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
 
