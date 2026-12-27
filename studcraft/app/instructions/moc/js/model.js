@@ -499,7 +499,7 @@ export class ModelBuild {
   }
 }
 
-function receives(b, p, d) {
+export function receives(b, p, d) {
   const a = [Math.abs(d[0]), Math.abs(d[1]), Math.abs(d[2])]; const m = Math.max(...a); if (m < 0.9) return false;
   const k = a.indexOf(m); const face = d[k] > 0 ? b.lo[k] : b.hi[k];
   if (Math.abs(face - p[k]) > 1.5) return false;

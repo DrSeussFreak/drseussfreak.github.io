@@ -1,6 +1,7 @@
 // The kid-friendly guide: steps of a few pieces, one a page or a few side by side, big pictures, very short sentences, a star to colour in.
 // The same pages are drawn by Sources/KidGuide.swift on the Mac.
-import { colorBanner, colorLabel, ideaRGB, isIdea } from './guide.js';
+import { kidWords, swapLine } from './swaps.js';
+import { colorBanner, colorHeading, colorLabel, ideaRGB, isIdea } from './guide.js';
 import { embedPicture } from './pdfpics.js';
 import { kidGroups } from './steplayout.js';
 const { PDFDocument, rgb } = window.PDFLib;
@@ -83,7 +84,7 @@ export async function renderKidPDF(d, pics, srcBytes, theme) {
   const tx0 = logo ? 126 : 40; title(d.title, tx0, 26, W - 2 * tx0, 56);
   text('Let\u2019s build it!', 126, 96, 540, 20, C[3], { center: true });
   box(140, 134, 512, note ? 324 : 366, 22, WHITE, C[3], 3); await pic(d.hero, 158, 148, 476, note ? 296 : 338);
-  if (note) { box(170, 470, 452, 38, 19, YELLOW); title('PICK YOUR OWN COLORS!', 186, 475, 420, 23); }
+  if (note) { box(170, 470, 452, 38, 19, YELLOW); title(colorHeading(d) + '!', 186, 475, 420, 23); }
   text('Builder:', 190, 527, 100, 19); box(282, 547, 320, 2, 1, INK); bricks();
 
   // how it works
@@ -108,7 +109,7 @@ export async function renderKidPDF(d, pics, srcBytes, theme) {
   const all = [...d.parts, ...d.extraParts];
   if (d.includeParts) for (let i = 0; i < all.length; i += PARTS) {
     begin(tint(COLORS[1])); title(i ? 'More pieces!' : 'Get your pieces ready!', 40, 18, 712, 40);
-    text('Check off each one when you find it.' + (note ? ' Use any colors you like!' : ''), 40, 68, 712, 14, MUTED, { center: true });
+    text('Check off each one when you find it.' + (d.oneColor || d.colorNote ? ' Use any colors you like!' : ''), 40, 68, 712, 14, MUTED, { center: true });
     for (const [k, p] of all.slice(i, i + PARTS).entries()) {
       const x = 36 + (k % 4) * 182, y = 98 + Math.floor(k / 4) * 156;
       box(x, y, 174, 148, 14, WHITE, LINE, 1.5); await partPic(p, x + 14, y + 12, 112, 80);
@@ -116,7 +117,7 @@ export async function renderKidPDF(d, pics, srcBytes, theme) {
       const tx = x + (p.qty > 99 ? 72 : p.qty > 9 ? 56 : 40), idea = isIdea(d, p) ? 13 : 0;
       if (idea) circle(tx + 5, y + 106, 4.5, rgb(...ideaRGB(p)), MUTED);
       title(colorLabel(d, p), tx + idea, y + 99, x + 168 - tx - idea, 12, INK, false);
-      text(p.name, tx, y + 116, x + 168 - tx, 8, MUTED, { gap: 0, maxH: 28 });
+      text(p.name + (swapLine(d, p) ? '\n' + swapLine(d, p) : ''), tx, y + 116, x + 168 - tx, 8, MUTED, { gap: 0, maxH: 28 });
     }
     bricks();
   }
@@ -146,7 +147,7 @@ export async function renderKidPDF(d, pics, srcBytes, theme) {
     const own = s.autoTitle && s.title !== s.autoTitle ? s.title : '';
     if (own) { title(own, x + 10, t, w - 20, tall ? 15 : 12, c, false); t += tall ? 21 : 16; }
     if (s.badge) { box(x + 10, t, w - 20, tall ? 24 : 17, tall ? 12 : 8.5, YELLOW); title(s.badge, x + 16, t + 2, w - 32, tall ? 15 : 10.5); t += tall ? 29 : 20; }
-    t += text(s.text, x + 10, t, w - 20, !tall ? 11 : w > 300 ? 16 : 14, INK, { maxH: tall ? 130 : 44 }) + 5;
+    t += text(kidWords(d, s), x + 10, t, w - 20, !tall ? 11 : w > 300 ? 16 : 14, INK, { maxH: tall ? 130 : 48 }) + 5;
     const sr = tall ? 21 : 15, ph = y + h - 9 - t, under = ph > w - 20; // the star goes under a high picture, beside a wide one
     await pic(s.pic, x + 10, t, w - 20 - (under ? 0 : 2 * sr + 4), ph - (under ? 2 * sr + 4 : 0));
     star(x + w - 11 - sr, y + h - 11 - sr, sr, WHITE, c, tall ? 2.6 : 2.2);
@@ -184,7 +185,7 @@ export async function renderKidPDF(d, pics, srcBytes, theme) {
     }
     if (s.badge) { box(30, y, 254, 32, 16, YELLOW); title(s.badge, 42, y + 5, 230, 18); y += 44; }
     const co = y < 380 ? (s.callouts || [])[0] : null;
-    text(s.text, 34, y, 248, (s.text || '').length > 150 ? 13 : 18, INK, { gap: 4, maxH: (co ? 412 : 536) - y });
+    text(kidWords(d, s), 34, y, 248, kidWords(d, s).length > 150 ? 13 : 18, INK, { gap: 4, maxH: (co ? 412 : 536) - y });
     if (co) { box(30, 418, 254, 122, 14, WHITE, c, 2); await pic(co.pic, 40, 426, 234, 106, 4); }
     box(300, 28, 464, 512, 22, WHITE, c, 3); await pic(s.pic, 316, 44, 432, 480);
     // how far along, and a star to colour in

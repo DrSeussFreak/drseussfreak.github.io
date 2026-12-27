@@ -5,7 +5,7 @@ import { color, allColors, key } from './ldraw.js';
 
 let EL = null, AL = {}, loading = null;
 /** Colours LEGO makes a part in; some parts are listed under their main BrickLink number (3062b -> 3062). */
-const madeIn = (bl) => EL?.[bl] || EL?.[AL[bl]];
+export const madeIn = (bl) => EL?.[bl] || EL?.[AL[bl]];
 /** Loads the element list once (about 180 KB compressed). */
 export function loadElements(url = 'assets/elements.json') {
   if (EL) return Promise.resolve(EL);

@@ -3,10 +3,11 @@ import { showAfterUpdate, showAllUpdates } from './whatsnew.js';
 import { PER_PAGE_CHOICES, ARRANGE, perPageLabel, stepsPerPage, KID_CHOICES, kidPerPage, appStepsPerPage, stepPages, setPageSteps, setRoom, roomOf, layoutText, readLayout } from './steplayout.js';
 import { loadColors, Library, key } from './ldraw.js';
 import { ModelBuild, STYLES } from './model.js';
-import { ANY_COLORS, colorBanner, colorLabel, colorLine, Pictures, docFromModel, renderPDF, fileName, piecesLabel, pieceCount } from './guide.js';
+import { ANY_COLORS, colorLabel, colorLine, Pictures, docFromModel, renderPDF, fileName, piecesLabel, pieceCount } from './guide.js';
 import { docFromPDF, pagePNG, loadPDF } from './pdfin.js';
 import { saveModel } from './writer.js';
 import { sendToBrickLink, sendToRebrickable, rebrickableSignIn, rebrickableSignOut, rebrickableForgetKey, rbState, openExternal, RB_MOCS, brickLinkXML, rebrickableCSV, RB_IMPORT } from './share.js';
+import { hasSizeTips } from './swaps.js';
 import { fullCheck, loadElements, report as checkReport, whyUnchecked } from './buildcheck.js';
 const isPlain = () => !!S.doc?.plain;
 const guidePDF = (d) => (isPlain() ? renderRebrickablePDF(d, S.pics, S.pdfBytes) : renderPDF(d, S.pics, S.pdfBytes));
@@ -123,7 +124,7 @@ function saveRun() {
 function loadRun() { try { return JSON.parse(localStorage.getItem(runKey()) || 'null'); } catch { return null; } }
 function restoreInto(d, old) {
   if (!old) return;
-  for (const k of ['title', 'series', 'version', 'date', 'about', 'finishedTagline', 'includeAbout', 'includeParts', 'includeFinished', 'usedAI', 'ignoredIssues', 'buildAnyway', 'changes', 'showChanges', 'plain', 'stepsPerPage', 'kidPerPage', 'colorNote', 'kid', 'ownSteps']) if (old[k] !== undefined) d[k] = old[k];
+  for (const k of ['title', 'series', 'version', 'date', 'about', 'finishedTagline', 'includeAbout', 'includeParts', 'includeFinished', 'usedAI', 'ignoredIssues', 'buildAnyway', 'changes', 'showChanges', 'plain', 'stepsPerPage', 'kidPerPage', 'colorNote', 'sizeNote', 'kid', 'ownSteps']) if (old[k] !== undefined) d[k] = old[k];
   const laid = (old.steps || []).some((s) => s.layout); // pages set by hand: this run's, or else the file's own
   if (old.steps && old.steps.length === d.steps.length) d.steps.forEach((s, i) => { if (laid) { for (const k of ['pageSteps', 'room', 'arrange']) delete s[k]; Object.assign(s, readLayout(old.steps[i].layout)); } Object.assign(s, { title: old.steps[i].title, text: old.steps[i].text, badge: old.steps[i].badge, aiFixed: old.steps[i].aiFixed }); });
 }
@@ -145,7 +146,7 @@ async function openFile(file, handle = null) {
       S.notes = [...S.build.notes];
       const old = loadRun();
       S.own = old?.kid ? kidSteps(S.build, old.ownSteps) : null;
-      S.doc = await docFromModel(S.build, S.pics, status, { oneColor: !!old?.oneColor, kid: !!old?.kid });
+      S.doc = await docFromModel(S.build, S.pics, status, { oneColor: !!old?.oneColor, gray: !!old?.allGray, kid: !!old?.kid });
       restoreInto(S.doc, old); attachChanges();
       await loadElements();
       S.report = null;
@@ -229,8 +230,8 @@ async function redraw(msg, edited = true) {
   busy(true); if (edited) S.dirty = true;
   const old = S.doc;
   S.pics = new Pictures();
-  S.doc = await docFromModel(b, S.pics, status, { oneColor: !!old.oneColor, kid: !!old.kid });
-  for (const k of ['title', 'series', 'version', 'date', 'about', 'finishedTagline', 'includeAbout', 'includeParts', 'includeFinished', 'usedAI', 'ignoredIssues', 'buildAnyway', 'specs', 'changes', 'showChanges', 'plain', 'stepsPerPage', 'kidPerPage', 'colorNote', 'kid', 'ownSteps']) if (old[k] !== undefined) S.doc[k] = old[k];
+  S.doc = await docFromModel(b, S.pics, status, { oneColor: !!old.oneColor, gray: !!old.allGray, kid: !!old.kid });
+  for (const k of ['title', 'series', 'version', 'date', 'about', 'finishedTagline', 'includeAbout', 'includeParts', 'includeFinished', 'usedAI', 'ignoredIssues', 'buildAnyway', 'specs', 'changes', 'showChanges', 'plain', 'stepsPerPage', 'kidPerPage', 'colorNote', 'sizeNote', 'kid', 'ownSteps']) if (old[k] !== undefined) S.doc[k] = old[k];
   // the Colours line follows the guide unless the user wrote their own
   const cl = S.doc.specs.find((s) => s.label === 'Colours');
   if (cl && [ANY_COLORS, colorLine(S.doc.parts), colorLine(S.doc.parts, true)].includes(cl.value)) cl.value = colorLine(S.doc.parts, !!S.doc.oneColor);
@@ -494,6 +495,7 @@ function pageRow(d, pg, n) {
 function laidOut(n, change) { change(); S.jumpTo = S.doc.steps[n].modelStep || null; if (S.build) S.dirty = true; saveRun(); renderAll(); redrawNow(); }
 function renderAll() {
   const d = S.doc; const side = $('#side');
+  const tips = !!d && hasSizeTips(d);
   $('#exportBig').textContent = isPlain() ? '⬇ Export PDF…' : '⬇ Export CBS PDF…';
   $('#exportBig').classList.toggle('plain', isPlain());
   if (!d) { side.innerHTML = '<p class="empty">Open an instructions PDF, or a Stud.io (.io) / LDraw (.ldr) model.</p><button class="gold big" onclick="document.getElementById(\'open\').click()">📂 Choose a file…</button>'; $('#saveModel').hidden = true; $('#done').innerHTML = ''; return; }
@@ -529,8 +531,13 @@ function renderAll() {
     <div class="chks"><label class="chk"><input type="checkbox" data-b="includeAbout" ${d.includeAbout ? 'checked' : ''}>About page</label><label class="chk"><input type="checkbox" data-b="includeParts" ${d.includeParts ? 'checked' : ''}>Parts list</label><label class="chk"><input type="checkbox" data-b="includeFinished" ${d.includeFinished ? 'checked' : ''}>Finished page</label></div>
     <button class="kid" id="kid" aria-pressed="${!!d.kid}">★ ${d.kid ? 'Kid-friendly guide is on' : 'Make it kid friendly'}</button>
     <div class="sub">${d.kid ? 'Big pictures, few words and a star to color for each step. Press it again to go back to your own steps.' : 'Big pictures, a few pieces a step, few words and a star to color.'}</div>
-    <div class="chks col"><label class="chk"><input type="checkbox" data-b="colorNote" ${colorBanner(d) ? 'checked' : ''} ${d.oneColor ? 'disabled' : ''}>Add a bold “Pick your own colors” banner</label><label class="chk"><input type="checkbox" id="oneColor" ${d.oneColor ? 'checked' : ''} ${S.build ? '' : 'disabled'}>All parts in one color (light bluish gray)</label></div>
-    <div class="sub">${!S.build ? 'One color needs a Stud.io or LDraw model: a PDF\u2019s pictures can\u2019t be recolored.' : d.oneColor ? 'The banner is included, and the model\u2019s own colors become ideas. Prices and shopping lists keep the real colors.' : 'One color includes the banner.'}</div>
+    <div class="sub">Tell builders what they can change</div>
+    <div class="chks"><label class="chk"><input type="checkbox" data-b="sizeNote" ${d.sizeNote && tips ? 'checked' : ''} ${tips ? '' : 'disabled'}>Size</label><label class="chk"><input type="checkbox" data-b="colorNote" ${d.colorNote || d.oneColor ? 'checked' : ''} ${d.oneColor ? 'disabled' : ''}>Color</label><label class="chk"><input type="checkbox" id="bothNotes" ${d.sizeNote && tips && (d.colorNote || d.oneColor) ? 'checked' : ''} ${tips ? '' : 'disabled'}>Both</label></div>
+    <div class="sub">${tips ? 'Size: tips where two shorter pieces work just as well, and where the full length matters. Color: a bold banner that any colors will do.' : 'Color: a bold banner that any colors will do. ' + (!S.build ? 'Size tips need a Stud.io or LDraw model.' : whyUnchecked(S.build) ? 'No size tips: this model’s connections couldn’t be checked.' : 'This model has no easy size swaps.')}</div>
+    <div class="chks col"><label class="chk"><input type="checkbox" id="oneColor" ${d.oneColor ? 'checked' : ''} ${S.build ? '' : 'disabled'}>Gray pictures, with my colors as ideas</label></div>
+    <div class="sub">${!S.build ? 'Gray needs a Stud.io or LDraw model: a PDF\u2019s pictures can\u2019t be recolored.' : d.oneColor ? 'The banner is included, and the model\u2019s own colors become ideas. Prices and shopping lists keep the real colors.' : 'Every color keeps its own count. Includes the banner.'}</div>
+    <button class="graybtn" id="allGray" aria-pressed="${!!d.allGray}" ${S.build ? '' : 'disabled'}>${d.allGray ? 'Everything is gray' : 'Turn everything gray'}</button>
+    <div class="sub">${d.allGray ? 'One count for each shape. Prices and shopping lists are in light bluish gray too. Press it again to bring your colors back.' : 'Makes every element light bluish gray, so each shape has one total: all the 1x6 bricks, all the 1x6 plates, all the 1x6 tiles.'}</div>
     <label>Steps per page${d.kid ? `<select id="kidPerPage">${KID_CHOICES.map((v) => `<option value="${v}" ${kidPerPage(d) === v ? 'selected' : ''}>${v === 1 ? '1 (biggest pictures)' : v}</option>`).join('')}</select>` : `<select id="stepsPerPage"><option value="" ${d.stepsPerPage == null ? 'selected' : ''}>From Settings: ${perPageLabel(appStepsPerPage())}</option>${PER_PAGE_CHOICES.map(([v, l]) => `<option value="${v}" ${d.stepsPerPage === v ? 'selected' : ''}>${l}</option>`).join('')}</select>`}</label><div class="sub" id="perPageNote" aria-live="polite">${esc(pageNote())}</div></section>`);
   if (d.parts.length) {
     const rbs = rbState();
@@ -574,10 +581,15 @@ document.addEventListener('input', (e) => {
 });
 document.addEventListener('change', (e) => {
   const t = e.target; if (!S.doc || S.busy) return;
-  if (t.dataset.b) { S.doc[t.dataset.b] = t.checked; saveRun(); schedulePreview(); }
+  if (t.dataset.b || t.id === 'bothNotes') {
+    for (const k of t.dataset.b ? [t.dataset.b] : ['sizeNote', 'colorNote']) S.doc[k] = t.checked;
+    const c = (q) => $(q), sz = c('[data-b="sizeNote"]'), co = c('[data-b="colorNote"]'), both = c('#bothNotes'); // the three follow each other
+    if (sz && co && both) { if (t === both) { sz.checked = t.checked; if (!co.disabled) co.checked = t.checked; } both.checked = sz.checked && co.checked; }
+    saveRun(); schedulePreview();
+  }
   if (t.id === 'anyway') { S.doc.buildAnyway = t.checked; saveRun(); }
   if (t.name === 'style') { S.doc.plain = t.value === 'plain'; saveRun(); renderAll(); status('Redrawing the preview…'); preview().then(() => status(S.doc.plain ? 'Showing the non-CBS (plain) guide.' : 'Showing the CBS branded guide.')); }
-  if (t.id === 'oneColor') { if (t.checked) S.doc.oneColor = true; else delete S.doc.oneColor; redraw(t.checked ? 'Every part is light bluish gray now, with your model\u2019s colors as ideas.' : 'Showing the model\u2019s own colors again.', false); }
+  if (t.id === 'oneColor') { if (t.checked) { S.doc.oneColor = true; delete S.doc.allGray; } else delete S.doc.oneColor; redraw(t.checked ? 'Every part is light bluish gray now, with your model\u2019s colors as ideas.' : 'Showing the model\u2019s own colors again.', false); }
   if (t.id === 'showChanges') { S.doc.showChanges = t.checked; saveRun(); schedulePreview(); }
   if (t.id === 'kidPerPage') { S.doc.kidPerPage = +t.value === 1 ? null : +t.value; saveRun(); redrawNow(); }
   if (t.id === 'stepsPerPage') { S.doc.stepsPerPage = t.value === '' ? null : +t.value; saveRun(); redrawNow(); }
@@ -596,6 +608,10 @@ document.addEventListener('change', (e) => {
 });
 document.addEventListener('click', (e) => {
   const b = e.target.closest('button'); if (!b || S.busy && b.dataset.act !== 'settings') return;
+  if (b.id === 'allGray') {
+    const on = !S.doc.allGray; delete S.doc.allGray; if (on) { S.doc.allGray = true; delete S.doc.oneColor; }
+    redraw(on ? 'Everything is light bluish gray now, with one count for each shape.' : 'Showing the model\u2019s own colors again.', false); return;
+  }
   if (b.id === 'kid') { setKid(!S.doc.kid); return; }
   const a = b.dataset.act; const iss = S.doc?.issues || [];
   if (a === 'fix') ops.fix(iss[+b.dataset.i], iss[+b.dataset.i].fixes[+b.dataset.f]);

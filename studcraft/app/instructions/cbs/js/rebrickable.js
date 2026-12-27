@@ -1,9 +1,10 @@
 // The Rebrickable upload pack (same shape as the Mac app and the hand-made Rebrickable/v1 folders):
 // plain instructions PDF, Rebrickable CSV, BrickLink wanted list, 5:4 picture, README, model copy.
-import { colorBanner, colorLabel, COLOR_HEADING, ideaRGB, isIdea } from './guide.js';
+import { colorBanner, colorHeading, colorLabel, ideaRGB, isIdea } from './guide.js';
 import { pieceCount } from './guide.js';
 import { stepPages, cellBoxes, firstLines } from './steplayout.js';
 import { embedPicture } from './pdfpics.js';
+import { sizeTips, swapLine } from './swaps.js';
 import { kidPages, renderKidPDF } from './kid.js';
 
 const { PDFDocument, StandardFonts, rgb } = window.PDFLib;
@@ -71,7 +72,7 @@ export async function renderRebrickablePDF(d, pics, srcBytes) {
   y += 14;
   for (const p of d.about.filter(notGold)) { y += text(p, 40, y, 270, F, 8.5, INK, { gap: 3 }) + 9; if (y > (note ? 500 : 560)) break; }
   await pic(d.hero, 300, 70, 460, note ? 432 : 500);
-  if (note) { page.drawRectangle({ x: 0, y: Y(514, 66), width: W, height: 66, color: RED }); mid(COLOR_HEADING, 40, 521, 712, B, 29); mid(note, 40, 556, 712, F, 12.5); }
+  if (note) { page.drawRectangle({ x: 0, y: Y(514, 66), width: W, height: 66, color: RED }); mid(colorHeading(d), 40, 521, 712, B, 29); mid(note, 40, 556, 712, F, 12.5); }
   end();
 
   // parts
@@ -80,7 +81,7 @@ export async function renderRebrickablePDF(d, pics, srcBytes) {
     begin(); text(i ? 'Parts list (continued)' : 'Parts list', 40, 34, 500, B, 18, INK); text(`${pieceCount(d)} pieces  ·  BrickLink part numbers`, 40, 58, 330, F, 8.5, MUTED);
     if (note) {
       page.drawSvgPath('M 388 26 L 740 26 Q 748 26 748 34 L 748 72 Q 748 80 740 80 L 388 80 Q 380 80 380 72 L 380 34 Q 380 26 388 26 Z', { x: 0, y: H, color: RED });
-      mid(COLOR_HEADING, 390, 33, 348, B, 20); mid(note, 390, 58, 348, F, 9.5);
+      mid(colorHeading(d), 390, 33, 348, B, 20); mid(note, 390, 58, 348, F, 9.5);
     }
     for (const [k, p] of all.slice(i, i + 15).entries()) {
       const x = 40 + (k % 3) * 240, yy = 94 + Math.floor(k / 3) * 92;
@@ -89,7 +90,8 @@ export async function renderRebrickablePDF(d, pics, srcBytes) {
       ty += text(`${p.qty}x`, x + 100, ty, 120, B, 12, INK) + 2;
       ty += text(p.name, x + 100, ty, 122, F, 7, INK, { max: 2 }) + 1;
       ty += colorText(p, x + 100, ty, 122, 7);
-      const num = p.blNumber || p.number; if (num) text('#' + num, x + 100, ty, 122, F, 7, MUTED);
+      const num = p.blNumber || p.number; if (num) ty += text('#' + num, x + 100, ty, 122, F, 7, MUTED);
+      text(swapLine(d, p), x + 100, ty, 124, F, 6.6, INK, { max: 1 });
     }
     end();
   }
@@ -109,10 +111,10 @@ export async function renderRebrickablePDF(d, pics, srcBytes) {
       y += h + 14;
     }
     if (s.text) y += text(s.text, 36, y, 196, F, 8.4, INK, { gap: 3 }) + 12;
-    if (d.showChanges !== false && (s.changes || []).length) {   // a fix accepted from the build check
-      const notes = s.changes.slice(0, 3); const lines = notes.reduce((k, t) => k + wrap(t, F, 7.4, 176).length, 0);
+    for (const [head, list] of [['CHANGED', d.showChanges !== false ? s.changes || [] : []], ['SIZE TIP', sizeTips(d, s)]]) if (list.length) {   // a fix accepted from the build check
+      const notes = list.slice(0, 3); const lines = notes.reduce((k, t) => k + wrap(t, F, 7.4, 176).length, 0);
       const h = 20 + lines * 10 + (notes.length - 1) * 4; box(32, y, 196, h, 6);
-      text('CHANGED', 42, y + 6, 160, B, 7, RED); let ny = y + 17;
+      text(head, 42, y + 6, 160, B, 7, RED); let ny = y + 17;
       for (const t of notes) ny += text(t, 42, ny, 176, F, 7.4, INK) + 4;
       y += h + 12;
     }
@@ -146,8 +148,8 @@ export async function renderRebrickablePDF(d, pics, srcBytes) {
       if (!inline) { page.drawLine({ start: { x: b.x + pad, y: Y(y) }, end: { x: b.x + pad + iw, y: Y(y) }, thickness: 0.6, color: LINE }); y += 6; }
     }
     const tl = s.text ? firstLines(wrap(s.text, F, 7.6, iw), slim ? 3 : small ? 2 : wide ? 5 : 4) : [];
-    const notes = d.showChanges !== false ? (s.changes || []).slice(0, 2) : [];
-    const nl = notes.map((t) => firstLines(wrap('CHANGED: ' + t, F, 7, iw), 2));
+    const notes = [...(d.showChanges !== false ? (s.changes || []).slice(0, 2).map((t) => 'CHANGED: ' + t) : []), ...sizeTips(d, s).slice(0, 2).map((t) => 'SIZE TIP: ' + t)];
+    const nl = notes.map((t) => firstLines(wrap(t, F, 7, iw), 2));
     const textH = tl.length * 11.1 + nl.reduce((k, l) => k + l.length * 10.4, 0) + (s.badge ? 12 : 0);
     const bottom = b.y + b.h - pad;
     if (wide) await pic(s.pic, b.x + iw + 28, b.y + 12, b.w - iw - 40, b.h - 24);

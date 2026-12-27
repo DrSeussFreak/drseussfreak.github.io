@@ -25,10 +25,18 @@ export function createPacks({ box, el, notify, needResult, saveName, mosaic }) {
     return { app, get, look, row: el('div', { class: 'list-item' }, el('div', {}, el('strong', { text: p.name }), el('p', { text: p.hint })), el('div', { class: 'list-actions' }, look, get)) }; });
   const says = el('p', { class: 'hint', role: 'status', id: 'packSays' });
   const call = (app, what, ...words) => frames[app]?.contentWindow?.StudCraftPack?.[what](...words);
-  const every = el('select', { id: 'packPerPage', onchange: () => { if (!level) { perPage = every.value; try { localStorage.setItem(KEY, perPage); } catch { /* not kept */ } } for (const a of Object.keys(frames)) call(a, 'perPage', every.value); } });
+  // The kid-friendly guide has its own numbers of steps: there only the pages on screen change, for this mosaic.
+  const every = el('select', { id: 'packPerPage', onchange: () => {
+    if (states[view]?.kid) { call(view, 'perPage', every.value); return; }
+    if (!level) { perPage = every.value; try { localStorage.setItem(KEY, perPage); } catch { /* not kept */ } }
+    for (const a of Object.keys(frames)) if (!states[a]?.kid) call(a, 'perPage', every.value);
+  } });
+  /** 'gray' and 'kid', for this mosaic only. */
+  const look = (what, id) => { const box = el('input', { type: 'checkbox', id, onchange: () => { states[view][what] = box.checked; call(view, 'look', what, box.checked ? '1' : '0'); } }); return box; };
+  const gray = look('gray', 'packGray'), kid = look('kid', 'packKid');
   const one = el('select', { id: 'packThisPage', onchange: () => call(view, 'thisPage', one.value) });
   const at = el('span', {}), back = button('Previous', () => call(view, 'turn', -1)), on = button('Next', () => call(view, 'turn', 1));
-  const oneLabel = el('label', {}, 'This page', one), bar = el('div', { class: 'pack-bar', hidden: '' }, back, at, on, el('label', {}, 'Steps per page', every), oneLabel), pages = el('div', { class: 'pack-frames' });
+  const oneLabel = el('label', {}, 'This page', one), bar = el('div', { class: 'pack-bar', hidden: '' }, back, at, on, el('label', {}, 'Steps per page', every), oneLabel, el('label', { class: 'pack-look' }, gray, 'Everything gray'), el('label', { class: 'pack-look' }, kid, 'Kid-friendly guide')), pages = el('div', { class: 'pack-frames' });
   box.replaceChildren(el('div', { class: 'list' }, ...rows.map((r) => r.row)), says, bar, pages);
 
   function render() {
@@ -38,7 +46,8 @@ export function createPacks({ box, el, notify, needResult, saveName, mosaic }) {
     bar.hidden = !there || !s.choices; pages.classList.toggle('shown', there);
     for (const [app, f] of Object.entries(frames)) f.classList.toggle('shown', app === view && there);
     if (bar.hidden) return;
-    const fill = (menu, all, now) => { if (menu.options.length !== all.length) menu.replaceChildren(...all.map(([v, text]) => el('option', { value: v }, text))); menu.value = now; };
+    gray.checked = Boolean(s.gray); kid.checked = Boolean(s.kid);
+    const fill = (menu, all, now) => { if ([...menu.options].map((o) => o.value).join() !== all.map(([v]) => v).join()) menu.replaceChildren(...all.map(([v, text]) => el('option', { value: v }, text))); menu.value = now; };
     at.textContent = `Page ${s.page} of ${s.pages}`; back.disabled = s.page <= 1; on.disabled = s.page >= s.pages;
     fill(every, s.choices, s.perPage); fill(one, [['same', 'Same'], ...(s.pageChoices ?? [])], s.own); oneLabel.hidden = s.own === 'none' || !s.pageChoices;
   }
@@ -56,10 +65,11 @@ export function createPacks({ box, el, notify, needResult, saveName, mosaic }) {
     wait[app] = setTimeout(() => failed(app, 'Check your connection.'), 60000);
     const hear = (what, ...w) => {
       if (frames[app] !== f) return; const s = states[app];
-      if (what === 'ready') { clearTimeout(wait[app]); level = m.level || ''; call(app, 'level', level); readPerPage(); if (perPage) call(app, 'perPage', perPage); call(app, 'open', packName(m.title), m.ldraw); }
+      if (what === 'ready') { clearTimeout(wait[app]); level = m.level || ''; call(app, 'level', level); readPerPage(); if (perPage) call(app, 'perPage', perPage); if (m.notes) call(app, 'notes', m.notes); call(app, 'open', packName(m.title), m.ldraw); }
       else if (what === 'progress') { if (s.making !== undefined) s.making = w[0]; if (exporting?.app === app) exporting.says = w[0]; }
       else if (what === 'opened') { states[app] = { pages: Number(w[1]), page: 1, own: 'none' }; if (exporting?.app === app) call(app, 'press', PACKS[app].press); }
       else if (what === 'page') Object.assign(s, { page: Number(w[0]), pages: Number(w[1]), own: w[2] });
+      else if (what === 'looks') Object.assign(s, { gray: w[0] === '1', kid: w[1] === '1' });
       else if (what === 'perPage') Object.assign(s, { perPage: w[0], choices: words(w.slice(1)) });
       else if (what === 'pageChoices') s.pageChoices = words(w);
       else if (what === 'ask') { if (window.confirm(w[0])) call(app, 'press', PACKS[app].press, 'yes'); else exporting = null; }

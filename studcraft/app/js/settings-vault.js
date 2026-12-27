@@ -250,6 +250,7 @@ export function describePayload(p) {
   if (webTheme(p.preferences.themeMode)) replaced.push('Theme');
   if (typeof p.preferences.aiOrder === 'string') replaced.push('AI order');
   if (typeof p.preferences.buildLevels === 'boolean') replaced.push('Build level setting');
+  if (['size', 'color', 'both', 'none'].includes(p.preferences.builderNotes)) replaced.push('Builder\u2019s notes in the instructions');
   if (typeof p.preferences.packStepsPerPage === 'string') replaced.push('Pack steps per page');
   if (typeof p.preferences.brickCheckerUrl === 'string') replaced.push('Brick Checker address');
   const ignored = [];

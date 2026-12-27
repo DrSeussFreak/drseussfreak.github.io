@@ -554,6 +554,30 @@ function renderSetIdea(r) {
   $('setIdea').onclick = () => extras?.useSet(ideas[0].num, ideas[0].copies);
 }
 
+/** Builder's notes in the instructions: 'size', 'color', 'both' or 'none'. Both until one is unticked. The boxes sit by the PDFs. */
+const NOTES_KEY = 'studcraft.builderNotes', NOTE_CODES = ['size', 'color', 'both', 'none'];
+let notesNow = null; // a private window keeps the choice for this visit only
+const builderNotes = () => { try { const v = localStorage.getItem(NOTES_KEY); if (NOTE_CODES.includes(v)) return v; } catch { /* private window */ } return notesNow ?? 'both'; };
+function renderBuilderNotes() {
+  const code = builderNotes(), on = { size: code === 'size' || code === 'both', color: code === 'color' || code === 'both', both: code === 'both' };
+  for (const box of document.querySelectorAll('[data-notes]')) box.checked = on[box.dataset.notes];
+}
+function setBuilderNotes(code) {
+  if (!NOTE_CODES.includes(code)) return;
+  notesNow = code; try { localStorage.setItem(NOTES_KEY, code); } catch { /* private window: for this visit only */ }
+  renderBuilderNotes();
+}
+function initBuilderNotes() {
+  const copy = $('builderNotes').cloneNode(true); copy.removeAttribute('id'); $('fmNotes').replaceWith(copy); // the same boxes in the Frame Maker
+  for (const box of document.querySelectorAll('[data-notes]')) box.addEventListener('change', () => {
+    const code = builderNotes(), which = box.dataset.notes;
+    const size = which === 'both' ? box.checked : which === 'size' ? box.checked : code === 'size' || code === 'both';
+    const color = which === 'both' ? box.checked : which === 'color' ? box.checked : code === 'color' || code === 'both';
+    setBuilderNotes(size && color ? 'both' : size ? 'size' : color ? 'color' : 'none');
+  });
+  renderBuilderNotes();
+}
+
 /** Build level menu: shows the picked level, what it means, and how hard the current build is. */
 /** Build levels are switched on in Settings; until then the choice stays out of the Studio. */
 const LEVELS_KEY = 'studcraft.buildLevels';
@@ -707,7 +731,7 @@ function setupFrameMaker() {
     const kit = frameMaker.kit;
     if (!kit) return;
     try {
-      const bytes = await callWorker('frameKitPdf', { width: kit.width, height: kit.height, color: frameMaker.color, courses: Number($('fmCourses').value), cap: $('fmCap').checked, hangable: $('fmHang').checked });
+      const bytes = await callWorker('frameKitPdf', { width: kit.width, height: kit.height, color: frameMaker.color, courses: Number($('fmCourses').value), cap: $('fmCap').checked, hangable: $('fmHang').checked, notes: builderNotes() });
       const url = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }));
       const link = el('a', { href: url, download: nextName(`studcraft_frame_${kit.width}x${kit.height}_instructions.pdf`) });
       document.body.append(link);
@@ -792,7 +816,7 @@ async function downloadPro(item, button) {
   button.disabled = true;
   try {
     await editor.flush();
-    const out = await callWorker('pro', { kind: item.id, title: state.name, level: !!state.levelsShown });
+    const out = await callWorker('pro', { kind: item.id, title: state.name, level: !!state.levelsShown, notes: builderNotes() });
     const url = URL.createObjectURL(new Blob([out.bytes], { type: item.type }));
     const link = el('a', { href: url, download: nextName(out.name) });
     document.body.append(link);
@@ -807,7 +831,7 @@ async function downloadPro(item, button) {
 }
 
 const packs = createPacks({ box: $('packBox'), el, notify, needResult, saveName: nextName,
-  mosaic: async () => { await editor.flush(); const out = await callWorker('pro', { kind: 'LDRAW_LDR', title: state.name }); return { title: state.name, pieces: state.result.pieces, level: String(extras?.level() ?? ''), ldraw: new TextDecoder().decode(out.bytes) }; } });
+  mosaic: async () => { await editor.flush(); const out = await callWorker('pro', { kind: 'LDRAW_LDR', title: state.name }); return { title: state.name, pieces: state.result.pieces, level: String(extras?.level() ?? ''), notes: builderNotes(), ldraw: new TextDecoder().decode(out.bytes) }; } });
 
 function renderExports() {
   packs.changed();
@@ -1385,7 +1409,7 @@ function clearPendingRestore() {
 
 // Every setting goes into the backup under the same names as on the phone and the Mac. Settings only they have (the phone's
 // defaults, say) are kept from a restore and written again, so a backup made here still holds them.
-const VAULT_OWN = ['themeMode', 'aiOrder', 'buildLevels', 'packStepsPerPage', 'brickCheckerUrl'], CARRIED_KEY = 'studcraft.vaultCarried', PACK_STEPS_KEY = 'studcraft_steps_per_page';
+const VAULT_OWN = ['themeMode', 'aiOrder', 'buildLevels', 'packStepsPerPage', 'brickCheckerUrl', 'builderNotes'], CARRIED_KEY = 'studcraft.vaultCarried', PACK_STEPS_KEY = 'studcraft_steps_per_page';
 function carriedPreferences() {
   try {
     const kept = JSON.parse(localStorage.getItem(CARRIED_KEY) ?? '{}');
@@ -1394,7 +1418,7 @@ function carriedPreferences() {
   } catch { return {}; }
 }
 function ownPreferences() {
-  const theme = vaultTheme($('themeBtn').dataset.theme), out = { aiOrder: aiOrder.join(','), buildLevels: !!state.levelsShown };
+  const theme = vaultTheme($('themeBtn').dataset.theme), out = { aiOrder: aiOrder.join(','), buildLevels: !!state.levelsShown, builderNotes: builderNotes() };
   if (theme) out.themeMode = theme;
   const checkerUrl = extras?.checkerUrl();
   if (checkerUrl) out.brickCheckerUrl = checkerUrl;
@@ -1411,6 +1435,7 @@ function restorePreferences(preferences) {
     }
   }
   if (typeof preferences.buildLevels === 'boolean') setBuildLevelsOn(preferences.buildLevels);
+  if (typeof preferences.builderNotes === 'string') setBuilderNotes(preferences.builderNotes); // a value this app does not know changes nothing
   if (typeof preferences.brickCheckerUrl === 'string') extras?.restoreCheckerUrl(preferences.brickCheckerUrl);
   try {
     if (typeof preferences.packStepsPerPage === 'string' && /^\d?$/.test(preferences.packStepsPerPage)) localStorage.setItem(PACK_STEPS_KEY, preferences.packStepsPerPage);
@@ -2080,6 +2105,7 @@ function wire() {
   for (const id of ['style', 'backing', 'palette', 'rarity', 'dither', 'legal']) $(id).addEventListener('change', () => scheduleConvert(true));
   $('buildLevel').addEventListener('change', () => pickBuildLevel($('buildLevel').value));
   $('buildLevelsOn').addEventListener('change', () => setBuildLevelsOn($('buildLevelsOn').checked));
+  initBuilderNotes();
   // Choosing a build style goes back to that style's own part.
   $('style').addEventListener('change', () => { extras?.setStudPart(null); rebrickable?.renderPicker(); });
   // Baseplate backings go in whole baseplates: refit the size when the backing changes.

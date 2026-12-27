@@ -177,7 +177,11 @@
 </section>
 
 <section id="tab-export" role="tabpanel" aria-labelledby="tabbtn-export" hidden>
-  <div class="card"><h2>Building files</h2><p class="hint">Made on this device from the mosaic as edited. Nothing is uploaded.</p><div id="proList" class="list"></div></div>
+  <div class="card"><h2>Building files</h2><p class="hint">Made on this device from the mosaic as edited. Nothing is uploaded.</p>
+    <div class="builder-notes" id="builderNotes"><strong>Builder’s notes in the instructions</strong>
+      <div class="notes-row"><label class="switch"><input data-notes="size" type="checkbox" checked><span>Size</span></label><label class="switch"><input data-notes="color" type="checkbox" checked><span>Color</span></label><label class="switch"><input data-notes="both" type="checkbox" checked><span>Both</span></label></div>
+      <p class="hint">Size: which parts two smaller ones can replace, and which need their full length. Color: any colors will do, and which parts nobody sees.</p></div>
+    <div id="proList" class="list"></div></div>
   <div class="card" id="packCard"><h2>Instruction packs</h2><p class="hint">Step-by-step instructions in 3D with everything that goes with them, in one zip.</p><div id="packBox"></div></div>
   <div class="card"><h2>Parts list CSV</h2><div id="csvList" class="list"></div></div>
   <div class="card"><h2>Marketplace carts</h2><p class="hint">Files are made on this device. Nothing is sent until you upload a file to a store yourself.</p><div id="cartList" class="list"></div></div>
@@ -433,6 +437,7 @@
   <p id="fmSize" class="hint"></p>
   <p id="fmTotal" class="fm-total"></p>
   <ol id="fmLines" class="fm-lines"></ol>
+  <div id="fmNotes"></div>
   <div class="btn-row">
     <button id="fmCopyXml" class="btn" type="button">Copy BrickLink Wanted List</button>
     <button id="fmCopyText" class="btn ghost" type="button">Copy Parts List</button>

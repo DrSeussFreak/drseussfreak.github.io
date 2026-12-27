@@ -4,7 +4,7 @@
 // It must be the first script in the page.
 // The build level chosen in StudCraft only picks among their own settings (see LEVELS).
 // The app around the page gives window.studcraftPost(...words) and hears: ready, progress <text>, opened <steps> <pages>,
-// page <page> <pages> <its own number>, perPage <now> <choice=words>..., pageChoices <choice=words>..., ask <question>, pressed, file <name> <type> <base64>, failed <text>.
+// page <page> <pages> <its own number>, looks <everything gray, 1 or 0> <kid-friendly guide, 1 or 0>, perPage <now> <choice=words>..., pageChoices <choice=words>..., ask <question>, pressed, file <name> <type> <base64>, failed <text>.
 (() => {
   const wait = (ms) => new Promise((r) => setTimeout(r, ms)), post = (...words) => window.studcraftPost(...words.map(String));
   const app = () => window.CBS || window.MOC, $ = (q) => document.querySelector(q), status = () => $('#status')?.textContent || '';
@@ -19,6 +19,16 @@
   // a page and, for beginners, its kid-friendly guide. No level, and Advanced, are what the app does by itself.
   const LEVELS = { 1: { style: 'junior', perPage: '1', kid: true }, 2: { style: 'standard', perPage: '2' }, 3: { style: 'standard' }, 4: { style: 'expert', perPage: '5' }, 5: { style: 'expert', perPage: '7' } };
   let lvl = null;
+  // StudCraft's builder's notes setting ('size', 'color', 'both' or 'none') ticks the app's own Size and Color boxes; unset leaves them as the app has them.
+  let notes = null;
+  async function tick() {
+    if (!notes) return;
+    for (const [k, on] of [['sizeNote', notes === 'size' || notes === 'both'], ['colorNote', notes === 'color' || notes === 'both']]) {
+      await idle(); const box = $(`[data-b="${k}"]`);
+      if (box && !box.disabled && box.checked !== on) { box.checked = on; box.dispatchEvent(new Event('change', { bubbles: true })); }
+    }
+    await idle();
+  }
 
   // A finished file and a question both go to the app around the page.
   let answer = false, asked = '', file = null;
@@ -83,11 +93,12 @@
   }
   /** The app's menu for the steps on every page. Its kid-friendly guide has one of its own, with its own choices. */
   const perMenu = () => $(app().state.doc?.kid ? '#kidPerPage' : '#stepsPerPage');
-  let told = '', toldPer = '', toldPage = false;
+  let told = '', toldPer = '', toldLooks = '', toldPage = false;
   function tell() {
     const s = app().state, menu = perMenu(); if (!s.doc || !menu || !made) return;
     const m = pageMenu(), page = [sheets().length && current() + 1, sheets().length, ownNow()];
     if (page.join() !== told) { told = page.join(); post('page', ...page); }
+    const looks = [+!!s.doc.allGray, +!!s.doc.kid]; if (looks.join() !== toldLooks) { toldLooks = looks.join(); post('looks', ...looks); }
     const per = [s.doc.kid ? menu.value : kept.get('steps.perPage') ?? '0', ...[...menu.options].filter((o) => o.value !== '').map((o) => `${o.value}=${o.textContent}`)];
     if (per.join('|') !== toldPer) { toldPer = per.join('|'); post('perPage', ...per); }
     if (m && !toldPage) { toldPage = true; post('pageChoices', ...[...m.options].filter((o) => o.value !== '0').flatMap((o) => [`${o.value}=${o.textContent}`, ...(o.value === '3' ? Object.entries(THREE).map(([k, [words]]) => `${k}=${words}`) : [])])); }
@@ -120,6 +131,7 @@
     await app().openFile(model);
     if (!s.doc || !sheets().length) throw new Error(status());
     if (lvl?.kid && !s.doc.kid) { $('#kid').click(); await idle(); if (!s.doc.kid || !sheets().length) throw new Error(status()); }
+    await tick();
     made = true; post('opened', s.doc.steps.length, sheets().length); tell();
   }
   /** Every page, as the app's own setting; a single page keeps its own number. */
@@ -128,10 +140,18 @@
     kept.set('steps.perPage', n); if (!app().state.doc) return;
     await idle(); app().renderAll(); const menu = $('#stepsPerPage'); menu.value = ''; menu.dispatchEvent(new Event('change', { bubbles: true })); tell();
   }
+  /** The app's own buttons for turning everything gray and for its kid-friendly guide. */
+  const LOOKS = { gray: ['#allGray', 'allGray'], kid: ['#kid', 'kid'] };
+  async function look(what, on) {
+    await idle(); const [button, key] = LOOKS[what], d = app().state.doc; if (!d || !!d[key] === on) return;
+    $(button).click(); await idle(); if (!!app().state.doc[key] !== on || !sheets().length) throw new Error(status()); tell();
+  }
   const then = (job) => { chain = chain.then(job).catch((e) => post('failed', e?.message || e)); };
   window.StudCraftPack = {
     /** The build level, '1' to '5', or '' for none. Before open. */
     level: (code) => { lvl = LEVELS[code] || null; },
+    /** Builder's notes as set in StudCraft: 'size', 'color', 'both' or 'none'. Before open. */
+    notes: (code) => { notes = ['size', 'color', 'both', 'none'].includes(code) ? code : null; },
     /** Makes the pages from a mosaic's LDraw text, once for each time the page starts. [name] is the file's name, and the title on the cover. */
     open: (name, ldraw) => then(() => make(name, ldraw)),
     /** Makes a file with the app's own button; [yes] = the user already said yes to what was asked. */
@@ -140,6 +160,8 @@
     turn: (by) => { const all = sheets(), to = all[Math.max(0, Math.min(all.length - 1, current() + Number(by)))]; if (to) $('#pages').scrollBy({ top: to.getBoundingClientRect().top - top() - 14 }); },
     /** Steps on every page: one of the values told with perPage. */
     perPage: (n) => then(() => every(n)),
+    /** 'gray' = every element light bluish gray, one count for each shape; 'kid' = the kid-friendly guide. [on] is '1' or '0'. */
+    look: (what, on) => then(() => look(what, on === '1')),
     /** The same for the page being read only; 'same' = as every page again. The page after it starts with the next step. */
     thisPage: (n) => then(async () => { await idle(); onThisPage(n); }),
   };

@@ -23,7 +23,8 @@ const ALLOWED = {
     return { text: name.endsWith('.csv') ? sanitizeCsv(text) : text, name };
   },
   summary: () => engine.exportSummary(),
-  frameKitPdf: ({ width, height, color, courses, cap, hangable }) => {
+  frameKitPdf: ({ width, height, color, courses, cap, hangable, notes }) => {
+    engine.builderNotes(String(notes ?? 'none'));
     const data = engine.frameKitPdf(
       Math.min(1024, Math.max(4, Number(width) | 0)), Math.min(1024, Math.max(4, Number(height) | 0)),
       Number(color) | 0, Math.min(5, Math.max(1, Number(courses) | 0)), Boolean(cap), Boolean(hangable),
@@ -38,8 +39,9 @@ const ALLOWED = {
     new Int32Array(grid), c.width, c.height, c.style, c.backing, c.palette, c.rarity,
     c.tolerance, c.dither, c.legal, c.brightness, c.contrast, c.saturation,
   )),
-  pro: ({ kind, title, level }) => {
+  pro: ({ kind, title, level, notes }) => {
     engine.showBuildLevel(level === true);
+    engine.builderNotes(String(notes ?? 'none'));
     const label = String(title ?? '').slice(0, 200);
     const data = engine.exportProBytes(String(kind), label);
     return { name: engine.exportProName(String(kind), label), bytes: new Uint8Array(data.buffer, data.byteOffset, data.byteLength).slice() };
