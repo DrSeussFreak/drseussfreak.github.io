@@ -1,11 +1,11 @@
 // "Check the build": the stud/connection check (ModelBuild.check) plus parts and colours.
 // Colours and part numbers are checked against LEGO's element list (from BrickLink Studio's
 // elementInfoList.json: every real LEGO element as BrickLink part + BrickLink colour).
-import { color, allColors, key } from './ldraw.js?v=20261226173534';
+import { color, allColors, key } from './ldraw.js?v=20261226212952';
 
 let EL = null, AL = {}, loading = null;
 /** Colours LEGO makes a part in; some parts are listed under their main BrickLink number (3062b -> 3062). */
-const madeIn = (bl) => EL?.[bl] || EL?.[AL[bl]];
+export const madeIn = (bl) => EL?.[bl] || EL?.[AL[bl]];
 /** Loads the element list once (about 180 KB compressed). */
 export function loadElements(url = 'assets/elements.json') {
   if (EL) return Promise.resolve(EL);

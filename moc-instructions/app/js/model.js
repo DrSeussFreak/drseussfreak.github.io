@@ -1,5 +1,5 @@
 // Model build: steps, sub-assemblies, clean-up, step sizes, build check. Mirrors the Mac app.
-import { key, M, parse, splitMPD, Library, color, partNumber } from './ldraw.js?v=20261226173534';
+import { key, M, parse, splitMPD, Library, color, partNumber } from './ldraw.js?v=20261226212952';
 
 let uid = 0;
 const newId = () => 'p' + (++uid) + '_' + Math.random().toString(36).slice(2, 7);
@@ -499,7 +499,7 @@ export class ModelBuild {
   }
 }
 
-function receives(b, p, d) {
+export function receives(b, p, d) {
   const a = [Math.abs(d[0]), Math.abs(d[1]), Math.abs(d[2])]; const m = Math.max(...a); if (m < 0.9) return false;
   const k = a.indexOf(m); const face = d[k] > 0 ? b.lo[k] : b.hi[k];
   if (Math.abs(face - p[k]) > 1.5) return false;
