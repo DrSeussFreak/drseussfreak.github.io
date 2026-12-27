@@ -1,7 +1,8 @@
-// The kid-friendly guide: one step of a few pieces per page, big pictures, very short sentences, a star to colour in.
+// The kid-friendly guide: steps of a few pieces, one a page or a few side by side, big pictures, very short sentences, a star to colour in.
 // The same pages are drawn by Sources/KidGuide.swift on the Mac.
 import { colorBanner, colorLabel, ideaRGB, isIdea } from './guide.js';
 import { embedPicture } from './pdfpics.js';
+import { kidGroups } from './steplayout.js';
 const { PDFDocument, rgb } = window.PDFLib;
 
 const W = 792, H = 612, PARTS = 12;
@@ -16,7 +17,7 @@ const named = (s) => { const k = String(s || '').toLowerCase(); return hex(NAMED
 
 export function kidPages(d) {
   const all = d.parts.length + d.extraParts.length;
-  return 1 + (d.includeAbout ? 1 : 0) + (d.includeParts ? Math.ceil(all / PARTS) : 0) + d.infoPages.length + d.steps.length + (d.includeFinished ? 1 : 0);
+  return 1 + (d.includeAbout ? 1 : 0) + (d.includeParts ? Math.ceil(all / PARTS) : 0) + d.infoPages.length + kidGroups(d).length + (d.includeFinished ? 1 : 0);
 }
 
 /** theme.font(pdf) embeds the lettering; theme.logo (picture bytes) goes on the cover, theme.smallPrint on the last page. */
@@ -129,8 +130,39 @@ export async function renderKidPDF(d, pics, srcBytes, theme) {
 
   // steps
   d.stepPages = {};
-  for (const [i, s] of steps.entries()) {
-    const c = C[i % 5], N = steps.length;
+  const cell = async (s, i, x, y, w, h) => {
+    const c = C[i % 5], tall = h > 300, r = tall ? 26 : 19;
+    box(x, y, w, h, 16, WHITE, c, 2.5);
+    circle(x + 10 + r, y + 10 + r, r, c); title(String(s.number), x + 12, y + 10 + r - r * 0.72, 2 * r - 4, r * 1.2, WHITE);
+    const cols = Math.min(3, Math.max(1, s.parts.length)), rows = Math.ceil(s.parts.length / 3), rowH = tall ? 54 : 40;
+    const px = x + 2 * r + 20, slot = Math.min(tall ? 110 : 90, (x + w - 8 - px) / cols);
+    for (const [k, p] of s.parts.entries()) {
+      const ax = px + (k % 3) * slot, ay = y + 9 + Math.floor(k / 3) * rowH, tx = ax + slot * 0.6;
+      await partPic(p, ax, ay, slot * 0.56, rowH - 4);
+      text(String(p.qty), tx, ay + (tall ? 8 : 6), slot * 0.42, tall ? 24 : 18, INK, { maxH: 30 });
+      if (isIdea(d, p)) circle(tx + 5, ay + rowH - 8, 3.5, rgb(...ideaRGB(p)), MUTED);
+    }
+    let t = y + 14 + Math.max(2 * r, rows * rowH);
+    const own = s.autoTitle && s.title !== s.autoTitle ? s.title : '';
+    if (own) { title(own, x + 10, t, w - 20, tall ? 15 : 12, c, false); t += tall ? 21 : 16; }
+    if (s.badge) { box(x + 10, t, w - 20, tall ? 24 : 17, tall ? 12 : 8.5, YELLOW); title(s.badge, x + 16, t + 2, w - 32, tall ? 15 : 10.5); t += tall ? 29 : 20; }
+    t += text(s.text, x + 10, t, w - 20, !tall ? 11 : w > 300 ? 16 : 14, INK, { maxH: tall ? 130 : 44 }) + 5;
+    const sr = tall ? 21 : 15, ph = y + h - 9 - t, under = ph > w - 20; // the star goes under a high picture, beside a wide one
+    await pic(s.pic, x + 10, t, w - 20 - (under ? 0 : 2 * sr + 4), ph - (under ? 2 * sr + 4 : 0));
+    star(x + w - 11 - sr, y + h - 11 - sr, sr, WHITE, c, tall ? 2.6 : 2.2);
+  };
+  for (const g of kidGroups(d)) {
+    const i = g[0], s = steps[i], c = C[i % 5], N = steps.length, end = g[g.length - 1];
+    if (g.length > 1) { // a few steps side by side, each with its own pieces, picture and star
+      const cols = g.length === 4 ? 2 : Math.min(g.length, 3), rows = g.length > 3 ? 2 : 1, w = (732 - 12 * (cols - 1)) / cols, h = (524 - 12 * (rows - 1)) / rows;
+      begin(tint(COLORS[i % 5]));
+      for (const [j, k] of g.entries()) { if (steps[k].modelStep) d.stepPages[steps[k].modelStep] = n; await cell(steps[k], k, 30 + (j % cols) * (w + 12), 24 + Math.floor(j / cols) * (h + 12), w, h); }
+      title(`${i + 1}-${end + 1} of ${N}`, 30, 563, 112, 16, INK, false);
+      box(146, 563, 414, 18, 9, WHITE); box(146, 563, Math.max(18, 414 * (end + 1) / N), 18, 9, c);
+      title(i === 0 ? 'Let\u2019s go!' : end === N - 1 ? 'Last steps!' : N > 5 && g.includes(Math.floor(N / 2)) ? 'Halfway there!' : 'Color the stars!', 572, 562, 190, 17, c);
+      for (const p of d.infoPages.filter((q) => q.afterStep === steps[end].number)) await info(p);
+      continue;
+    }
     begin(tint(COLORS[i % 5])); if (s.modelStep) d.stepPages[s.modelStep] = n;
     circle(76, 72, 46, c); title(String(s.number), 34, 41, 84, 52, WHITE);
     const own = s.autoTitle && s.title !== s.autoTitle ? s.title : '';

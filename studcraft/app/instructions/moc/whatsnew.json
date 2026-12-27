@@ -1,4 +1,5 @@
 [
+  {"mac": "1.14.0", "android": "1.13.0", "date": "2026-12-26", "items": ["Kid-friendly guides can show 1, 2, 3, 4 or 6 steps on a page", "Every step keeps its own pieces, picture and star to color"]},
   {"mac": "1.13.2", "date": "2026-12-26", "items": ["Fixed a crash when turning the kid-friendly guide off", "While pictures are being drawn, the app says why some choices are grayed out", "Titles and choices you change during drawing are kept"]},
   {"mac": "1.13.1", "date": "2026-12-25", "items": ["Closing the window now quits the app, and asks first if step changes aren’t saved", "The app no longer stays “Running in Background” in the Dock"]},
   {"mac": "1.13.0", "android": "1.12.0", "date": "2026-12-25", "items": ["Make any guide kid friendly with one button: big pictures, a few pieces a step and very few words", "Kids check off their pieces, color a star for each step and get a “You did it!” award page"]},

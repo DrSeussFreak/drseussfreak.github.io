@@ -554,8 +554,37 @@ function renderSetIdea(r) {
   $('setIdea').onclick = () => extras?.useSet(ideas[0].num, ideas[0].copies);
 }
 
+/** Build level menu: shows the picked level, what it means, and how hard the current build is. */
+function renderBuildLevel(r = state.result) {
+  const code = extras?.level() ?? null;
+  $('buildLevel').value = code ? String(code) : '';
+  const picked = state.levels?.find((l) => l.code === code);
+  const rated = state.levels?.find((l) => l.code === r?.level);
+  let text = picked ? `${picked.detail}.` : 'Pick a level to make the build easier or let it go all out.';
+  if (rated) text += ` This build is ${rated.title}${picked && picked.code !== rated.code ? ` (you picked ${picked.title})` : ''}.`;
+  $('buildLevelHint').textContent = text;
+}
+
+/** Shapes the settings for a level (the shared engine shapes the mosaic itself); empty clears the level. */
+function pickBuildLevel(value) {
+  const level = state.levels.find((l) => String(l.code) === value);
+  if (!level) { extras.setLevel(null); renderBuildLevel(); return; }
+  const [w, h] = helpers.buildLevelSize(level.code, readInt('gridW', 32), readInt('gridH', 32));
+  if (level.code <= 2) {
+    if ($('style').value === 'STACKED_BRICK_WALL') $('style').value = 'ROUND_TILES_ART';
+    const plate = state.catalog.backings.find((b) => b.id === $('backing').value)?.side ?? 0;
+    if (plate > w || plate > h) $('backing').value = 'PLATES_16X16';
+  }
+  setSize(fitBacking(w), fitBacking(h));
+  syncPreset();
+  if (!level.blending) $('dither').checked = false;
+  extras.setLevel(level.code, { frame: level.frame, hanger: level.hanger });
+  renderBuildLevel();
+}
+
 function renderAll() {
   const r = state.result;
+  renderBuildLevel(r);
   renderDesign();
   drawMosaic($('mosaic'), r, state.colors);
   $('stats').replaceChildren(
@@ -1916,6 +1945,7 @@ function wire() {
     el('img', { src: `assets/sample-${s.id}.jpg`, alt: '', loading: 'lazy' }), el('span', { text: s.title }))));
 
   for (const id of ['style', 'backing', 'palette', 'rarity', 'dither', 'legal']) $(id).addEventListener('change', () => scheduleConvert(true));
+  $('buildLevel').addEventListener('change', () => pickBuildLevel($('buildLevel').value));
   // Choosing a build style goes back to that style's own part.
   $('style').addEventListener('change', () => { extras?.setStudPart(null); rebrickable?.renderPicker(); });
   // Baseplate backings go in whole baseplates: refit the size when the backing changes.
@@ -2135,6 +2165,8 @@ async function main() {
   fillSelect('backing', state.catalog.backings);
   fillSelect('palette', state.catalog.palettes);
   fillSelect('rarity', state.catalog.rarities);
+  state.levels = JSON.parse(helpers.buildLevelsJson());
+  $('buildLevel').append(...state.levels.map((l) => el('option', { value: String(l.code), text: l.title })));
   $('rarity').value = 'PREFER_COMMON';
   $('sizePreset').replaceChildren(
     ...state.catalog.sizes.map((s) => el('option', { value: `${s.w}x${s.h}`, text: `${s.label} · ${s.tag}` })),

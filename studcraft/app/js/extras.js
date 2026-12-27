@@ -6,7 +6,7 @@ import { BrickCheckerAuthError, createBrickChecker, explain, money, renderGoogle
 
 export const CREDIT = 'Set inventory data derived from the Rebrickable database (rebrickable.com). LEGO is a trademark of the LEGO Group, which does not sponsor or endorse this app.';
 const KEY = 'studcraft.sets';
-const blank = () => ({ mode: 'B', top: 0, right: 0, bottom: 0, left: 0, color: 1, fit: 'F', sets: {}, on: false, spares: false, stud: 'PREFER_ROUND', sharpen: 0, clarity: 0, separate: false, plate: null, show: true, part: null, frame: null, mix: [] });
+const blank = () => ({ mode: 'B', top: 0, right: 0, bottom: 0, left: 0, color: 1, fit: 'F', sets: {}, on: false, spares: false, stud: 'PREFER_ROUND', sharpen: 0, clarity: 0, separate: false, plate: null, show: true, part: null, frame: null, mix: [], level: null });
 
 export function encodeExtras(x) {
   const out = [];
@@ -24,6 +24,7 @@ export function encodeExtras(x) {
   if (x.part) out.push(`u=${x.part}`);
   if (x.frame !== null && x.frame !== undefined) out.push(`f=${x.frame}`);
   if (x.frame !== null && x.frame !== undefined && x.hanger !== true) out.push('g=0');
+  if (x.level) out.push(`l=${x.level}`);
   return out.join(';');
 }
 
@@ -47,6 +48,7 @@ export function decodeExtras(text) {
     else if (part[0] === 'u' && /^[A-Za-z0-9.-]{1,40}$/.test(value)) x.part = value;
     else if (part[0] === 'f' && /^[0-9]{1,4}$/.test(value)) x.frame = +value;
     else if (part[0] === 'g' && value === '0') x.hanger = false;
+    else if (part[0] === 'l' && /^[1-5]$/.test(value)) x.level = +value;
   }
   // A frame saved before the hanger was a choice has no 'g': it keeps the hanger it was made with.
   if (x.frame !== null && x.frame !== undefined && x.hanger === undefined) x.hanger = true;
@@ -327,6 +329,13 @@ export function createExtras({ el, engine, store, colors, catalog, getSize, getS
     /** A Rebrickable 1x1 element for every stud (Rebrickable part number), or null for the style's own part. */
     studPart: () => x.part,
     setStudPart(rb) { if ((x.part ?? null) === (rb ?? null)) return; x.part = rb ?? null; commit(0); },
+    /** Build level 1 (Beginner) .. 5 (Master), or null when none is picked. Frame and hanger change with it. */
+    level: () => x.level ?? null,
+    setLevel(code, { frame = true, hanger = true } = {}) {
+      x.level = code ?? null;
+      if (!frame) { x.frame = null; x.hanger = false; } else if (!hanger) x.hanger = false;
+      commit(0);
+    },
     cancelPending() { clearTimeout(timer); },
   };
 }
