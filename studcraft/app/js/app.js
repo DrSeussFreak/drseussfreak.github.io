@@ -14,7 +14,7 @@ import { SESSION_HINT, createCloud } from './cloud.js';
 import { accountView, authMessage, cleanText, cloudMessage } from './cloud-model.js';
 import { createEditor, packGrid, readDraft, unpackGrid } from './editor.js';
 import { MAX_IMAGE_BYTES, toB64 } from './secure-format.js';
-import { createDraftStore } from './secure-sync.js';
+import { createDraftStore, createPassphraseStore } from './secure-sync.js';
 import { createBestKv } from './secure-store.js';
 import { NO_FOLDER_TEXT, SAMPLE_NOT_SAVED, createSecurePanel } from './secure-ui.js';
 import { StaleBackupError, backupVault, fetchVault, listVaults, markVaultRestored, trashVaults } from './settings-drive.js';
@@ -1219,6 +1219,7 @@ function buildProviders() {
       enabled.add(id);
       toggle.checked = true;
       refreshKeyField(id);
+      saveNewKey();
     };
     input.addEventListener('change', commit);
     input.addEventListener('blur', commit);
@@ -1288,8 +1289,28 @@ function buildProviders() {
 
 function vaultMessage(text) { $('vaultStatus').textContent = text; }
 
+// The passphrase for saved AI keys is asked for once: after that they unlock by themselves, and a new key is saved with them.
+let keysStore = null, keysPhrase = '', keysOpen = false;
+async function rememberKeysPhrase(phrase) {
+  keysPhrase = phrase; keysOpen = true;
+  try { await keysStore?.set(phrase); } catch { /* remembered until this tab closes */ }
+}
+async function saveNewKey() {
+  if (!keysPhrase || !keysOpen) return;
+  const phrase = keysPhrase;
+  try {
+    const record = await encryptKeys(keys.snapshot(), phrase);
+    if (keysPhrase !== phrase) return; // forgotten meanwhile
+    writeVault(vaultStorage, record);
+    vaultMessage('Keys are encrypted and remembered on this device.');
+  } catch { vaultMessage('This browser could not save encrypted keys.'); }
+}
+
 function refreshVaultButtons() {
   $('unlockVault').disabled = !readVault(vaultStorage);
+  const known = Boolean(keysPhrase) && keysOpen;
+  $('keysAsk').hidden = known;
+  $('keysKnown').hidden = !known;
 }
 
 async function saveVault() {
@@ -1302,6 +1323,7 @@ async function saveVault() {
   try {
     writeVault(vaultStorage, await encryptKeys(keys.snapshot(), phrase));
     pass.value = '';
+    await rememberKeysPhrase(phrase);
     vaultMessage('Keys are encrypted and remembered on this device.');
   } catch {
     vaultMessage('This browser could not save encrypted keys.');
@@ -1311,22 +1333,25 @@ async function saveVault() {
   }
 }
 
-async function unlockVault() {
+async function unlockVault(known = '') {
   const record = readVault(vaultStorage);
   const pass = $('passphrase');
   if (!record) { vaultMessage('No saved keys on this device.'); return; }
   $('unlockVault').disabled = true;
   vaultMessage('Unlocking…');
   try {
-    const saved = await decryptKeys(record, pass.value);
-    keys.load(saved);
+    const phrase = known || pass.value;
+    const saved = await decryptKeys(record, phrase);
+    // A key typed while this was unlocking is newer than the saved one.
+    keys.load({ ...saved, ...keys.snapshot() });
+    await rememberKeysPhrase(phrase);
     clients.forgetModels();
     for (const id of Object.keys(saved)) { enabled.add(id); $(`enable-${id}`).checked = true; }
     PROVIDER_IDS.forEach(refreshKeyField);
     pass.value = '';
-    vaultMessage('Keys unlocked for this tab.');
+    vaultMessage(known ? 'Your saved keys are ready.' : 'Keys unlocked. This browser remembers the passphrase from now on.');
   } catch {
-    vaultMessage('Wrong passphrase, or the saved keys were changed.');
+    vaultMessage(known ? 'The remembered passphrase no longer opens the saved keys. Enter it once.' : 'Wrong passphrase, or the saved keys were changed.');
   } finally {
     refreshVaultButtons();
   }
@@ -1337,6 +1362,8 @@ function forgetKeys() {
   clients.forgetModels();
   enabled.clear();
   clearVault(vaultStorage);
+  keysPhrase = ''; keysOpen = false;
+  keysStore?.clear().catch(() => {});
   $('passphrase').value = '';
   for (const id of PROVIDER_IDS) { $(`enable-${id}`).checked = false; refreshKeyField(id); }
   refreshVaultButtons();
@@ -1445,15 +1472,41 @@ function clearStaleBackup() {
   $('backupStale').hidden = true;
 }
 
+// The backup passphrase is asked for once, then remembered in this browser until Forget.
+let passphraseStore = null, savedPassphrase = '', askPassphrase = true;
+function showPassphrase(ask) {
+  askPassphrase = ask || !savedPassphrase;
+  $('backupAsk').hidden = !askPassphrase;
+  $('backupKnown').hidden = askPassphrase;
+  $('backupKeepOld').hidden = !(askPassphrase && savedPassphrase);
+  $('backupPassphrase').value = ''; $('backupPassphrase2').value = '';
+}
+async function rememberPassphrase(phrase) {
+  if (!phrase) return;
+  savedPassphrase = phrase;
+  showPassphrase(false);
+  try { await passphraseStore?.set(phrase); } catch { /* remembered until this tab closes */ }
+}
+async function forgetPassphrase() {
+  savedPassphrase = '';
+  showPassphrase(true);
+  try { await passphraseStore?.clear(); backupMessage('Backup passphrase forgotten on this browser.'); } catch { backupMessage('This browser could not remove the passphrase.'); }
+}
+
 async function backupToDrive(replace = false) {
   const first = $('backupPassphrase');
   const second = $('backupPassphrase2');
   let bytes = staleBackup?.bytes;
+  let phrase = staleBackup?.phrase;
   if (!replace) {
     clearStaleBackup();
     clearPendingRestore();
-    const problem = passphraseProblem(first.value, second.value);
-    if (problem) { backupMessage(problem); return; }
+    if (askPassphrase) {
+      const problem = passphraseProblem(first.value, second.value);
+      if (problem) { backupMessage(problem); return; }
+    }
+    bytes = null;
+    phrase = askPassphrase ? first.value : savedPassphrase;
   }
   $('backupDrive').disabled = true;
   try {
@@ -1461,21 +1514,26 @@ async function backupToDrive(replace = false) {
     const session = await secure.settingsDrive();
     if (!bytes) {
       let held = null;
-      try { const found = await fetchVault(session); if (found) held = await openVault(found.bytes, first.value); } catch { held = null; }
+      try {
+        const found = await fetchVault(session);
+        // With a new passphrase, the copy in Drive is still locked with the old one.
+        if (found) held = await openVault(found.bytes, phrase).catch((e) => { if (savedPassphrase && savedPassphrase !== phrase) return openVault(found.bytes, savedPassphrase); throw e; });
+      } catch { held = null; }
       backupMessage('Encrypting…');
-      bytes = new TextEncoder().encode(await sealSettings(first.value, held));
+      bytes = new TextEncoder().encode(await sealSettings(phrase, held));
     }
     first.value = '';
     second.value = '';
     backupMessage('Uploading encrypted backup…');
     await backupVault({ ...session, bytes, replace });
     clearStaleBackup();
+    await rememberPassphrase(phrase);
     backupMessage(`Encrypted settings saved to App Backups / StudCraft / ${FILE_NAME}.`);
   } catch (e) {
     if (e instanceof StaleBackupError) {
       first.value = '';
       second.value = '';
-      staleBackup = { bytes };
+      staleBackup = { bytes, phrase };
       const when = e.file.modifiedTime ? new Date(e.file.modifiedTime).toLocaleString() : 'another device';
       $('backupStaleText').textContent = `Google Drive has a settings backup this browser hasn't seen (${when}). Restore it first, or replace it with this browser's settings.`;
       $('backupStale').hidden = false;
@@ -1532,8 +1590,8 @@ async function confirmDeleteBackup() {
 async function restoreFromDrive() {
   clearPendingRestore();
   clearStaleBackup();
-  const phrase = $('backupPassphrase');
-  if (!phrase.value) { backupMessage('Enter the backup passphrase first.'); return; }
+  const phrase = askPassphrase ? $('backupPassphrase').value : savedPassphrase;
+  if (!phrase) { backupMessage('Enter the backup passphrase first.'); return; }
   $('restoreDrive').disabled = true;
   backupMessage('Connecting to Google Drive…');
   try {
@@ -1542,18 +1600,20 @@ async function restoreFromDrive() {
     const found = await fetchVault(session);
     if (!found) { backupMessage('No settings backup was found in Google Drive.'); return; }
     backupMessage('Decrypting…');
-    const payload = await openVault(found.bytes, phrase.value);
+    const payload = await openVault(found.bytes, phrase);
+    await rememberPassphrase(phrase);
     const { replaced, ignored } = describePayload(payload);
     if (replaced.length === 0) { backupMessage('This backup has nothing this browser can restore.'); return; }
-    pendingRestore = { payload, phrase: phrase.value, session, file: found.file };
-    phrase.value = '';
-    $('backupPassphrase2').value = '';
+    pendingRestore = { payload, phrase, session, file: found.file };
     $('restoreItems').replaceChildren(...replaced.map((item) => el('li', { text: item })));
     $('restoreIgnored').textContent = ignored.length ? `Not used on the web, but kept in the backups you make here: ${ignored.join(', ')}.` : '';
     $('restoreReview').hidden = false;
     backupMessage('Review what will be replaced.');
   } catch (e) {
-    backupMessage(e instanceof VaultError ? e.message : driveBackupError(e));
+    if (!askPassphrase && e instanceof VaultError && e.reason === 'WRONG_PASSPHRASE') {
+      showPassphrase(true);
+      backupMessage('This backup was locked with a different passphrase. Enter it once, then restore again.');
+    } else backupMessage(e instanceof VaultError ? e.message : driveBackupError(e));
   } finally {
     $('restoreDrive').disabled = false;
   }
@@ -1565,9 +1625,11 @@ async function confirmRestore() {
   $('confirmRestore').disabled = true;
   try {
     const incoming = Object.fromEntries(Object.entries(payload.keys).filter(([, v]) => v));
-    if ($('restoreRemember').checked) {
+    if ($('restoreRemember').checked || (keysPhrase && keysOpen)) {
       // Written first: if the browser refuses, the keys in this tab haven't changed either.
-      writeVault(vaultStorage, await encryptKeys({ ...keys.snapshot(), ...incoming }, phrase));
+      const lock = keysOpen && keysPhrase ? keysPhrase : phrase;
+      writeVault(vaultStorage, await encryptKeys({ ...keys.snapshot(), ...incoming }, lock));
+      await rememberKeysPhrase(lock);
     }
     keys.load(incoming);
     carriedSecrets = mergeSecrets(payload, carriedSecrets);
@@ -2085,12 +2147,15 @@ function wire() {
   });
 
   $('saveVault').addEventListener('click', saveVault);
-  $('unlockVault').addEventListener('click', unlockVault);
+  $('unlockVault').addEventListener('click', () => unlockVault());
   $('forgetKeys').addEventListener('click', forgetKeys);
   // Loads Google's script before the click, so browsers treat the consent window as user-initiated.
   for (const id of ['backupDrive', 'restoreDrive']) for (const type of ['pointerenter', 'focus', 'touchstart']) $(id).addEventListener(type, () => secure?.prepareDrive(), { passive: true });
   $('backupDrive').addEventListener('click', () => backupToDrive());
   $('restoreDrive').addEventListener('click', restoreFromDrive);
+  $('backupChange').addEventListener('click', () => { showPassphrase(true); backupMessage('Type the new passphrase twice, then back up.'); });
+  $('backupKeepOld').addEventListener('click', () => { showPassphrase(false); backupMessage(''); });
+  $('backupForget').addEventListener('click', forgetPassphrase);
   $('deleteBackupDrive').addEventListener('pointerenter', () => secure?.prepareDrive(), { passive: true });
   $('deleteBackupDrive').addEventListener('click', askDeleteBackup);
   $('pickDriveFolder').addEventListener('pointerenter', () => secure?.prepareDrive(), { passive: true });
@@ -2251,6 +2316,12 @@ async function main() {
   renderExports();
   const best = await createBestKv();
   drafts = createDraftStore({ kv: best.kv, legacy: store });
+  passphraseStore = createPassphraseStore(best.kv);
+  savedPassphrase = await passphraseStore.get();
+  keysStore = createPassphraseStore(best.kv, 'keysPassphrase');
+  const savedKeysPhrase = await keysStore.get();
+  if (savedKeysPhrase && readVault(vaultStorage)) unlockVault(savedKeysPhrase);
+  showPassphrase(false);
   secure = createSecurePanel({
     host: $('securePanel'), el, kv: best.kv, durable: best.durable, prefs: store, notify,
     snapshot: secureSnapshot, applyProject: applySecureProject, library: libraryForMove,

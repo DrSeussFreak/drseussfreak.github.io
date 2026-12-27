@@ -279,6 +279,20 @@ async function openLocal(kv, kind, objectId, bytes) {
   return readJson(body);
 }
 
+const PASSPHRASES = { backupPassphrase: '00000000000000000000000000000002', keysPassphrase: '00000000000000000000000000000003' };
+
+/** A passphrase asked for once (the settings backup's, or the saved AI keys'): only ciphertext is stored, under this browser's own key, which can't be read out. */
+export function createPassphraseStore(kv, name = 'backupPassphrase') {
+  const object = PASSPHRASES[name];
+  return {
+    async get() {
+      try { const sealed = await kv.get(name); return sealed ? String((await openLocal(kv, KIND.DRAFT, object, sealed)).p ?? '') : ''; } catch { return ''; }
+    },
+    async set(passphrase) { await kv.set(name, await sealLocal(kv, KIND.DRAFT, object, { p: passphrase })); },
+    async clear() { await kv.del(name); },
+  };
+}
+
 const DRAFT_OBJECT = '00000000000000000000000000000001';
 export const LEGACY_DRAFT_KEY = 'studcraft.editDraft.v1';
 

@@ -20,7 +20,7 @@
 
   <main class="wrap">
     <h1>StudCraft Privacy Policy</h1>
-    <p class="lead">Last updated: November 23, 2026 (encrypted Drive saves added)</p>
+    <p class="lead">Last updated: December 26, 2026 (passphrases are remembered on your device)</p>
 
     <div class="policy">
       <p>StudCraft, made by DrSeussFreak Inc., turns pictures into brick mosaics. You can use it without an account. This policy explains what stays on your device and what is sent when you use optional features.</p>
@@ -34,7 +34,7 @@
       <p>On Android, API keys and tokens are encrypted with a key held in Android Keystore, and StudCraft's settings are excluded from Android backups. On Mac, API keys are stored in the macOS Keychain.</p>
 
       <h2>Web app</h2>
-      <p>The web app has no StudCraft server, ads, or analytics. You can use it without an account. Images and mosaics are processed in your browser and are sent only when you run an AI action. API keys stay in memory and are cleared when the tab closes, unless you choose to remember them on that device, where they are encrypted with your passphrase. The passphrase is not stored. Display preferences may be saved in your browser. Your in-progress editor draft is saved in your browser, encrypted with a device key, and is not uploaded unless you turn on Drive auto-save. Like any website, GitHub Pages receives basic connection information, such as your IP address, when it serves the page.</p>
+      <p>The web app has no StudCraft server, ads, or analytics. You can use it without an account. Images and mosaics are processed in your browser and are sent only when you run an AI action. API keys stay in memory and are cleared when the tab closes, unless you choose to remember them on that device, where they are encrypted with your passphrase. The passphrase is then remembered in that browser, encrypted with a device key, so your keys unlock without asking again. “Forget keys” removes both. Display preferences may be saved in your browser. Your in-progress editor draft is saved in your browser, encrypted with a device key, and is not uploaded unless you turn on Drive auto-save. Like any website, GitHub Pages receives basic connection information, such as your IP address, when it serves the page.</p>
 
       <h2>Optional Google sign-in (web app)</h2>
       <p>If you choose Sign in with Google, StudCraft uses Firebase Authentication, a Google service, to identify you. It requests only your basic Google profile: name, email address, and profile identifier. Sign-in does not request access to your Google Drive. Your browser keeps you signed in on that device until you sign out or clear its site data.</p>
@@ -44,7 +44,7 @@
 
       <h2>Encrypted Google Drive backups and auto-save</h2>
       <p>If you choose, StudCraft can back up your settings and auto-save projects to the <strong>App Backups/StudCraft</strong> folder in your own Google Drive. This uses Google's limited <code>drive.file</code> permission, which lets StudCraft access only files it created or that you opened with it, and is requested separately from sign-in.</p>
-      <p>Your keys, settings, project titles, notes, mosaics and any saved source image are encrypted on your device with AES-256-GCM before upload. Your passphrase is never stored or sent, so a lost passphrase cannot be recovered. Google and the developer cannot read the encrypted contents. Google can still see your account, the number and size of encrypted files, and when they change. Encryption cannot protect data on a compromised or unlocked device.</p>
+      <p>Your keys, settings, project titles, notes, mosaics and any saved source image are encrypted on your device with AES-256-GCM before upload. Your passphrase is never sent to us or to Google, so a lost passphrase cannot be recovered. After you enter the settings backup passphrase once, StudCraft remembers it on that device only: in the Android Keystore, the macOS Keychain, or encrypted with a device key in your browser. It is never included in a backup. Google and the developer cannot read the encrypted contents. Google can still see your account, the number and size of encrypted files, and when they change. Encryption cannot protect data on a compromised or unlocked device.</p>
       <p>Drafts and queued saves on your device are also encrypted. Mosaics already in the Cloud Library stay in Firestore and are not end-to-end encrypted unless you move them to encrypted storage and delete the originals.</p>
 
       <h2>Optional Google account (Android)</h2>

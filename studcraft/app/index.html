@@ -244,11 +244,16 @@
     <div id="providers" class="providers"></div>
     <div class="vault">
       <h3>Remember on this device (optional)</h3>
-      <p class="hint">Keys are held in memory and disappear when you close this tab. To keep them, encrypt them with a passphrase of at least 10 characters. The passphrase is never stored and cannot be recovered.</p>
+      <p class="hint">Keys are held in memory and disappear when you close this tab. To keep them, encrypt them with a passphrase of at least 10 characters. You type it once: this browser remembers it, encrypted, and unlocks your keys by itself from then on.</p>
+      <p id="keysKnown" class="hint" hidden>Your keys are saved on this browser and unlock by themselves. New keys are saved too.</p>
+      <div id="keysAsk">
       <input id="passphrase" type="password" autocomplete="off" spellcheck="false" aria-label="Passphrase" placeholder="Passphrase">
       <div class="btn-row">
         <button id="saveVault" class="btn ghost" type="button">Encrypt and remember</button>
         <button id="unlockVault" class="btn ghost" type="button">Unlock saved keys</button>
+      </div>
+      </div>
+      <div class="btn-row">
         <button id="forgetKeys" class="btn danger" type="button">Forget keys</button>
       </div>
       <p id="vaultStatus" class="hint" role="status"></p>
@@ -280,9 +285,19 @@
   </div>
   <div class="card">
     <h2>Encrypted settings backup</h2>
-    <p class="hint">Download your AI keys, models, and theme in one file locked with a passphrase of at least 12 characters, then keep it in your Google Drive folder. It also opens in StudCraft for Android and Mac. The passphrase is never stored. If you lose it, this backup cannot be recovered.</p>
+    <p class="hint">Keeps your API keys and settings in one file in your Google Drive, locked with a passphrase of at least 12 characters. It also opens in StudCraft for Android and Mac. You type the passphrase once and this browser remembers it, encrypted. Keep it somewhere safe: if you lose it, this backup cannot be recovered.</p>
+    <div id="backupAsk">
     <input id="backupPassphrase" type="password" autocomplete="off" spellcheck="false" aria-label="Backup passphrase" placeholder="Backup passphrase">
     <input id="backupPassphrase2" type="password" autocomplete="off" spellcheck="false" aria-label="Repeat backup passphrase" placeholder="Repeat passphrase (for backup)">
+    <button id="backupKeepOld" class="btn ghost" type="button" hidden>Keep the remembered passphrase</button>
+    </div>
+    <div id="backupKnown" hidden>
+      <p class="hint">Your backup passphrase is remembered on this browser.</p>
+      <div class="btn-row">
+        <button id="backupChange" class="btn ghost" type="button">Change passphrase</button>
+        <button id="backupForget" class="btn ghost" type="button">Forget it here</button>
+      </div>
+    </div>
     <div class="btn-row">
       <button id="backupDrive" class="btn ghost" type="button">Back up to Google Drive</button>
       <button id="restoreDrive" class="btn ghost" type="button">Restore from Google Drive</button>
