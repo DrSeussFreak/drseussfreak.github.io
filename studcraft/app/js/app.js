@@ -555,7 +555,7 @@ function renderSetIdea(r) {
 }
 
 /** Build level menu: shows the picked level, what it means, and how hard the current build is. */
-/** Build levels are switched on in Settings; until then the choice stays out of the Studio. A mosaic that has a level still shows it. */
+/** Build levels are switched on in Settings; until then the choice stays out of the Studio. */
 const LEVELS_KEY = 'studcraft.buildLevels';
 const buildLevelsOn = () => { try { return localStorage.getItem(LEVELS_KEY) === '1'; } catch { return false; } };
 function setBuildLevelsOn(on) {
@@ -565,7 +565,7 @@ function setBuildLevelsOn(on) {
 }
 function renderBuildLevel(r = state.result) {
   const code = extras?.level() ?? null;
-  $('buildLevelBox').hidden = !(state.levelsShown || code);
+  $('buildLevelBox').hidden = !state.levelsShown;
   $('buildLevel').value = code ? String(code) : '';
   const picked = state.levels?.find((l) => l.code === code);
   const rated = state.levels?.find((l) => l.code === r?.level);
@@ -792,7 +792,7 @@ async function downloadPro(item, button) {
   button.disabled = true;
   try {
     await editor.flush();
-    const out = await callWorker('pro', { kind: item.id, title: state.name });
+    const out = await callWorker('pro', { kind: item.id, title: state.name, level: !!state.levelsShown });
     const url = URL.createObjectURL(new Blob([out.bytes], { type: item.type }));
     const link = el('a', { href: url, download: nextName(out.name) });
     document.body.append(link);
