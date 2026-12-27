@@ -295,6 +295,9 @@ export function createExtras({ el, engine, store, colors, catalog, getSize, getS
   return {
     open,
     text,
+    /** For the settings backup: the Brick Checker address, and putting one back. */
+    checkerUrl: () => checker.state().url,
+    restoreCheckerUrl(url) { checker.restoreUrl(url); draftUrl = ''; renderPriceBox(); },
     /** Picks one set (with copies) as a starting point and shows the Sets tab. The Build switch is left as it is. */
     useSet(num, copies) {
       for (const k of Object.keys(x.sets)) delete x.sets[k];

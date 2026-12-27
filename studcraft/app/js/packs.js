@@ -16,7 +16,10 @@ export function createPacks({ box, el, notify, needResult, saveName, mosaic }) {
   const frames = {}, states = {}, wait = {}; let view = null, exporting = null, turn = 0;
   const words = (list) => list.map((x) => [x.slice(0, x.indexOf('=')), x.slice(x.indexOf('=') + 1)]);
   let level = ''; // the build level of the mosaic the pages were made for: its steps and pages follow it (host.js), so a change to the pages is then for this mosaic only
-  let perPage = ''; try { perPage = localStorage.getItem(KEY) ?? ''; } catch { /* private window: the standard */ }
+  let perPage = '';
+  // Read again for each pack: a restored settings backup may have changed it.
+  const readPerPage = () => { try { perPage = localStorage.getItem(KEY) ?? perPage; } catch { /* private window: the standard */ } };
+  readPerPage();
   const button = (text, onclick) => el('button', { class: 'btn ghost', type: 'button', onclick }, text);
   const rows = Object.entries(PACKS).map(([app, p]) => { const get = button('Download', () => file(app)), look = button('Show pages', () => show(app)); get.dataset.pack = app; look.dataset.pages = app;
     return { app, get, look, row: el('div', { class: 'list-item' }, el('div', {}, el('strong', { text: p.name }), el('p', { text: p.hint })), el('div', { class: 'list-actions' }, look, get)) }; });
@@ -53,7 +56,7 @@ export function createPacks({ box, el, notify, needResult, saveName, mosaic }) {
     wait[app] = setTimeout(() => failed(app, 'Check your connection.'), 60000);
     const hear = (what, ...w) => {
       if (frames[app] !== f) return; const s = states[app];
-      if (what === 'ready') { clearTimeout(wait[app]); level = m.level || ''; call(app, 'level', level); if (perPage) call(app, 'perPage', perPage); call(app, 'open', packName(m.title), m.ldraw); }
+      if (what === 'ready') { clearTimeout(wait[app]); level = m.level || ''; call(app, 'level', level); readPerPage(); if (perPage) call(app, 'perPage', perPage); call(app, 'open', packName(m.title), m.ldraw); }
       else if (what === 'progress') { if (s.making !== undefined) s.making = w[0]; if (exporting?.app === app) exporting.says = w[0]; }
       else if (what === 'opened') { states[app] = { pages: Number(w[1]), page: 1, own: 'none' }; if (exporting?.app === app) call(app, 'press', PACKS[app].press); }
       else if (what === 'page') Object.assign(s, { page: Number(w[0]), pages: Number(w[1]), own: w[2] });

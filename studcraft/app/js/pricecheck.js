@@ -83,6 +83,11 @@ export function createBrickChecker({ storage, fetchFn = (...a) => globalThis.fet
 
   return {
     state,
+    /** From a restored settings backup: the address only. A different address signs out. */
+    restoreUrl(url) {
+      let clean; try { clean = brickCheckerBase(url).href; } catch { return; }
+      if (clean !== conf.url) { conf = { url: clean }; save(); cache.clear(); }
+    },
     /** Run only from a Connect click. getIdToken shows Google's button and resolves with a one-time token. */
     async connect(url, getIdToken) {
       const clean = brickCheckerBase(url).href;

@@ -248,6 +248,10 @@ export function describePayload(p) {
   }
   if (p.enabledProviders) replaced.push('Enabled AI providers');
   if (webTheme(p.preferences.themeMode)) replaced.push('Theme');
+  if (typeof p.preferences.aiOrder === 'string') replaced.push('AI order');
+  if (typeof p.preferences.buildLevels === 'boolean') replaced.push('Build level setting');
+  if (typeof p.preferences.packStepsPerPage === 'string') replaced.push('Pack steps per page');
+  if (typeof p.preferences.brickCheckerUrl === 'string') replaced.push('Brick Checker address');
   const ignored = [];
   if (p.marketplace.rebrickableApiKey || p.marketplace.brickOwlApiKey || Object.values(p.marketplace.brickLink).some(Boolean)) ignored.push('marketplace keys');
   if (p.webhook.url || p.webhook.token) ignored.push('webhook');

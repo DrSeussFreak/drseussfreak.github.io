@@ -1356,13 +1356,68 @@ function clearPendingRestore() {
   $('restoreRemember').checked = false;
 }
 
-function sealSettings(passphrase) {
-  const theme = vaultTheme($('themeBtn').dataset.theme);
+// Every setting goes into the backup under the same names as on the phone and the Mac. Settings only they have (the phone's
+// defaults, say) are kept from a restore and written again, so a backup made here still holds them.
+const VAULT_OWN = ['themeMode', 'aiOrder', 'buildLevels', 'packStepsPerPage', 'brickCheckerUrl'], CARRIED_KEY = 'studcraft.vaultCarried', PACK_STEPS_KEY = 'studcraft_steps_per_page';
+function carriedPreferences() {
+  try {
+    const kept = JSON.parse(localStorage.getItem(CARRIED_KEY) ?? '{}');
+    if (!kept || typeof kept !== 'object' || Array.isArray(kept)) return {};
+    return Object.fromEntries(Object.entries(kept).filter(([name, value]) => !VAULT_OWN.includes(name) && ['string', 'boolean', 'number'].includes(typeof value)));
+  } catch { return {}; }
+}
+function ownPreferences() {
+  const theme = vaultTheme($('themeBtn').dataset.theme), out = { aiOrder: aiOrder.join(','), buildLevels: !!state.levelsShown };
+  if (theme) out.themeMode = theme;
+  const checkerUrl = extras?.checkerUrl();
+  if (checkerUrl) out.brickCheckerUrl = checkerUrl;
+  try { const steps = localStorage.getItem(PACK_STEPS_KEY); if (steps !== null && /^\d?$/.test(steps)) out.packStepsPerPage = steps; } catch { /* private window: nothing kept */ }
+  return out;
+}
+function restorePreferences(preferences) {
+  if (typeof preferences.aiOrder === 'string') {
+    const named = preferences.aiOrder.split(',').map((id) => id.trim()).filter((id, i, all) => PROVIDER_IDS.includes(id) && all.indexOf(id) === i);
+    if (named.length) {
+      aiOrder = [...named, ...DEFAULT_AI_ORDER.filter((id) => !named.includes(id) && PROVIDER_IDS.includes(id))];
+      try { store.set(AI_ORDER_KEY, JSON.stringify(aiOrder)); } catch { /* the order still applies until the page closes */ }
+      buildAiOrder();
+    }
+  }
+  if (typeof preferences.buildLevels === 'boolean') setBuildLevelsOn(preferences.buildLevels);
+  if (typeof preferences.brickCheckerUrl === 'string') extras?.restoreCheckerUrl(preferences.brickCheckerUrl);
+  try {
+    if (typeof preferences.packStepsPerPage === 'string' && /^\d?$/.test(preferences.packStepsPerPage)) localStorage.setItem(PACK_STEPS_KEY, preferences.packStepsPerPage);
+    const others = Object.fromEntries(Object.entries(preferences).filter(([name]) => !VAULT_OWN.includes(name)));
+    if (Object.keys(others).length) localStorage.setItem(CARRIED_KEY, JSON.stringify(others));
+  } catch { /* private window: for this visit only */ }
+}
+
+// Marketplace keys and the webhook are not used on the web, so it only passes them on: from a restore (kept in this tab,
+// never stored by the browser) and from the copy already in Drive, into the next backup made here.
+let carriedSecrets = null;
+function mergeSecrets(first, second) {
+  const a = first ?? {}, b = second ?? {}, pick = (x, y) => x || y || undefined;
+  const am = a.marketplace ?? {}, bm = b.marketplace ?? {}, al = am.brickLink ?? {}, bl = bm.brickLink ?? {}, aw = a.webhook ?? {}, bw = b.webhook ?? {};
+  return {
+    marketplace: {
+      rebrickableApiKey: pick(am.rebrickableApiKey, bm.rebrickableApiKey), brickOwlApiKey: pick(am.brickOwlApiKey, bm.brickOwlApiKey),
+      brickLink: { consumerKey: pick(al.consumerKey, bl.consumerKey), consumerSecret: pick(al.consumerSecret, bl.consumerSecret), token: pick(al.token, bl.token), tokenSecret: pick(al.tokenSecret, bl.tokenSecret) },
+    },
+    webhook: { url: pick(aw.url, bw.url), token: pick(aw.token, bw.token) },
+  };
+}
+
+/** [held]: the backup already in Drive, when this passphrase opens it. What the web has no setting for is taken from it. */
+function sealSettings(passphrase, held = null) {
+  const others = mergeSecrets(held, carriedSecrets);
+  const heldPreferences = Object.fromEntries(Object.entries(held?.preferences ?? {}).filter(([name]) => !VAULT_OWN.includes(name)));
   return sealVault({
     createdAt: new Date().toISOString().replace(/\.\d+Z$/, 'Z'),
     createdBy: 'web',
     ai: { enabledProviders: [...enabled], keys: keys.snapshot(), models: { gemini: catalog.choice('gemini'), claude: catalog.choice('claude'), openai: catalog.choice('openai'), picked: true } },
-    preferences: theme ? { themeMode: theme } : {},
+    marketplace: others.marketplace,
+    webhook: others.webhook,
+    preferences: { ...carriedPreferences(), ...heldPreferences, ...ownPreferences() },
   }, passphrase);
 }
 
@@ -1404,7 +1459,12 @@ async function backupToDrive(replace = false) {
   try {
     // The Google window must open from this click, so connect before the slow encryption.
     const session = await secure.settingsDrive();
-    if (!bytes) { backupMessage('Encrypting…'); bytes = new TextEncoder().encode(await sealSettings(first.value)); }
+    if (!bytes) {
+      let held = null;
+      try { const found = await fetchVault(session); if (found) held = await openVault(found.bytes, first.value); } catch { held = null; }
+      backupMessage('Encrypting…');
+      bytes = new TextEncoder().encode(await sealSettings(first.value, held));
+    }
     first.value = '';
     second.value = '';
     backupMessage('Uploading encrypted backup…');
@@ -1489,7 +1549,7 @@ async function restoreFromDrive() {
     phrase.value = '';
     $('backupPassphrase2').value = '';
     $('restoreItems').replaceChildren(...replaced.map((item) => el('li', { text: item })));
-    $('restoreIgnored').textContent = ignored.length ? `Not used on the web, so left out: ${ignored.join(', ')}.` : '';
+    $('restoreIgnored').textContent = ignored.length ? `Not used on the web, but kept in the backups you make here: ${ignored.join(', ')}.` : '';
     $('restoreReview').hidden = false;
     backupMessage('Review what will be replaced.');
   } catch (e) {
@@ -1510,6 +1570,7 @@ async function confirmRestore() {
       writeVault(vaultStorage, await encryptKeys({ ...keys.snapshot(), ...incoming }, phrase));
     }
     keys.load(incoming);
+    carriedSecrets = mergeSecrets(payload, carriedSecrets);
     clients.forgetModels();
     if (payload.enabledProviders) {
       enabled.clear();
@@ -1519,6 +1580,7 @@ async function confirmRestore() {
     for (const id of PROVIDER_IDS) if (payload.models[id] !== undefined) catalog.choose(id, payload.models[id]);
     const theme = webTheme(payload.preferences.themeMode);
     if (theme) { applyTheme(theme); store.set('studcraft.theme', theme); }
+    restorePreferences(payload.preferences);
     PROVIDER_IDS.forEach(refreshKeyField);
     refreshVaultButtons();
     clearPendingRestore();
