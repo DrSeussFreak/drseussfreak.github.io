@@ -555,8 +555,17 @@ function renderSetIdea(r) {
 }
 
 /** Build level menu: shows the picked level, what it means, and how hard the current build is. */
+/** Build levels are switched on in Settings; until then the choice stays out of the Studio. A mosaic that has a level still shows it. */
+const LEVELS_KEY = 'studcraft.buildLevels';
+const buildLevelsOn = () => { try { return localStorage.getItem(LEVELS_KEY) === '1'; } catch { return false; } };
+function setBuildLevelsOn(on) {
+  try { if (on) localStorage.setItem(LEVELS_KEY, '1'); else localStorage.removeItem(LEVELS_KEY); } catch { /* private window: for this visit only */ }
+  $('buildLevelsOn').checked = on; state.levelsShown = on;
+  if (!on && extras?.level()) pickBuildLevel(''); else renderBuildLevel();
+}
 function renderBuildLevel(r = state.result) {
   const code = extras?.level() ?? null;
+  $('buildLevelBox').hidden = !(state.levelsShown || code);
   $('buildLevel').value = code ? String(code) : '';
   const picked = state.levels?.find((l) => l.code === code);
   const rated = state.levels?.find((l) => l.code === r?.level);
@@ -798,7 +807,7 @@ async function downloadPro(item, button) {
 }
 
 const packs = createPacks({ box: $('packBox'), el, notify, needResult, saveName: nextName,
-  mosaic: async () => { await editor.flush(); const out = await callWorker('pro', { kind: 'LDRAW_LDR', title: state.name }); return { title: state.name, pieces: state.result.pieces, ldraw: new TextDecoder().decode(out.bytes) }; } });
+  mosaic: async () => { await editor.flush(); const out = await callWorker('pro', { kind: 'LDRAW_LDR', title: state.name }); return { title: state.name, pieces: state.result.pieces, level: String(extras?.level() ?? ''), ldraw: new TextDecoder().decode(out.bytes) }; } });
 
 function renderExports() {
   packs.changed();
@@ -1946,6 +1955,7 @@ function wire() {
 
   for (const id of ['style', 'backing', 'palette', 'rarity', 'dither', 'legal']) $(id).addEventListener('change', () => scheduleConvert(true));
   $('buildLevel').addEventListener('change', () => pickBuildLevel($('buildLevel').value));
+  $('buildLevelsOn').addEventListener('change', () => setBuildLevelsOn($('buildLevelsOn').checked));
   // Choosing a build style goes back to that style's own part.
   $('style').addEventListener('change', () => { extras?.setStudPart(null); rebrickable?.renderPicker(); });
   // Baseplate backings go in whole baseplates: refit the size when the backing changes.
@@ -2167,6 +2177,7 @@ async function main() {
   fillSelect('rarity', state.catalog.rarities);
   state.levels = JSON.parse(helpers.buildLevelsJson());
   $('buildLevel').append(...state.levels.map((l) => el('option', { value: String(l.code), text: l.title })));
+  state.levelsShown = buildLevelsOn(); $('buildLevelsOn').checked = state.levelsShown; renderBuildLevel();
   $('rarity').value = 'PREFER_COMMON';
   $('sizePreset').replaceChildren(
     ...state.catalog.sizes.map((s) => el('option', { value: `${s.w}x${s.h}`, text: `${s.label} · ${s.tag}` })),

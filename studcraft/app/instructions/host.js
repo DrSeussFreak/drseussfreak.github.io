@@ -2,6 +2,7 @@
 // way opening a Studio file does, and presses their own pack button. Step sizes, words, pictures, pages and packs are made by their code at
 // its own standard settings; nothing of theirs is changed here. Only the finished pages are ever shown, none of their own screens.
 // It must be the first script in the page.
+// The build level chosen in StudCraft only picks among their own settings (see LEVELS).
 // The app around the page gives window.studcraftPost(...words) and hears: ready, progress <text>, opened <steps> <pages>,
 // page <page> <pages> <its own number>, perPage <now> <choice=words>..., pageChoices <choice=words>..., ask <question>, pressed, file <name> <type> <base64>, failed <text>.
 (() => {
@@ -13,6 +14,11 @@
   Storage.prototype.getItem = (k) => kept.get(String(k)) ?? null;
   Storage.prototype.setItem = (k, v) => { kept.set(String(k), String(v)); };
   Storage.prototype.removeItem = (k) => { kept.delete(String(k)); };
+
+  // StudCraft's build level, 1 Beginner to 5 Master (BuildLevel.kt), as the instruction app's own settings: its step size, its steps on
+  // a page and, for beginners, its kid-friendly guide. No level, and Advanced, are what the app does by itself.
+  const LEVELS = { 1: { style: 'junior', perPage: '1', kid: true }, 2: { style: 'standard', perPage: '2' }, 3: { style: 'standard' }, 4: { style: 'expert', perPage: '5' }, 5: { style: 'expert', perPage: '7' } };
+  let lvl = null;
 
   // A finished file and a question both go to the app around the page.
   let answer = false, asked = '', file = null;
@@ -75,12 +81,14 @@
     const step = app().state.doc.steps[+m.dataset.pagesteps]; if (THREE[n]) step.arrange = THREE[n][1]; else delete step.arrange;
     m.value = n === 'same' ? '0' : THREE[n] ? '3' : n; m.dispatchEvent(new Event('change', { bubbles: true })); tell();
   }
+  /** The app's menu for the steps on every page. Its kid-friendly guide has one of its own, with its own choices. */
+  const perMenu = () => $(app().state.doc?.kid ? '#kidPerPage' : '#stepsPerPage');
   let told = '', toldPer = '', toldPage = false;
   function tell() {
-    const s = app().state, menu = $('#stepsPerPage'); if (!s.doc || !menu || !made) return;
+    const s = app().state, menu = perMenu(); if (!s.doc || !menu || !made) return;
     const m = pageMenu(), page = [sheets().length && current() + 1, sheets().length, ownNow()];
     if (page.join() !== told) { told = page.join(); post('page', ...page); }
-    const per = [kept.get('steps.perPage') ?? '0', ...[...menu.options].filter((o) => o.value !== '').map((o) => `${o.value}=${o.textContent}`)];
+    const per = [s.doc.kid ? menu.value : kept.get('steps.perPage') ?? '0', ...[...menu.options].filter((o) => o.value !== '').map((o) => `${o.value}=${o.textContent}`)];
     if (per.join('|') !== toldPer) { toldPer = per.join('|'); post('perPage', ...per); }
     if (m && !toldPage) { toldPage = true; post('pageChoices', ...[...m.options].filter((o) => o.value !== '0').flatMap((o) => [`${o.value}=${o.textContent}`, ...(o.value === '3' ? Object.entries(THREE).map(([k, [words]]) => `${k}=${words}`) : [])])); }
   }
@@ -105,17 +113,25 @@
   async function keepSteps() { const s = app().state, { saveModel } = await import(new URL('js/writer.js', document.baseURI)); s.file = new File([(await saveModel(s.build, s.doc)).blob], s.file.name); }
   let made = false, chain = Promise.resolve();
   async function make(name, ldraw) {
-    const s = app().state; await app().openFile(await studioFile(name, ldraw));
+    const s = app().state, model = await studioFile(name, ldraw);
+    if (lvl) { kept.set('steps.style', lvl.style); if (lvl.perPage) kept.set('steps.perPage', lvl.perPage); }
+    // The kid-friendly guide, as if it had been left on for this file: the app then makes it straight away. Its own button stays the way in if not.
+    if (lvl?.kid) kept.set(`${window.CBS ? 'cbs' : 'moc'}.run.${model.name}.${model.size}`, JSON.stringify({ kid: true }));
+    await app().openFile(model);
     if (!s.doc || !sheets().length) throw new Error(status());
+    if (lvl?.kid && !s.doc.kid) { $('#kid').click(); await idle(); if (!s.doc.kid || !sheets().length) throw new Error(status()); }
     made = true; post('opened', s.doc.steps.length, sheets().length); tell();
   }
   /** Every page, as the app's own setting; a single page keeps its own number. */
   async function every(n) {
+    if (app().state.doc?.kid) { await idle(); const kid = perMenu(); if ([...kid.options].some((o) => o.value === n)) { kid.value = n; kid.dispatchEvent(new Event('change', { bubbles: true })); await idle(); } tell(); return; }
     kept.set('steps.perPage', n); if (!app().state.doc) return;
     await idle(); app().renderAll(); const menu = $('#stepsPerPage'); menu.value = ''; menu.dispatchEvent(new Event('change', { bubbles: true })); tell();
   }
   const then = (job) => { chain = chain.then(job).catch((e) => post('failed', e?.message || e)); };
   window.StudCraftPack = {
+    /** The build level, '1' to '5', or '' for none. Before open. */
+    level: (code) => { lvl = LEVELS[code] || null; },
     /** Makes the pages from a mosaic's LDraw text, once for each time the page starts. [name] is the file's name, and the title on the cover. */
     open: (name, ldraw) => then(() => make(name, ldraw)),
     /** Makes a file with the app's own button; [yes] = the user already said yes to what was asked. */

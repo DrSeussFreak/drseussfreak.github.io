@@ -15,13 +15,14 @@ export function createPacks({ box, el, notify, needResult, saveName, mosaic }) {
   // For each app its frame, and how far it is: nothing, { making: 'what it is doing' } or { pages, page, own, perPage, choices }.
   const frames = {}, states = {}, wait = {}; let view = null, exporting = null, turn = 0;
   const words = (list) => list.map((x) => [x.slice(0, x.indexOf('=')), x.slice(x.indexOf('=') + 1)]);
+  let level = ''; // the build level of the mosaic the pages were made for: its steps and pages follow it (host.js), so a change to the pages is then for this mosaic only
   let perPage = ''; try { perPage = localStorage.getItem(KEY) ?? ''; } catch { /* private window: the standard */ }
   const button = (text, onclick) => el('button', { class: 'btn ghost', type: 'button', onclick }, text);
   const rows = Object.entries(PACKS).map(([app, p]) => { const get = button('Download', () => file(app)), look = button('Show pages', () => show(app)); get.dataset.pack = app; look.dataset.pages = app;
     return { app, get, look, row: el('div', { class: 'list-item' }, el('div', {}, el('strong', { text: p.name }), el('p', { text: p.hint })), el('div', { class: 'list-actions' }, look, get)) }; });
   const says = el('p', { class: 'hint', role: 'status', id: 'packSays' });
   const call = (app, what, ...words) => frames[app]?.contentWindow?.StudCraftPack?.[what](...words);
-  const every = el('select', { id: 'packPerPage', onchange: () => { perPage = every.value; try { localStorage.setItem(KEY, perPage); } catch { /* not kept */ } for (const a of Object.keys(frames)) call(a, 'perPage', perPage); } });
+  const every = el('select', { id: 'packPerPage', onchange: () => { if (!level) { perPage = every.value; try { localStorage.setItem(KEY, perPage); } catch { /* not kept */ } } for (const a of Object.keys(frames)) call(a, 'perPage', every.value); } });
   const one = el('select', { id: 'packThisPage', onchange: () => call(view, 'thisPage', one.value) });
   const at = el('span', {}), back = button('Previous', () => call(view, 'turn', -1)), on = button('Next', () => call(view, 'turn', 1));
   const oneLabel = el('label', {}, 'This page', one), bar = el('div', { class: 'pack-bar', hidden: '' }, back, at, on, el('label', {}, 'Steps per page', every), oneLabel), pages = el('div', { class: 'pack-frames' });
@@ -52,7 +53,7 @@ export function createPacks({ box, el, notify, needResult, saveName, mosaic }) {
     wait[app] = setTimeout(() => failed(app, 'Check your connection.'), 60000);
     const hear = (what, ...w) => {
       if (frames[app] !== f) return; const s = states[app];
-      if (what === 'ready') { clearTimeout(wait[app]); if (perPage) call(app, 'perPage', perPage); call(app, 'open', packName(m.title), m.ldraw); }
+      if (what === 'ready') { clearTimeout(wait[app]); level = m.level || ''; call(app, 'level', level); if (perPage) call(app, 'perPage', perPage); call(app, 'open', packName(m.title), m.ldraw); }
       else if (what === 'progress') { if (s.making !== undefined) s.making = w[0]; if (exporting?.app === app) exporting.says = w[0]; }
       else if (what === 'opened') { states[app] = { pages: Number(w[1]), page: 1, own: 'none' }; if (exporting?.app === app) call(app, 'press', PACKS[app].press); }
       else if (what === 'page') Object.assign(s, { page: Number(w[0]), pages: Number(w[1]), own: w[2] });
