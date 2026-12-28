@@ -1,19 +1,19 @@
 // MOC Instructions — web app. Everything runs in this browser; files never leave the device.
-import { showAfterUpdate, showAllUpdates } from './whatsnew.js?v=20261227185209';
-import { PER_PAGE_CHOICES, ARRANGE, perPageLabel, stepsPerPage, KID_CHOICES, kidPerPage, appStepsPerPage, stepPages, setPageSteps, setRoom, roomOf, layoutText, readLayout } from './steplayout.js?v=20261227185209';
-import { loadColors, Library, key } from './ldraw.js?v=20261227185209';
-import { ModelBuild, STYLES } from './model.js?v=20261227185209';
-import { ANY_COLORS, colorLabel, colorLine, Pictures, docFromModel, piecesLabel, pieceCount } from './guide.js?v=20261227185209';
-import { docFromPDF, pagePNG, loadPDF } from './pdfin.js?v=20261227185209';
-import { saveModel } from './writer.js?v=20261227185209';
-import { sendToBrickLink, sendToRebrickable, rebrickableSignIn, rebrickableSignOut, rebrickableForgetKey, rbState, openExternal, RB_MOCS, brickLinkXML, rebrickableCSV, RB_IMPORT } from './share.js?v=20261227185209';
-import { hasSizeTips } from './swaps.js?v=20261227185209';
-import { fullCheck, loadElements, report as checkReport, whyUnchecked } from './buildcheck.js?v=20261227185209';
-import { rebrickablePack, renderRebrickablePDF, slug as rbSlug, major as rbMajor } from './rebrickable.js?v=20261227185209';
-import { createModelCatalog, title as modelTitle, PROVIDERS } from './modellists.js?v=20261227185209';
-import { KEY_PAGES, bearerGet, cloudKeyToken, createKeyFinder, takeKeyRedirect } from './geminikey.js?v=20261227185209';
-import { createPriceChecker, renderGoogleButton, TrackerAuthError, PRICE_SOURCE, DEFAULT_TRACKER_URL, WEB_CLIENT_ID } from './pricecheck.js?v=20261227185209';
-import { CREDIT_WORDS, creditWord } from './about.js?v=20261227185209';
+import { showAfterUpdate, showAllUpdates } from './whatsnew.js?v=20261227191407';
+import { PER_PAGE_CHOICES, ARRANGE, perPageLabel, stepsPerPage, KID_CHOICES, kidPerPage, appStepsPerPage, stepPages, setPageSteps, setRoom, roomOf, layoutText, readLayout } from './steplayout.js?v=20261227191407';
+import { loadColors, Library, key } from './ldraw.js?v=20261227191407';
+import { ModelBuild, STYLES } from './model.js?v=20261227191407';
+import { ANY_COLORS, colorLabel, colorLine, Pictures, docFromModel, piecesLabel, pieceCount } from './guide.js?v=20261227191407';
+import { docFromPDF, pagePNG, loadPDF } from './pdfin.js?v=20261227191407';
+import { saveModel } from './writer.js?v=20261227191407';
+import { sendToBrickLink, sendToRebrickable, rebrickableSignIn, rebrickableSignOut, rebrickableForgetKey, rbState, openExternal, RB_MOCS, brickLinkXML, rebrickableCSV, RB_IMPORT } from './share.js?v=20261227191407';
+import { hasSizeTips } from './swaps.js?v=20261227191407';
+import { fullCheck, loadElements, report as checkReport, whyUnchecked } from './buildcheck.js?v=20261227191407';
+import { rebrickablePack, renderRebrickablePDF, slug as rbSlug, major as rbMajor } from './rebrickable.js?v=20261227191407';
+import { createModelCatalog, title as modelTitle, PROVIDERS } from './modellists.js?v=20261227191407';
+import { KEY_PAGES, bearerGet, cloudKeyToken, createKeyFinder, takeKeyRedirect } from './geminikey.js?v=20261227191407';
+import { createPriceChecker, renderGoogleButton, TrackerAuthError, PRICE_SOURCE, DEFAULT_TRACKER_URL, WEB_CLIENT_ID } from './pricecheck.js?v=20261227191407';
+import { CREDIT_WORDS, creditWord } from './about.js?v=20261227191407';
 
 const guidePDF = (d) => renderRebrickablePDF(d, S.pics, S.pdfBytes);
 const guideName = (d) => `${rbSlug(d.title)}-v${rbMajor(d.version)}-${d.kid ? 'kids' : 'instructions'}.pdf`;
@@ -533,7 +533,7 @@ function renderAll() {
     <label>About this build<textarea data-f="about" rows="4">${esc(d.about.join('\n\n'))}</textarea></label>
     <label>Finished line<input data-f="finishedTagline" value="${esc(d.finishedTagline)}" placeholder="Press it, pop it, press it again."></label>
     <label>Credits</label>
-    ${(d.credits || []).map((c, i) => `<div class="row credit"><select data-credit="${i}" data-k="word" aria-label="What they did">${CREDIT_WORDS.map((w) => `<option ${creditWord(c) === w ? 'selected' : ''}>${w}</option>`).join('')}</select><select data-credit="${i}" data-k="member" aria-label="Who"><option value="1" ${c.member !== false ? 'selected' : ''}>A young builder</option><option value="0" ${c.member === false ? 'selected' : ''}>Someone else</option></select><input data-credit="${i}" data-k="name" value="${esc(c.name || '')}" placeholder="${c.member === false ? 'Who, e.g. Our Studio Associate Chad' : 'Name (optional)'}"><button class="link" data-creditdel="${i}" title="Remove this credit" aria-label="Remove this credit">\u2715</button></div>`).join('')}
+    ${(d.credits || []).map((c, i) => `<div class="row credit"><select data-credit="${i}" data-k="word" aria-label="What they did">${CREDIT_WORDS.map((w) => `<option ${creditWord(c) === w ? 'selected' : ''}>${w}</option>`).join('')}</select><select data-credit="${i}" data-k="member" aria-label="Who"><option value="1" ${c.member !== false ? 'selected' : ''}>One of our members</option><option value="0" ${c.member === false ? 'selected' : ''}>Someone else</option></select><input data-credit="${i}" data-k="name" value="${esc(c.name || '')}" placeholder="${c.member === false ? 'Who, e.g. Our Studio Associate Chad' : 'Name (optional)'}"><button class="link" data-creditdel="${i}" title="Remove this credit" aria-label="Remove this credit">\u2715</button></div>`).join('')}
     <button class="link" id="addCredit">\uff0b Add a credit</button>
     <label>Other notes<textarea data-f="notes" rows="5" placeholder="Anything else builders should know. Shown on the About page.">${esc(d.notes || '')}</textarea></label>
     <div class="chks"><label class="chk"><input type="checkbox" data-b="includeAbout" ${d.includeAbout ? 'checked' : ''}>About page</label><label class="chk"><input type="checkbox" data-b="includeParts" ${d.includeParts ? 'checked' : ''}>Parts list</label><label class="chk"><input type="checkbox" data-b="includeFinished" ${d.includeFinished ? 'checked' : ''}>Finished page</label></div>

@@ -12,5 +12,10 @@ export const creditSpecs = (d) => (d.credits || []).filter(creditValue).map((c) 
 export const shownSpecs = (d) => [...creditSpecs(d), ...(d.specs || [])];
 /** The credits as one line, for the kid guide's cover. */
 export const creditLine = (d) => (d.credits || []).filter(creditValue).map((c) => `${creditWord(c)} ${isMember(c) && !typed(c) ? MEMBER_WORDS : creditValue(c)}`).join('  \u00b7  ') || null;
+export const NOTES_HEADING = 'Notes';
+/** The other notes, one paragraph for each block. */
+export const noteParas = (d) => String(d.notes || '').split(/\n\s*\n/).map((x) => x.trim()).filter(Boolean);
+/** What the About page prints: the About text, then the notes under their own heading. */
+export const aboutBlocks = (d) => [...(d.about || []).map((text) => ({ text })), ...(noteParas(d).length ? [{ text: NOTES_HEADING, heading: true }, ...noteParas(d).map((text) => ({ text }))] : [])];
 /** The About text, then the other notes. */
 export const shownAbout = (d) => [...(d.about || []), ...String(d.notes || '').split(/\n\s*\n/).map((x) => x.trim()).filter(Boolean)];

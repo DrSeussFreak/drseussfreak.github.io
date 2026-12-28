@@ -1,4 +1,5 @@
 [
+  {"mac": "1.25.1", "android": "1.18.1", "date": "2026-12-27", "items": ["Other notes now sit under their own Notes heading on the About page", "Kid-friendly guides show the notes on a Good to know! page"]},
   {"mac": "1.25.0", "android": "1.18.0", "date": "2026-12-27", "items": ["Credits on the About page: Made by, Perfected by or Modified by, for one of our members or anyone you name, as many lines as you need", "Other notes: a big field for anything else builders should know, shown on the About page"]},
   {"mac": "1.24.0", "android": "1.17.0", "date": "2026-12-26", "items": ["Size tips tell builders where two shorter pieces work just as well, like a 2x4 and a 2x2 for a 2x6", "Tips also say where the full length matters because it holds the model together", "Tick Size, Color or Both to choose what builders can change", "Turn everything gray with one button, for a single count of every shape"]},
   {"mac": "1.23.0", "android": "1.16.0", "date": "2026-12-26", "items": ["Kid-friendly guides can show 1, 2, 3, 4 or 6 steps on a page", "Every step keeps its own pieces, picture and star to color"]},

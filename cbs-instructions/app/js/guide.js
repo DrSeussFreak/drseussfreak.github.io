@@ -1,12 +1,12 @@
 // Builds the guide (doc) from a model, and draws it as a CBS-branded PDF (US Letter landscape),
 // matching CBS-Button-Build-v1.0.pdf.
-import { key, color, partNumber } from './ldraw.js?v=20261227185208';
-import { Renderer3D } from './render3d.js?v=20261227185208';
-import { stepPages, cellBoxes, firstLines, sharedFront, readLayout } from './steplayout.js?v=20261227185208';
-import { embedPicture } from './pdfpics.js?v=20261227185208';
-import { commonSwap, findSwaps, showsSwaps, sizeTips, swapLine } from './swaps.js?v=20261227185208';
-import { renderKidPDF } from './kid.js?v=20261227185208';
-import { shownAbout, shownSpecs } from './about.js?v=20261227185208';
+import { key, color, partNumber } from './ldraw.js?v=20261227191406';
+import { Renderer3D } from './render3d.js?v=20261227191406';
+import { stepPages, cellBoxes, firstLines, sharedFront, readLayout } from './steplayout.js?v=20261227191406';
+import { embedPicture } from './pdfpics.js?v=20261227191406';
+import { commonSwap, findSwaps, showsSwaps, sizeTips, swapLine } from './swaps.js?v=20261227191406';
+import { renderKidPDF } from './kid.js?v=20261227191406';
+import { aboutBlocks, shownAbout, shownSpecs } from './about.js?v=20261227191406';
 
 const { PDFDocument, rgb } = window.PDFLib;
 
@@ -368,7 +368,7 @@ export async function renderPDF(d, pics, sourcePdfBytes = null) {
     y = 133;
     for (const s of shownSpecs(d).slice(0, 8)) { text(s.label.toUpperCase(), 40, y + 1.5, 68, F.text, 5.8, C.muted, { kern: 1.6 }); const h = text(s.value, 111, y, 210, F.text, 8.3, C.body); y += Math.max(16, h + 5); }
     y += shownSpecs(d).length ? 14 : 0;
-    for (const p of shownAbout(d)) { y += text(p, 40, y, 280, F.text, 8.6, C.body, { gap: 2.5 }) + 7; if (y > 560) break; }
+    for (const b of aboutBlocks(d)) { const p = b.text; if (b.heading) { y += text(p.toUpperCase(), 40, y + 7, 280, F.text, 5.8, C.muted, { kern: 1.6 }) + 14; continue; } y += text(p, 40, y, 280, F.text, 8.6, C.body, { gap: 2.5 }) + 7; if (y > 560) break; }
     if (!shared) await picture(d.hero, 390, 100, 366, 450);
     else {
       if (note && y < 500) { noteBox(40, y + 6, 310); y += 72; }

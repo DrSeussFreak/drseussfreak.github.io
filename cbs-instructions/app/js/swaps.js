@@ -2,9 +2,9 @@
 // their full length because it holds the model together. The same rules are in Sources/Swaps.swift.
 // A swap is offered only when each smaller piece still locks on by itself, whichever way round the two go, and the model
 // stays in one piece with every offered swap made at once.
-import { color, key, M, partNumber } from './ldraw.js?v=20261227185208';
-import { elementsReady, madeIn, whyUnchecked } from './buildcheck.js?v=20261227185208';
-import { receives } from './model.js?v=20261227185208';
+import { color, key, M, partNumber } from './ldraw.js?v=20261227191406';
+import { elementsReady, madeIn, whyUnchecked } from './buildcheck.js?v=20261227191406';
+import { receives } from './model.js?v=20261227191406';
 
 /** Part numbers by width, then length. */
 const FAMILIES = [

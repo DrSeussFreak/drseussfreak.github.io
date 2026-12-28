@@ -1,12 +1,12 @@
 // The Rebrickable upload pack (same shape as the Mac app and the hand-made Rebrickable/v1 folders):
 // plain instructions PDF, Rebrickable CSV, BrickLink wanted list, 5:4 picture, README, model copy.
-import { colorBanner, colorHeading, colorLabel, ideaRGB, isIdea } from './guide.js?v=20261227185208';
-import { pieceCount } from './guide.js?v=20261227185208';
-import { shownAbout, shownSpecs } from './about.js?v=20261227185208';
-import { stepPages, cellBoxes, firstLines } from './steplayout.js?v=20261227185208';
-import { embedPicture } from './pdfpics.js?v=20261227185208';
-import { sizeTips, swapLine } from './swaps.js?v=20261227185208';
-import { kidPages, renderKidPDF } from './kid.js?v=20261227185208';
+import { colorBanner, colorHeading, colorLabel, ideaRGB, isIdea } from './guide.js?v=20261227191406';
+import { pieceCount } from './guide.js?v=20261227191406';
+import { aboutBlocks, shownAbout, shownSpecs } from './about.js?v=20261227191406';
+import { stepPages, cellBoxes, firstLines } from './steplayout.js?v=20261227191406';
+import { embedPicture } from './pdfpics.js?v=20261227191406';
+import { sizeTips, swapLine } from './swaps.js?v=20261227191406';
+import { kidPages, renderKidPDF } from './kid.js?v=20261227191406';
 
 const { PDFDocument, StandardFonts, rgb } = window.PDFLib;
 const W = 792, H = 612;
@@ -71,7 +71,7 @@ export async function renderRebrickablePDF(d, pics, srcBytes) {
     text(l, 40, y, 80, B, 9, INK); y += Math.max(19, text(v, 112, y, 200, F, 9, INK) + 6);
   }
   y += 14;
-  for (const p of shownAbout(d).filter(notGold)) { y += text(p, 40, y, 270, F, 8.5, INK, { gap: 3 }) + 9; if (y > (note ? 500 : 560)) break; }
+  for (const b of aboutBlocks(d).filter((x) => notGold(x.text))) { const p = b.text; if (b.heading) { y += text(p, 40, y + 6, 270, B, 9, INK) + 12; continue; } y += text(p, 40, y, 270, F, 8.5, INK, { gap: 3 }) + 9; if (y > (note ? 500 : 560)) break; }
   await pic(d.hero, 300, 70, 460, note ? 432 : 500);
   if (note) { page.drawRectangle({ x: 0, y: Y(514, 66), width: W, height: 66, color: RED }); mid(colorHeading(d), 40, 521, 712, B, 29); mid(note, 40, 556, 712, F, 12.5); }
   end();

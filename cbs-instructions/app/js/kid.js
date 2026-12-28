@@ -1,10 +1,10 @@
 // The kid-friendly guide: steps of a few pieces, one a page or a few side by side, big pictures, very short sentences, a star to colour in.
 // The same pages are drawn by Sources/KidGuide.swift on the Mac.
-import { kidWords, swapLine } from './swaps.js?v=20261227185208';
-import { colorBanner, colorHeading, colorLabel, ideaRGB, isIdea } from './guide.js?v=20261227185208';
-import { embedPicture } from './pdfpics.js?v=20261227185208';
-import { creditLine, creditSpecs } from './about.js?v=20261227185208';
-import { kidGroups } from './steplayout.js?v=20261227185208';
+import { kidWords, swapLine } from './swaps.js?v=20261227191406';
+import { colorBanner, colorHeading, colorLabel, ideaRGB, isIdea } from './guide.js?v=20261227191406';
+import { embedPicture } from './pdfpics.js?v=20261227191406';
+import { creditLine, creditSpecs, noteParas } from './about.js?v=20261227191406';
+import { kidGroups } from './steplayout.js?v=20261227191406';
 const { PDFDocument, rgb } = window.PDFLib;
 
 const W = 792, H = 612, PARTS = 12;
@@ -19,7 +19,7 @@ const named = (s) => { const k = String(s || '').toLowerCase(); return hex(NAMED
 
 export function kidPages(d) {
   const all = d.parts.length + d.extraParts.length;
-  return 1 + (d.includeAbout ? 1 : 0) + (d.includeParts ? Math.ceil(all / PARTS) : 0) + d.infoPages.length + kidGroups(d).length + (d.includeFinished ? 1 : 0);
+  return 1 + (d.includeAbout ? 1 : 0) + (d.includeAbout && noteParas(d).length ? 1 : 0) + (d.includeParts ? Math.ceil(all / PARTS) : 0) + d.infoPages.length + kidGroups(d).length + (d.includeFinished ? 1 : 0);
 }
 
 /** theme.font(pdf) embeds the lettering; theme.logo (picture bytes) goes on the cover, theme.smallPrint on the last page. */
@@ -104,6 +104,12 @@ export async function renderKidPDF(d, pics, srcBytes, theme) {
     box(40, 448, 712, 106, 16, WHITE, LINE, 1.5); text('For grown-ups', 60, 460, 660, 17, C[3]);
     text('Small parts can be a choking hazard. Not for children under 3.\nSort the pieces together first, and lend a hand when a piece is hard to push on.', 60, 486, 672, 13, INK, { gap: 4 });
     bricks();
+  }
+
+  // the other notes, on a page of their own
+  if (d.includeAbout && noteParas(d).length) {
+    begin(tint(COLORS[0])); title('Good to know!', 40, 26, 712, 46);
+    box(40, 116, 712, 438, 20, WHITE, C[0], 3); text(noteParas(d).join('\n\n'), 70, 142, 652, 19, INK, { gap: 6, maxH: 388 }); bricks();
   }
 
   // pieces
