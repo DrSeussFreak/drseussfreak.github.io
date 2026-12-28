@@ -1,5 +1,5 @@
 // Model build: steps, sub-assemblies, clean-up, step sizes, build check. Mirrors the Mac app.
-import { key, M, parse, splitMPD, Library, color, partNumber } from './ldraw.js?v=20261226212952';
+import { key, M, parse, splitMPD, Library, color, partNumber } from './ldraw.js?v=20261227185208';
 
 let uid = 0;
 const newId = () => 'p' + (++uid) + '_' + Math.random().toString(36).slice(2, 7);

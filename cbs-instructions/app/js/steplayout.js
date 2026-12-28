@@ -127,7 +127,7 @@ export function readLayout(t) {
 export const FRONT_PARTS = 12;
 export function sharedFront(d) {
   const n = (d.parts || []).length + (d.extraParts || []).length;
-  return stepsPerPage(d) !== 1 && !!d.includeAbout && ((d.about || []).length > 0 || (d.specs || []).length > 0) && !!d.includeParts && n > 0 && n <= FRONT_PARTS;
+  return stepsPerPage(d) !== 1 && !!d.includeAbout && ((d.about || []).length > 0 || (d.specs || []).length > 0 || (d.credits || []).length > 0 || !!String(d.notes || '').trim()) && !!d.includeParts && n > 0 && n <= FRONT_PARTS;
 }
 
 /** Boxes (top-left coords, US Letter landscape) for the steps on a page with `cells` slots. `page` gives the large slot and the arrangement. */
