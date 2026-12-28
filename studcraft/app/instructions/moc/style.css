@@ -97,3 +97,6 @@ body.busy aside select, body.busy aside input[type=checkbox] { opacity: .45; poi
 body.busy #whatsNew button { opacity: 1; pointer-events: auto; }
 @keyframes wn-in { from { transform: translateY(14px); } to { transform: none; } }
 @media (prefers-reduced-motion: reduce) { #whatsNew[open] { animation: none; } }
+.credit { flex-wrap: wrap; gap: 6px; align-items: center; }
+.credit select { flex: 0 0 auto; width: auto; }
+.credit input { flex: 1 1 140px; min-width: 0; }

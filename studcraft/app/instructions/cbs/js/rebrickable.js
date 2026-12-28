@@ -2,6 +2,7 @@
 // plain instructions PDF, Rebrickable CSV, BrickLink wanted list, 5:4 picture, README, model copy.
 import { colorBanner, colorHeading, colorLabel, ideaRGB, isIdea } from './guide.js';
 import { pieceCount } from './guide.js';
+import { aboutBlocks, shownAbout, shownSpecs } from './about.js';
 import { stepPages, cellBoxes, firstLines } from './steplayout.js';
 import { embedPicture } from './pdfpics.js';
 import { sizeTips, swapLine } from './swaps.js';
@@ -66,11 +67,11 @@ export async function renderRebrickablePDF(d, pics, srcBytes) {
   let y = 40; y += text(d.title, 40, y, 470, B, 29, INK) + 2;
   text(`Building instructions  ·  version ${mj}`, 40, y, 400, F, 11, MUTED);
   y = 140;
-  for (const [l, v] of [['Pieces', String(pieceCount(d))], ...d.specs.filter((s) => !/piece/i.test(s.label)).map((s) => [s.label, s.value])].slice(0, 8)) {
+  for (const [l, v] of [['Pieces', String(pieceCount(d))], ...shownSpecs(d).filter((s) => !/piece/i.test(s.label)).map((s) => [s.label, s.value])].slice(0, 8)) {
     text(l, 40, y, 80, B, 9, INK); y += Math.max(19, text(v, 112, y, 200, F, 9, INK) + 6);
   }
   y += 14;
-  for (const p of d.about.filter(notGold)) { y += text(p, 40, y, 270, F, 8.5, INK, { gap: 3 }) + 9; if (y > (note ? 500 : 560)) break; }
+  for (const b of aboutBlocks(d).filter((x) => notGold(x.text))) { const p = b.text; if (b.heading) { y += text(p, 40, y + 6, 270, B, 9, INK) + 12; continue; } y += text(p, 40, y, 270, F, 8.5, INK, { gap: 3 }) + 9; if (y > (note ? 500 : 560)) break; }
   await pic(d.hero, 300, 70, 460, note ? 432 : 500);
   if (note) { page.drawRectangle({ x: 0, y: Y(514, 66), width: W, height: 66, color: RED }); mid(colorHeading(d), 40, 521, 712, B, 29); mid(note, 40, 556, 712, F, 12.5); }
   end();
@@ -210,7 +211,7 @@ export async function rebrickablePack(d, pics, srcBytes, modelFile) {
       files.push([`${base}-screenshot-5x4.png`, 'Main image (1350 x 1080, 5:4)']);
     }
   }
-  const pieces = pieceCount(d), desc = d.about.filter((p) => !/outlined in gold/i.test(p)).join(' ');
+  const pieces = pieceCount(d), desc = shownAbout(d).filter((p) => !/outlined in gold/i.test(p)).join(' ');
   const stop = new Set(['the', 'a', 'an', 'of', 'and', 'with', 'for', 'cbs']);
   const tags = [...new Set([...(d.title.toLowerCase().match(/[a-z0-9]+/g) || []).filter((t) => t.length > 2 && !stop.has(t)), ...(d.series ? [d.series.toLowerCase()] : []), 'moc'])];
   const wdt = Math.max(...files.map((f) => f[0].length)) + 3;

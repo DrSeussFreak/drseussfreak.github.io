@@ -13,6 +13,7 @@ import { rebrickablePack, renderRebrickablePDF, slug as rbSlug, major as rbMajor
 import { createModelCatalog, title as modelTitle, PROVIDERS } from './modellists.js';
 import { KEY_PAGES, bearerGet, cloudKeyToken, createKeyFinder, takeKeyRedirect } from './geminikey.js';
 import { createPriceChecker, renderGoogleButton, TrackerAuthError, PRICE_SOURCE, DEFAULT_TRACKER_URL, WEB_CLIENT_ID } from './pricecheck.js';
+import { CREDIT_WORDS, creditWord } from './about.js';
 
 const guidePDF = (d) => renderRebrickablePDF(d, S.pics, S.pdfBytes);
 const guideName = (d) => `${rbSlug(d.title)}-v${rbMajor(d.version)}-${d.kid ? 'kids' : 'instructions'}.pdf`;
@@ -127,7 +128,7 @@ function loadRun() {
 }
 function restoreInto(d, old) {
   if (!old) return;
-  for (const k of ['title', 'series', 'version', 'date', 'about', 'finishedTagline', 'includeAbout', 'includeParts', 'includeFinished', 'usedAI', 'ignoredIssues', 'buildAnyway', 'changes', 'showChanges', 'plain', 'stepsPerPage', 'kidPerPage', 'colorNote', 'sizeNote', 'kid', 'ownSteps']) if (old[k] !== undefined) d[k] = old[k];
+  for (const k of ['title', 'series', 'version', 'date', 'about', 'finishedTagline', 'includeAbout', 'includeParts', 'includeFinished', 'usedAI', 'ignoredIssues', 'buildAnyway', 'changes', 'showChanges', 'plain', 'stepsPerPage', 'kidPerPage', 'colorNote', 'sizeNote', 'credits', 'notes', 'kid', 'ownSteps']) if (old[k] !== undefined) d[k] = old[k];
   const laid = (old.steps || []).some((s) => s.layout); // pages set by hand: this run's, or else the file's own
   if (old.steps && old.steps.length === d.steps.length) d.steps.forEach((s, i) => { if (laid) { for (const k of ['pageSteps', 'room', 'arrange']) delete s[k]; Object.assign(s, readLayout(old.steps[i].layout)); } Object.assign(s, { title: old.steps[i].title, text: old.steps[i].text, badge: old.steps[i].badge, aiFixed: old.steps[i].aiFixed }); });
 }
@@ -234,7 +235,7 @@ async function redraw(msg, edited = true) {
   const old = S.doc;
   S.pics = new Pictures();
   S.doc = await docFromModel(b, S.pics, status, { oneColor: !!old.oneColor, gray: !!old.allGray, kid: !!old.kid });
-  for (const k of ['title', 'series', 'version', 'date', 'about', 'finishedTagline', 'includeAbout', 'includeParts', 'includeFinished', 'usedAI', 'ignoredIssues', 'buildAnyway', 'specs', 'changes', 'showChanges', 'plain', 'stepsPerPage', 'kidPerPage', 'colorNote', 'sizeNote', 'kid', 'ownSteps']) if (old[k] !== undefined) S.doc[k] = old[k];
+  for (const k of ['title', 'series', 'version', 'date', 'about', 'finishedTagline', 'includeAbout', 'includeParts', 'includeFinished', 'usedAI', 'ignoredIssues', 'buildAnyway', 'specs', 'changes', 'showChanges', 'plain', 'stepsPerPage', 'kidPerPage', 'colorNote', 'sizeNote', 'credits', 'notes', 'kid', 'ownSteps']) if (old[k] !== undefined) S.doc[k] = old[k];
   // the Colours line follows the guide unless the user wrote their own
   const cl = S.doc.specs.find((s) => s.label === 'Colours');
   if (cl && [ANY_COLORS, colorLine(S.doc.parts), colorLine(S.doc.parts, true)].includes(cl.value)) cl.value = colorLine(S.doc.parts, !!S.doc.oneColor);
@@ -531,6 +532,10 @@ function renderAll() {
     <div class="row2"><label>Version<input data-f="version" value="${esc(d.version)}"></label><label>Date<input data-f="date" value="${esc(d.date)}"></label></div>
     <label>About this build<textarea data-f="about" rows="4">${esc(d.about.join('\n\n'))}</textarea></label>
     <label>Finished line<input data-f="finishedTagline" value="${esc(d.finishedTagline)}" placeholder="Press it, pop it, press it again."></label>
+    <label>Credits</label>
+    ${(d.credits || []).map((c, i) => `<div class="row credit"><select data-credit="${i}" data-k="word" aria-label="What they did">${CREDIT_WORDS.map((w) => `<option ${creditWord(c) === w ? 'selected' : ''}>${w}</option>`).join('')}</select><select data-credit="${i}" data-k="member" aria-label="Who"><option value="1" ${c.member !== false ? 'selected' : ''}>One of our members</option><option value="0" ${c.member === false ? 'selected' : ''}>Someone else</option></select><input data-credit="${i}" data-k="name" value="${esc(c.name || '')}" placeholder="${c.member === false ? 'Who, e.g. Our Studio Associate Chad' : 'Name (optional)'}"><button class="link" data-creditdel="${i}" title="Remove this credit" aria-label="Remove this credit">\u2715</button></div>`).join('')}
+    <button class="link" id="addCredit">\uff0b Add a credit</button>
+    <label>Other notes<textarea data-f="notes" rows="5" placeholder="Anything else builders should know. Shown on the About page.">${esc(d.notes || '')}</textarea></label>
     <div class="chks"><label class="chk"><input type="checkbox" data-b="includeAbout" ${d.includeAbout ? 'checked' : ''}>About page</label><label class="chk"><input type="checkbox" data-b="includeParts" ${d.includeParts ? 'checked' : ''}>Parts list</label><label class="chk"><input type="checkbox" data-b="includeFinished" ${d.includeFinished ? 'checked' : ''}>Finished page</label></div>
     <button class="kid" id="kid" aria-pressed="${!!d.kid}">★ ${d.kid ? 'Kid-friendly guide is on' : 'Make it kid friendly'}</button>
     <div class="sub">${d.kid ? 'Big pictures, few words and a star to color for each step. Press it again to go back to your own steps.' : 'Big pictures, a few pieces a step, few words and a star to color.'}</div>
@@ -789,3 +794,18 @@ await loadColors();
 renderAll();
 status('Open an instructions PDF or a Stud.io / LDraw model to start.');
 showAfterUpdate();
+
+// credits: as many lines as wanted, each with what they did, who, and a name
+document.addEventListener('input', (e) => {
+  const t = e.target, i = t.dataset && t.dataset.credit; if (i === undefined || !S.doc || !(S.doc.credits || [])[i]) return;
+  const c = S.doc.credits[i], k = t.dataset.k;
+  if (k === 'member') { c.member = t.value === '1'; t.parentElement.querySelector('[data-k="name"]').placeholder = c.member ? 'Name (optional)' : 'Who, e.g. Our Studio Associate Chad'; } else c[k] = t.value;
+  saveRun(); schedulePreview();
+});
+document.addEventListener('click', (e) => {
+  const b = e.target.closest && e.target.closest('#addCredit, [data-creditdel]'); if (!b || !S.doc) return;
+  const l = S.doc.credits || [];
+  if (b.id === 'addCredit') l.push({ word: CREDIT_WORDS[0], member: true, name: '' }); else l.splice(Number(b.dataset.creditdel), 1);
+  if (l.length) S.doc.credits = l; else delete S.doc.credits;
+  renderAll(); saveRun(); schedulePreview();
+});
