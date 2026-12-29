@@ -1,20 +1,20 @@
 // MOC Instructions — web app. Everything runs in this browser; files never leave the device.
-import { showAfterUpdate, showAllUpdates } from './whatsnew.js?v=20261228203015';
-import { PER_PAGE_CHOICES, ARRANGE, perPageLabel, stepsPerPage, KID_CHOICES, kidPerPage, appStepsPerPage, stepPages, setPageSteps, setRoom, roomOf, layoutText, readLayout } from './steplayout.js?v=20261228203015';
-import { loadColors, Library, key } from './ldraw.js?v=20261228203015';
-import { ModelBuild, STYLES } from './model.js?v=20261228203015';
-import { ANY_COLORS, colorLabel, colorLine, Pictures, docFromModel, piecesLabel, pieceCount } from './guide.js?v=20261228203015';
-import { docFromPDF, pagePNG, loadPDF } from './pdfin.js?v=20261228203015';
-import { saveModel } from './writer.js?v=20261228203015';
-import { RAINBOW_WAYS, bestRainbow, rainbowLabel } from './rainbow.js?v=20261228203015';
-import { sendToBrickLink, sendToRebrickable, rebrickableSignIn, rebrickableSignOut, rebrickableForgetKey, rbState, openExternal, RB_MOCS, brickLinkXML, rebrickableCSV, RB_IMPORT } from './share.js?v=20261228203015';
-import { hasSizeTips } from './swaps.js?v=20261228203015';
-import { fullCheck, loadElements, report as checkReport, whyUnchecked } from './buildcheck.js?v=20261228203015';
-import { rebrickablePack, renderRebrickablePDF, slug as rbSlug, major as rbMajor } from './rebrickable.js?v=20261228203015';
-import { createModelCatalog, title as modelTitle, PROVIDERS } from './modellists.js?v=20261228203015';
-import { KEY_PAGES, bearerGet, cloudKeyToken, createKeyFinder, takeKeyRedirect } from './geminikey.js?v=20261228203015';
-import { createPriceChecker, renderGoogleButton, TrackerAuthError, PRICE_SOURCE, DEFAULT_TRACKER_URL, WEB_CLIENT_ID } from './pricecheck.js?v=20261228203015';
-import { CREDIT_WORDS, CREDIT_KINDS, creditKind, creditWord, setCreditKind } from './about.js?v=20261228203015';
+import { showAfterUpdate, showAllUpdates } from './whatsnew.js?v=20261228203749';
+import { PER_PAGE_CHOICES, ARRANGE, perPageLabel, stepsPerPage, KID_CHOICES, kidPerPage, appStepsPerPage, stepPages, setPageSteps, setRoom, roomOf, layoutText, readLayout } from './steplayout.js?v=20261228203749';
+import { loadColors, Library, key } from './ldraw.js?v=20261228203749';
+import { ModelBuild, STYLES } from './model.js?v=20261228203749';
+import { ANY_COLORS, colorLabel, colorLine, Pictures, docFromModel, piecesLabel, pieceCount } from './guide.js?v=20261228203749';
+import { docFromPDF, pagePNG, loadPDF } from './pdfin.js?v=20261228203749';
+import { saveModel } from './writer.js?v=20261228203749';
+import { RAINBOW_WAYS, bestRainbow, rainbowLabel } from './rainbow.js?v=20261228203749';
+import { sendToBrickLink, sendToRebrickable, rebrickableSignIn, rebrickableSignOut, rebrickableForgetKey, rbState, openExternal, RB_MOCS, brickLinkXML, rebrickableCSV, RB_IMPORT } from './share.js?v=20261228203749';
+import { hasSizeTips } from './swaps.js?v=20261228203749';
+import { fullCheck, loadElements, report as checkReport, whyUnchecked } from './buildcheck.js?v=20261228203749';
+import { rebrickablePack, renderRebrickablePDF, slug as rbSlug, major as rbMajor } from './rebrickable.js?v=20261228203749';
+import { createModelCatalog, title as modelTitle, PROVIDERS } from './modellists.js?v=20261228203749';
+import { KEY_PAGES, bearerGet, cloudKeyToken, createKeyFinder, takeKeyRedirect } from './geminikey.js?v=20261228203749';
+import { createPriceChecker, renderGoogleButton, TrackerAuthError, PRICE_SOURCE, DEFAULT_TRACKER_URL, WEB_CLIENT_ID } from './pricecheck.js?v=20261228203749';
+import { CREDIT_WORDS, CREDIT_KINDS, SKILL_LEVELS, creditKind, creditWord, setCreditKind, shownSkill, suggestedSkill } from './about.js?v=20261228203749';
 
 const guidePDF = (d) => renderRebrickablePDF(d, S.pics, S.pdfBytes);
 const guideName = (d) => `${rbSlug(d.title)}-v${rbMajor(d.version)}-${d.kid ? 'kids' : 'instructions'}.pdf`;
@@ -129,7 +129,7 @@ function loadRun() {
 }
 function restoreInto(d, old) {
   if (!old) return;
-  for (const k of ['title', 'series', 'version', 'date', 'about', 'finishedTagline', 'includeAbout', 'includeParts', 'includeFinished', 'usedAI', 'ignoredIssues', 'buildAnyway', 'changes', 'showChanges', 'plain', 'stepsPerPage', 'kidPerPage', 'colorNote', 'sizeNote', 'credits', 'notes', 'kid', 'ownSteps']) if (old[k] !== undefined) d[k] = old[k];
+  for (const k of ['title', 'series', 'version', 'date', 'about', 'finishedTagline', 'includeAbout', 'includeParts', 'includeFinished', 'usedAI', 'ignoredIssues', 'buildAnyway', 'changes', 'showChanges', 'plain', 'stepsPerPage', 'kidPerPage', 'colorNote', 'sizeNote', 'credits', 'notes', 'skill', 'kid', 'ownSteps']) if (old[k] !== undefined) d[k] = old[k];
   const laid = (old.steps || []).some((s) => s.layout); // pages set by hand: this run's, or else the file's own
   if (old.steps && old.steps.length === d.steps.length) d.steps.forEach((s, i) => { if (laid) { for (const k of ['pageSteps', 'room', 'arrange']) delete s[k]; Object.assign(s, readLayout(old.steps[i].layout)); } Object.assign(s, { title: old.steps[i].title, text: old.steps[i].text, badge: old.steps[i].badge, aiFixed: old.steps[i].aiFixed }); });
 }
@@ -236,7 +236,7 @@ async function redraw(msg, edited = true) {
   const old = S.doc;
   S.pics = new Pictures();
   S.doc = await docFromModel(b, S.pics, status, { oneColor: !!old.oneColor, gray: !!old.allGray, rainbow: old.rainbow || null, keepBlack: !!old.rainbowKeepBlack, kid: !!old.kid });
-  for (const k of ['title', 'series', 'version', 'date', 'about', 'finishedTagline', 'includeAbout', 'includeParts', 'includeFinished', 'usedAI', 'ignoredIssues', 'buildAnyway', 'specs', 'changes', 'showChanges', 'plain', 'stepsPerPage', 'kidPerPage', 'colorNote', 'sizeNote', 'credits', 'notes', 'kid', 'ownSteps']) if (old[k] !== undefined) S.doc[k] = old[k];
+  for (const k of ['title', 'series', 'version', 'date', 'about', 'finishedTagline', 'includeAbout', 'includeParts', 'includeFinished', 'usedAI', 'ignoredIssues', 'buildAnyway', 'specs', 'changes', 'showChanges', 'plain', 'stepsPerPage', 'kidPerPage', 'colorNote', 'sizeNote', 'credits', 'notes', 'skill', 'kid', 'ownSteps']) if (old[k] !== undefined) S.doc[k] = old[k];
   // the Colours line follows the guide unless the user wrote their own
   const cl = S.doc.specs.find((s) => s.label === 'Colours');
   if (cl && [ANY_COLORS, colorLine(S.doc.parts), colorLine(S.doc.parts, true), colorLine(old.parts), colorLine(old.parts, true)].includes(cl.value)) cl.value = colorLine(S.doc.parts, !!S.doc.oneColor);
@@ -531,6 +531,8 @@ function renderAll() {
     <label>Title<input data-f="title" value="${esc(d.title)}"></label>
     <label>Series<input data-f="series" value="${esc(d.series)}" placeholder="e.g. Fidget series"></label>
     <div class="row2"><label>Version<input data-f="version" value="${esc(d.version)}"></label><label>Date<input data-f="date" value="${esc(d.date)}"></label></div>
+    <label>Skill level<select data-f="skill"><option value="">None</option>${SKILL_LEVELS.map((l) => `<option ${shownSkill(d) === l ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+    <div class="sub" id="skillSub">${shownSkill(d) ? 'Printed on the cover and the About page.' : `Not printed. For ${piecesLabel(d)}, ${suggestedSkill(pieceCount(d))} is a fair start.`}</div>
     <label>About this build<textarea data-f="about" rows="4">${esc(d.about.join('\n\n'))}</textarea></label>
     <label>Finished line<input data-f="finishedTagline" value="${esc(d.finishedTagline)}" placeholder="Press it, pop it, press it again."></label>
     <label>Credits</label>
@@ -586,6 +588,7 @@ function renderAll() {
 
 document.addEventListener('input', (e) => {
   const t = e.target; if (!S.doc) return;
+  if (t.dataset.f === 'skill') { const n = $('#skillSub'); if (n) n.textContent = t.value ? 'Printed on the cover and the About page.' : `Not printed. For ${piecesLabel(S.doc)}, ${suggestedSkill(pieceCount(S.doc))} is a fair start.`; }
   if (t.dataset.f) { S.doc[t.dataset.f] = t.dataset.f === 'about' ? t.value.split(/\n\s*\n/).map((x) => x.trim()).filter(Boolean) : t.value; saveRun(); schedulePreview(); }
   if (t.dataset.s) { S.doc.steps[+t.dataset.s][t.dataset.k] = t.value; saveRun(); schedulePreview(); }
 });

@@ -1,13 +1,13 @@
 // Builds the guide (doc) from a model, and draws it as a CBS-branded PDF (US Letter landscape),
 // matching CBS-Button-Build-v1.0.pdf.
-import { rainbowPainter } from './rainbow.js?v=20261228203015';
-import { key, color, partNumber } from './ldraw.js?v=20261228203015';
-import { Renderer3D } from './render3d.js?v=20261228203015';
-import { stepPages, cellBoxes, firstLines, sharedFront, readLayout } from './steplayout.js?v=20261228203015';
-import { embedPicture } from './pdfpics.js?v=20261228203015';
-import { commonSwap, findSwaps, showsSwaps, sizeTips, swapLine } from './swaps.js?v=20261228203015';
-import { renderKidPDF } from './kid.js?v=20261228203015';
-import { aboutBlocks, creditCovers, creditSpecs, shownAbout, shownSpecs } from './about.js?v=20261228203015';
+import { rainbowPainter } from './rainbow.js?v=20261228203749';
+import { key, color, partNumber } from './ldraw.js?v=20261228203749';
+import { Renderer3D } from './render3d.js?v=20261228203749';
+import { stepPages, cellBoxes, firstLines, sharedFront, readLayout } from './steplayout.js?v=20261228203749';
+import { embedPicture } from './pdfpics.js?v=20261228203749';
+import { commonSwap, findSwaps, showsSwaps, sizeTips, swapLine } from './swaps.js?v=20261228203749';
+import { renderKidPDF } from './kid.js?v=20261228203749';
+import { aboutBlocks, bigSpecs, creditCovers, shownAbout, shownSpecs, skillLine } from './about.js?v=20261228203749';
 
 const { PDFDocument, rgb } = window.PDFLib;
 
@@ -353,6 +353,7 @@ export async function renderPDF(d, pics, sourcePdfBytes = null) {
   text(`${plabel} · ${slabel}`, 40, y, 200, F.text, 8, C.off);
   if (d.series) { y += 13; text(d.series, 40, y, 200, F.text, 8, C.off); }
   y += 22;
+  if (skillLine(d)) y += text(skillLine(d).toUpperCase(), 40, y, 200, F.demi, 11.5, C.gold, { kern: 0.3 }) + 9;
   for (const line of creditCovers(d)) { if (y >= 540) break; y += text(line, 40, y, 195, F.medium, 9.5, C.white, { gap: 1.5 }) + 5; } // who it is by, under the title
   text(`v${d.version}  ·  ${d.date}`, 40, 565, 200, F.text, 6.8, C.muted);
   const note = colorBanner(d);
@@ -372,7 +373,7 @@ export async function renderPDF(d, pics, sourcePdfBytes = null) {
   if (d.includeAbout && (shownAbout(d).length || shownSpecs(d).length)) {
     begin(); heading('About this build', [`Version ${d.version.split('.')[0]}`, plabel, slabel].join('  ·  '), 40, shared ? 320 : 650);
     y = 133;
-    const nc = creditSpecs(d).length; let sn = 0;
+    const nc = bigSpecs(d).length; let sn = 0;
     for (const s of shownSpecs(d).slice(0, 8)) {
       if (sn++ < nc) { text(s.label.toUpperCase(), 40, y + 4, 68, F.text, 6.4, C.muted, { kern: 1.1 }); y += Math.max(21, text(s.value, 111, y, 210, F.medium, 11.5, C.ink) + 8); continue; } // the credits are larger than the model's facts
       text(s.label.toUpperCase(), 40, y + 1.5, 68, F.text, 5.8, C.muted, { kern: 1.6 }); const h = text(s.value, 111, y, 210, F.text, 8.3, C.body); y += Math.max(16, h + 5); }

@@ -1,10 +1,10 @@
 // The kid-friendly guide: steps of a few pieces, one a page or a few side by side, big pictures, very short sentences, a star to colour in.
 // The same pages are drawn by Sources/KidGuide.swift on the Mac.
-import { kidWords, swapLine } from './swaps.js?v=20261228203015';
-import { colorBanner, colorHeading, colorLabel, ideaRGB, isIdea } from './guide.js?v=20261228203015';
-import { embedPicture } from './pdfpics.js?v=20261228203015';
-import { creditLine, creditSpecs, noteParas } from './about.js?v=20261228203015';
-import { kidGroups } from './steplayout.js?v=20261228203015';
+import { kidWords, swapLine } from './swaps.js?v=20261228203749';
+import { colorBanner, colorHeading, colorLabel, ideaRGB, isIdea } from './guide.js?v=20261228203749';
+import { embedPicture } from './pdfpics.js?v=20261228203749';
+import { creditLine, creditSpecs, noteParas, skillLine } from './about.js?v=20261228203749';
+import { kidGroups } from './steplayout.js?v=20261228203749';
 const { PDFDocument, rgb } = window.PDFLib;
 
 const W = 792, H = 612, PARTS = 12;
@@ -83,7 +83,8 @@ export async function renderKidPDF(d, pics, srcBytes, theme) {
   begin(tint(COLORS[3]));
   if (logo) { circle(72, 66, 42, rgb(0.98, 0.98, 0.98)); const lh = 84 * logo.height / logo.width; page.drawImage(logo, { x: 30, y: H - 66 - lh / 2, width: 84, height: lh }); }
   const tx0 = logo ? 126 : 40; title(d.title, tx0, 26, W - 2 * tx0, 56);
-  text(creditLine(d) || 'Let\u2019s build it!', 126, 96, 540, creditSpecs(d).length > 1 ? 13 : 20, C[3], { center: true, maxH: 34 });
+  const sub = [creditLine(d) || 'Let\u2019s build it!', skillLine(d)].filter(Boolean).join('  \u00b7  ');
+  text(sub, 126, 96, 540, creditSpecs(d).length > 1 || sub.length > 44 ? 13 : 20, C[3], { center: true, maxH: 34 });
   box(140, 134, 512, note ? 324 : 366, 22, WHITE, C[3], 3); await pic(d.hero, 158, 148, 476, note ? 296 : 338);
   if (note) { box(170, 470, 452, 38, 19, YELLOW); title(colorHeading(d) + '!', 186, 475, 420, 23); }
   text('Builder:', 190, 527, 100, 19); box(282, 547, 320, 2, 1, INK); bricks();

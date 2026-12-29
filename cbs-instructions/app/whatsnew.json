@@ -1,4 +1,5 @@
 [
+  {"mac": "1.28.0", "android": "1.21.0", "date": "2026-12-28", "items": ["Skill level: mark a guide Beginner, Intermediate, Advanced or Master", "The level prints on the cover and the About page, and on the kid-friendly cover", "Leave it at None and nothing is printed"]},
   {"mac": "1.27.0", "android": "1.20.0", "date": "2026-12-28", "items": ["Credits now show on the cover, under the title, like Made by our member Sam", "Credits are larger on the About page", "A credit can also be for Staff, or Custom with your own words, such as our founder"]},
   {"mac": "1.26.0", "android": "1.19.0", "date": "2026-12-28", "items": ["Make it a rainbow: one button recolors every part red, orange, yellow, green, blue and dark purple by where it sits", "Pick the direction: bottom to top, side to side or around the middle", "Keep black parts black if you like; counts, prices and shopping lists follow the rainbow"]},
   {"mac": "1.25.1", "android": "1.18.1", "date": "2026-12-27", "items": ["Other notes now sit under their own Notes heading on the About page", "Kid-friendly guides show the notes on a Good to know! page"]},

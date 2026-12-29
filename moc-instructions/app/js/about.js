@@ -22,8 +22,16 @@ export const creditCover = (c) => {
 };
 /** The credits that have something to say, as facts for the About page. */
 export const creditSpecs = (d) => (d.credits || []).filter(creditValue).map((c) => ({ label: creditWord(c), value: creditValue(c) }));
-/** The About page's facts, with the credits first. */
-export const shownSpecs = (d) => [...creditSpecs(d), ...(d.specs || [])];
+export const SKILL_LEVELS = ['Beginner', 'Intermediate', 'Advanced', 'Master'];
+/** The skill level picked for this guide, if any: a label on the guide. */
+export const shownSkill = (d) => (SKILL_LEVELS.includes(d.skill) ? d.skill : null);
+export const skillLine = (d) => (shownSkill(d) ? `Skill level: ${shownSkill(d)}` : null);
+/** A level to suggest from the size of the build. Never printed unless it is picked. */
+export const suggestedSkill = (pieces) => SKILL_LEVELS[pieces < 60 ? 0 : pieces < 200 ? 1 : pieces < 500 ? 2 : 3];
+/** The facts the About page prints larger: the credits, then the skill level. */
+export const bigSpecs = (d) => [...creditSpecs(d), ...(shownSkill(d) ? [{ label: 'Skill level', value: shownSkill(d) }] : [])];
+/** The About page's facts, with the credits and the skill level first. */
+export const shownSpecs = (d) => [...bigSpecs(d), ...(d.specs || [])];
 /** The credits as short sentences, for a cover. */
 export const creditCovers = (d) => (d.credits || []).map(creditCover).filter(Boolean);
 /** The credits as one line, for the kid guide's cover. */
