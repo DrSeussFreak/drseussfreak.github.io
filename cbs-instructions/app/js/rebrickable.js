@@ -1,12 +1,12 @@
 // The Rebrickable upload pack (same shape as the Mac app and the hand-made Rebrickable/v1 folders):
 // plain instructions PDF, Rebrickable CSV, BrickLink wanted list, 5:4 picture, README, model copy.
-import { colorBanner, colorHeading, colorLabel, ideaRGB, isIdea } from './guide.js?v=20261228185404';
-import { pieceCount } from './guide.js?v=20261228185404';
-import { aboutBlocks, shownAbout, shownSpecs } from './about.js?v=20261228185404';
-import { stepPages, cellBoxes, firstLines } from './steplayout.js?v=20261228185404';
-import { embedPicture } from './pdfpics.js?v=20261228185404';
-import { sizeTips, swapLine } from './swaps.js?v=20261228185404';
-import { kidPages, renderKidPDF } from './kid.js?v=20261228185404';
+import { colorBanner, colorHeading, colorLabel, ideaRGB, isIdea } from './guide.js?v=20261228203015';
+import { pieceCount } from './guide.js?v=20261228203015';
+import { aboutBlocks, creditCovers, creditLine, shownAbout } from './about.js?v=20261228203015';
+import { stepPages, cellBoxes, firstLines } from './steplayout.js?v=20261228203015';
+import { embedPicture } from './pdfpics.js?v=20261228203015';
+import { sizeTips, swapLine } from './swaps.js?v=20261228203015';
+import { kidPages, renderKidPDF } from './kid.js?v=20261228203015';
 
 const { PDFDocument, StandardFonts, rgb } = window.PDFLib;
 const W = 792, H = 612;
@@ -65,9 +65,10 @@ export async function renderRebrickablePDF(d, pics, srcBytes) {
   // cover
   begin(); page.drawRectangle({ x: 0, y: H - 7, width: W, height: 7, color: RED });
   let y = 40; y += text(d.title, 40, y, 470, B, 29, INK) + 2;
-  text(`Building instructions  ·  version ${mj}`, 40, y, 400, F, 11, MUTED);
-  y = 140;
-  for (const [l, v] of [['Pieces', String(pieceCount(d))], ...shownSpecs(d).filter((s) => !/piece/i.test(s.label)).map((s) => [s.label, s.value])].slice(0, 8)) {
+  y += text(`Building instructions  ·  version ${mj}`, 40, y, 400, F, 11, MUTED) + 8;
+  for (const line of creditCovers(d).slice(0, 4)) y += text(line, 40, y, 250, B, 12, INK) + 4; // who it is by, under the title
+  y = Math.max(140, y + 14);
+  for (const [l, v] of [['Pieces', String(pieceCount(d))], ...(d.specs || []).filter((s) => !/piece/i.test(s.label)).map((s) => [s.label, s.value])].slice(0, 8)) {
     text(l, 40, y, 80, B, 9, INK); y += Math.max(19, text(v, 112, y, 200, F, 9, INK) + 6);
   }
   y += 14;
@@ -215,7 +216,7 @@ export async function rebrickablePack(d, pics, srcBytes, modelFile) {
   const stop = new Set(['the', 'a', 'an', 'of', 'and', 'with', 'for', 'cbs']);
   const tags = [...new Set([...(d.title.toLowerCase().match(/[a-z0-9]+/g) || []).filter((t) => t.length > 2 && !stop.has(t)), ...(d.series ? [d.series.toLowerCase()] : []), 'moc'])];
   const wdt = Math.max(...files.map((f) => f[0].length)) + 3;
-  zip.file('README.txt', `${d.title} - v${major(d.version)}\n\nSuggested title: ${d.title}\nPieces: ${pieces}\n\nSuggested description:\n${desc || `${d.title}, built from ${pieces} pieces in ${d.steps.length} steps.`}\n\nSuggested tags: ${tags.join(', ')}\n\nFiles\n` +
+  zip.file('README.txt', `${d.title} - v${major(d.version)}\n\nSuggested title: ${d.title}\nPieces: ${pieces}\n${creditLine(d) ? `Credits: ${creditLine(d)}\n` : ''}\nSuggested description:\n${desc || `${d.title}, built from ${pieces} pieces in ${d.steps.length} steps.`}\n\nSuggested tags: ${tags.join(', ')}\n\nFiles\n` +
     files.map(([n, t]) => `- ${n.padEnd(wdt)}${t}`).join('\n') + '\n\nLEGO(R) is a trademark of the LEGO Group, which does not sponsor, authorize, or endorse this model.\n');
   return { blob: await zip.generateAsync({ type: 'blob', compression: 'DEFLATE' }), name: `${base}-rebrickable.zip` };
 }

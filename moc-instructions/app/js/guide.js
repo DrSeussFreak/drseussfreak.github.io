@@ -1,9 +1,9 @@
 // Builds the guide (doc) from a model. rebrickable.js draws it.
-import { rainbowPainter } from './rainbow.js?v=20261228185404';
-import { commonSwap, findSwaps, showsSwaps } from './swaps.js?v=20261228185404';
-import { readLayout } from './steplayout.js?v=20261228185404';
-import { key, color, partNumber } from './ldraw.js?v=20261228185404';
-import { Renderer3D } from './render3d.js?v=20261228185404';
+import { rainbowPainter } from './rainbow.js?v=20261228203015';
+import { commonSwap, findSwaps, showsSwaps } from './swaps.js?v=20261228203015';
+import { readLayout } from './steplayout.js?v=20261228203015';
+import { key, color, partNumber } from './ldraw.js?v=20261228203015';
+import { Renderer3D } from './render3d.js?v=20261228203015';
 
 export const today = () => new Date().toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
 
