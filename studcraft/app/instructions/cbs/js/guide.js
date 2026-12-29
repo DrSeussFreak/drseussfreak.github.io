@@ -7,7 +7,7 @@ import { stepPages, cellBoxes, firstLines, sharedFront, readLayout } from './ste
 import { embedPicture } from './pdfpics.js';
 import { commonSwap, findSwaps, showsSwaps, sizeTips, swapLine } from './swaps.js';
 import { renderKidPDF } from './kid.js';
-import { aboutBlocks, shownAbout, shownSpecs } from './about.js';
+import { aboutBlocks, bigSpecs, creditCovers, shownAbout, shownSpecs, skillLine } from './about.js';
 
 const { PDFDocument, rgb } = window.PDFLib;
 
@@ -352,6 +352,9 @@ export async function renderPDF(d, pics, sourcePdfBytes = null) {
   text('BUILD INSTRUCTIONS', 40, y, 200, F.demi, 10.5, C.blue, { kern: 0.2 }); y += 17;
   text(`${plabel} · ${slabel}`, 40, y, 200, F.text, 8, C.off);
   if (d.series) { y += 13; text(d.series, 40, y, 200, F.text, 8, C.off); }
+  y += 22;
+  if (skillLine(d)) y += text(skillLine(d).toUpperCase(), 40, y, 200, F.demi, 11.5, C.gold, { kern: 0.3 }) + 9;
+  for (const line of creditCovers(d)) { if (y >= 540) break; y += text(line, 40, y, 195, F.medium, 9.5, C.white, { gap: 1.5 }) + 5; } // who it is by, under the title
   text(`v${d.version}  ·  ${d.date}`, 40, 565, 200, F.text, 6.8, C.muted);
   const note = colorBanner(d);
   await picture(d.hero, 290, 40, 470, note ? 456 : 530);
@@ -370,7 +373,10 @@ export async function renderPDF(d, pics, sourcePdfBytes = null) {
   if (d.includeAbout && (shownAbout(d).length || shownSpecs(d).length)) {
     begin(); heading('About this build', [`Version ${d.version.split('.')[0]}`, plabel, slabel].join('  ·  '), 40, shared ? 320 : 650);
     y = 133;
-    for (const s of shownSpecs(d).slice(0, 8)) { text(s.label.toUpperCase(), 40, y + 1.5, 68, F.text, 5.8, C.muted, { kern: 1.6 }); const h = text(s.value, 111, y, 210, F.text, 8.3, C.body); y += Math.max(16, h + 5); }
+    const nc = bigSpecs(d).length; let sn = 0;
+    for (const s of shownSpecs(d).slice(0, 8)) {
+      if (sn++ < nc) { text(s.label.toUpperCase(), 40, y + 4, 68, F.text, 6.4, C.muted, { kern: 1.1 }); y += Math.max(21, text(s.value, 111, y, 210, F.medium, 11.5, C.ink) + 8); continue; } // the credits are larger than the model's facts
+      text(s.label.toUpperCase(), 40, y + 1.5, 68, F.text, 5.8, C.muted, { kern: 1.6 }); const h = text(s.value, 111, y, 210, F.text, 8.3, C.body); y += Math.max(16, h + 5); }
     y += shownSpecs(d).length ? 14 : 0;
     for (const b of aboutBlocks(d)) { const p = b.text; if (b.heading) { y += text(p.toUpperCase(), 40, y + 7, 280, F.text, 5.8, C.muted, { kern: 1.6 }) + 14; continue; } y += text(p, 40, y, 280, F.text, 8.6, C.body, { gap: 2.5 }) + 7; if (y > 560) break; }
     if (!shared) await picture(d.hero, 390, 100, 366, 450);

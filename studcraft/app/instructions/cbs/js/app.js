@@ -17,7 +17,7 @@ import { rebrickablePack, renderRebrickablePDF, cbsPackage, slug as rbSlug, majo
 import { createModelCatalog, title as modelTitle } from './modellists.js';
 import { KEY_PAGES, bearerGet, cloudKeyToken, createKeyFinder, takeKeyRedirect } from './geminikey.js';
 import { createPriceChecker, renderGoogleButton, TrackerAuthError, PRICE_SOURCE, DEFAULT_TRACKER_URL, CBS_WEB_CLIENT_ID } from './pricecheck.js';
-import { CREDIT_WORDS, creditWord } from './about.js';
+import { CREDIT_WORDS, CREDIT_KINDS, SKILL_LEVELS, creditKind, creditWord, setCreditKind, shownSkill, suggestedSkill } from './about.js';
 
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -126,7 +126,7 @@ function saveRun() {
 function loadRun() { try { return JSON.parse(localStorage.getItem(runKey()) || 'null'); } catch { return null; } }
 function restoreInto(d, old) {
   if (!old) return;
-  for (const k of ['title', 'series', 'version', 'date', 'about', 'finishedTagline', 'includeAbout', 'includeParts', 'includeFinished', 'usedAI', 'ignoredIssues', 'buildAnyway', 'changes', 'showChanges', 'plain', 'stepsPerPage', 'kidPerPage', 'colorNote', 'sizeNote', 'credits', 'notes', 'kid', 'ownSteps']) if (old[k] !== undefined) d[k] = old[k];
+  for (const k of ['title', 'series', 'version', 'date', 'about', 'finishedTagline', 'includeAbout', 'includeParts', 'includeFinished', 'usedAI', 'ignoredIssues', 'buildAnyway', 'changes', 'showChanges', 'plain', 'stepsPerPage', 'kidPerPage', 'colorNote', 'sizeNote', 'credits', 'notes', 'skill', 'kid', 'ownSteps']) if (old[k] !== undefined) d[k] = old[k];
   const laid = (old.steps || []).some((s) => s.layout); // pages set by hand: this run's, or else the file's own
   if (old.steps && old.steps.length === d.steps.length) d.steps.forEach((s, i) => { if (laid) { for (const k of ['pageSteps', 'room', 'arrange']) delete s[k]; Object.assign(s, readLayout(old.steps[i].layout)); } Object.assign(s, { title: old.steps[i].title, text: old.steps[i].text, badge: old.steps[i].badge, aiFixed: old.steps[i].aiFixed }); });
 }
@@ -233,7 +233,7 @@ async function redraw(msg, edited = true) {
   const old = S.doc;
   S.pics = new Pictures();
   S.doc = await docFromModel(b, S.pics, status, { oneColor: !!old.oneColor, gray: !!old.allGray, rainbow: old.rainbow || null, keepBlack: !!old.rainbowKeepBlack, kid: !!old.kid });
-  for (const k of ['title', 'series', 'version', 'date', 'about', 'finishedTagline', 'includeAbout', 'includeParts', 'includeFinished', 'usedAI', 'ignoredIssues', 'buildAnyway', 'specs', 'changes', 'showChanges', 'plain', 'stepsPerPage', 'kidPerPage', 'colorNote', 'sizeNote', 'credits', 'notes', 'kid', 'ownSteps']) if (old[k] !== undefined) S.doc[k] = old[k];
+  for (const k of ['title', 'series', 'version', 'date', 'about', 'finishedTagline', 'includeAbout', 'includeParts', 'includeFinished', 'usedAI', 'ignoredIssues', 'buildAnyway', 'specs', 'changes', 'showChanges', 'plain', 'stepsPerPage', 'kidPerPage', 'colorNote', 'sizeNote', 'credits', 'notes', 'skill', 'kid', 'ownSteps']) if (old[k] !== undefined) S.doc[k] = old[k];
   // the Colours line follows the guide unless the user wrote their own
   const cl = S.doc.specs.find((s) => s.label === 'Colours');
   if (cl && [ANY_COLORS, colorLine(S.doc.parts), colorLine(S.doc.parts, true), colorLine(old.parts), colorLine(old.parts, true)].includes(cl.value)) cl.value = colorLine(S.doc.parts, !!S.doc.oneColor);
@@ -528,10 +528,12 @@ function renderAll() {
     <label>Title<input data-f="title" value="${esc(d.title)}"></label>
     <label>Series<input data-f="series" value="${esc(d.series)}" placeholder="e.g. Fidget series"></label>
     <div class="row2"><label>Version<input data-f="version" value="${esc(d.version)}"></label><label>Date<input data-f="date" value="${esc(d.date)}"></label></div>
+    <label>Skill level<select data-f="skill"><option value="">None</option>${SKILL_LEVELS.map((l) => `<option ${shownSkill(d) === l ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+    <div class="sub" id="skillSub">${shownSkill(d) ? 'Printed on the cover and the About page.' : `Not printed. For ${piecesLabel(d)}, ${suggestedSkill(pieceCount(d))} is a fair start.`}</div>
     <label>About this build<textarea data-f="about" rows="4">${esc(d.about.join('\n\n'))}</textarea></label>
     <label>Finished line<input data-f="finishedTagline" value="${esc(d.finishedTagline)}" placeholder="Press it, pop it, press it again."></label>
     <label>Credits</label>
-    ${(d.credits || []).map((c, i) => `<div class="row credit"><select data-credit="${i}" data-k="word" aria-label="What they did">${CREDIT_WORDS.map((w) => `<option ${creditWord(c) === w ? 'selected' : ''}>${w}</option>`).join('')}</select><select data-credit="${i}" data-k="member" aria-label="Who"><option value="1" ${c.member !== false ? 'selected' : ''}>One of our members</option><option value="0" ${c.member === false ? 'selected' : ''}>Someone else</option></select><input data-credit="${i}" data-k="name" value="${esc(c.name || '')}" placeholder="${c.member === false ? 'Who, e.g. Our Studio Associate Chad' : 'Name (optional)'}"><button class="link" data-creditdel="${i}" title="Remove this credit" aria-label="Remove this credit">\u2715</button></div>`).join('')}
+    ${(d.credits || []).map((c, i) => `<div class="row credit"><select data-credit="${i}" data-k="word" aria-label="What they did">${CREDIT_WORDS.map((w) => `<option ${creditWord(c) === w ? 'selected' : ''}>${w}</option>`).join('')}</select><select data-credit="${i}" data-k="kind" aria-label="Who">${CREDIT_KINDS.map(([v, l]) => `<option value="${v}" ${creditKind(c) === v ? 'selected' : ''}>${l}</option>`).join('')}</select>${creditKind(c) === 'custom' ? `<input data-credit="${i}" data-k="role" value="${esc(c.role || '')}" placeholder="Their title, e.g. our founder">` : ''}<input data-credit="${i}" data-k="name" value="${esc(c.name || '')}" placeholder="${creditKind(c) === 'other' ? 'Who, e.g. Our Studio Associate Chad' : 'Name (optional)'}"><button class="link" data-creditdel="${i}" title="Remove this credit" aria-label="Remove this credit">\u2715</button></div>`).join('')}
     <button class="link" id="addCredit">\uff0b Add a credit</button>
     <label>Other notes<textarea data-f="notes" rows="5" placeholder="Anything else builders should know. Shown on the About page.">${esc(d.notes || '')}</textarea></label>
     <div class="chks"><label class="chk"><input type="checkbox" data-b="includeAbout" ${d.includeAbout ? 'checked' : ''}>About page</label><label class="chk"><input type="checkbox" data-b="includeParts" ${d.includeParts ? 'checked' : ''}>Parts list</label><label class="chk"><input type="checkbox" data-b="includeFinished" ${d.includeFinished ? 'checked' : ''}>Finished page</label></div>
@@ -585,6 +587,7 @@ function renderAll() {
 
 document.addEventListener('input', (e) => {
   const t = e.target; if (!S.doc) return;
+  if (t.dataset.f === 'skill') { const n = $('#skillSub'); if (n) n.textContent = t.value ? 'Printed on the cover and the About page.' : `Not printed. For ${piecesLabel(S.doc)}, ${suggestedSkill(pieceCount(S.doc))} is a fair start.`; }
   if (t.dataset.f) { S.doc[t.dataset.f] = t.dataset.f === 'about' ? t.value.split(/\n\s*\n/).map((x) => x.trim()).filter(Boolean) : t.value; saveRun(); schedulePreview(); }
   if (t.dataset.s) { S.doc.steps[+t.dataset.s][t.dataset.k] = t.value; saveRun(); schedulePreview(); }
 });
@@ -841,7 +844,7 @@ showAfterUpdate();
 document.addEventListener('input', (e) => {
   const t = e.target, i = t.dataset && t.dataset.credit; if (i === undefined || !S.doc || !(S.doc.credits || [])[i]) return;
   const c = S.doc.credits[i], k = t.dataset.k;
-  if (k === 'member') { c.member = t.value === '1'; t.parentElement.querySelector('[data-k="name"]').placeholder = c.member ? 'Name (optional)' : 'Who, e.g. Our Studio Associate Chad'; } else c[k] = t.value;
+  if (k === 'kind') { setCreditKind(c, t.value); renderAll(); } else c[k] = t.value;
   saveRun(); schedulePreview();
 });
 document.addEventListener('click', (e) => {
