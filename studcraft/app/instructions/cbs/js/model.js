@@ -123,11 +123,19 @@ export class ModelBuild {
     return out.filter((s) => s.parts.length || s.subs.length);
   }
 
+  /** Where each model first sits in the finished build: every copy of a sub-assembly shares these places, so a rainbow gives one colour to one line of the file. */
+  placeFirst() {
+    this.firstAt = new Map([[key(this.mainName), M.ident()]]);
+    const place = (name, w, depth) => { if (depth > 12) return; for (const s of this.rawSteps(name)) for (const sb of s.subs) if (!this.firstAt.has(key(sb.file))) { const x = M.mul(w, sb.m); this.firstAt.set(key(sb.file), x); place(sb.file, x, depth + 1); } };
+    place(this.mainName, M.ident(), 0);
+  }
+  homeOf(p, name) { const w = M.mul(this.firstAt?.get(key(name)) || M.ident(), p.m); return [w[12], w[13], w[14]]; }
+
   flatten(name, m, c, depth = 0) {
     if (depth > 12) return [];
     const out = [];
     for (const s of this.rawSteps(name)) {
-      for (const p of s.parts) out.push({ id: newId(), file: p.file, color: p.color === 16 ? c : p.color, m: M.mul(m, p.m), src: p.src });
+      for (const p of s.parts) out.push({ id: newId(), file: p.file, color: p.color === 16 ? c : p.color, m: M.mul(m, p.m), src: p.src, home: this.homeOf(p, name) });
       for (const sb of s.subs) out.push(...this.flatten(sb.file, M.mul(m, sb.m), sb.c === 16 ? c : sb.c, depth + 1));
     }
     return out;
@@ -135,6 +143,7 @@ export class ModelBuild {
 
   build(style) {
     this.steps = []; this.subParts = new Map(); this.rot = new Map(); this.boxes = new Map();
+    this.placeFirst();
     this.allParts = this.flatten(this.mainName, M.ident(), 71);
     const seen = new Set();
     const emit = (name, count, depth) => {
@@ -146,7 +155,7 @@ export class ModelBuild {
           this.subParts.set(key(h.name), this.flatten(h.name, M.ident(), 16));
           emit(h.name, h.count, depth + 1);
         }
-        this.steps.push({ id: newId(), parts: s.parts, owner: name, subCount: count, addsSub: here, subRefs: s.subIdx, savedTitle: s.title, savedText: s.text, savedLayout: s.layout, label: '' });
+        this.steps.push({ id: newId(), parts: s.parts.map((p) => ({ ...p, home: this.homeOf(p, name) })), owner: name, subCount: count, addsSub: here, subRefs: s.subIdx, savedTitle: s.title, savedText: s.text, savedLayout: s.layout, label: '' });
       }
     };
     emit(this.mainName, 1, 0);
@@ -386,7 +395,7 @@ export class ModelBuild {
     const f = this.models.get(key(owner)); if (!f) return [];
     const out = [];
     for (const l of f.lines) if (l.t === 'ref' && key(l.file) === key(sub)) {
-      for (const p of this.subParts.get(key(sub)) || []) out.push({ id: newId(), file: p.file, color: p.color === 16 ? (l.c === 16 ? 71 : l.c) : p.color, m: M.mul(l.m, p.m), src: -1 });
+      for (const p of this.subParts.get(key(sub)) || []) out.push({ id: newId(), file: p.file, color: p.color === 16 ? (l.c === 16 ? 71 : l.c) : p.color, m: M.mul(l.m, p.m), src: -1, home: p.home });
     }
     return out;
   }

@@ -42,6 +42,9 @@ input, textarea, select { width: 100%; font: 14px Barlow, sans-serif; padding: 6
 .kid { width: 100%; padding: 12px; font-weight: 700; border: 2px solid #E8801A; background: #FFF3E3; color: #8A4300; }
 .graybtn { width: 100%; padding: 12px; font-weight: 700; border: 2px solid #8A9096; background: #ECEEF0; color: #2A2F36; }
 .graybtn[aria-pressed="true"] { background: #A0A5A9; color: #15191F; }
+.rainbowbtn { margin-top: 8px; border-image: linear-gradient(90deg, #C91A09, #FE8A18, #F2CD37, #237841, #0055BF, #3F3691) 1; }
+.rainbowbtn[aria-pressed="true"] { background: linear-gradient(90deg, #C91A09, #FE8A18, #F2CD37, #237841, #0055BF, #3F3691); color: #fff; text-shadow: 0 1px 2px #000a; }
+#rainbowWay { width: 100%; }
 .kid[aria-pressed="true"] { background: #E8801A; color: #1B1206; }
 .chks.col { flex-direction: column; align-items: flex-start; gap: 0; }
 .pagerow { border-top: 3px solid var(--line); margin-top: 8px; padding: 8px 0 6px; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; font-size: 13px; }

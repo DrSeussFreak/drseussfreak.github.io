@@ -32,11 +32,13 @@ export function createPacks({ box, el, notify, needResult, saveName, mosaic }) {
     for (const a of Object.keys(frames)) if (!states[a]?.kid) call(a, 'perPage', every.value);
   } });
   /** 'gray' and 'kid', for this mosaic only. */
-  const look = (what, id) => { const box = el('input', { type: 'checkbox', id, onchange: () => { states[view][what] = box.checked; call(view, 'look', what, box.checked ? '1' : '0'); } }); return box; };
-  const gray = look('gray', 'packGray'), kid = look('kid', 'packKid');
+  const look = (what, id) => { const box = el('input', { type: 'checkbox', id, onchange: () => { states[view][what] = box.checked; call(view, 'look', what, box.checked ? '1' : '0'); if (box.checked && what !== 'kid' && what !== 'black') states[view][what === 'gray' ? 'rainbow' : 'gray'] = false; render(); } }); return box; };
+  const gray = look('gray', 'packGray'), kid = look('kid', 'packKid'), rainbow = look('rainbow', 'packRainbow'), black = look('black', 'packRainbowBlack');
+  const way = el('select', { id: 'packRainbowWay', onchange: () => { states[view].way = way.value; call(view, 'rainbowWay', way.value); } });
+  const wayLabel = el('label', {}, 'Direction', way), blackLabel = el('label', { class: 'pack-look' }, black, 'Keep black parts black');
   const one = el('select', { id: 'packThisPage', onchange: () => call(view, 'thisPage', one.value) });
   const at = el('span', {}), back = button('Previous', () => call(view, 'turn', -1)), on = button('Next', () => call(view, 'turn', 1));
-  const oneLabel = el('label', {}, 'This page', one), bar = el('div', { class: 'pack-bar', hidden: '' }, back, at, on, el('label', {}, 'Steps per page', every), oneLabel, el('label', { class: 'pack-look' }, gray, 'Everything gray'), el('label', { class: 'pack-look' }, kid, 'Kid-friendly guide')), pages = el('div', { class: 'pack-frames' });
+  const oneLabel = el('label', {}, 'This page', one), bar = el('div', { class: 'pack-bar', hidden: '' }, back, at, on, el('label', {}, 'Steps per page', every), oneLabel, el('label', { class: 'pack-look' }, gray, 'Everything gray'), el('label', { class: 'pack-look' }, kid, 'Kid-friendly guide'), el('label', { class: 'pack-look' }, rainbow, 'Rainbow'), wayLabel, blackLabel), pages = el('div', { class: 'pack-frames' });
   box.replaceChildren(el('div', { class: 'list' }, ...rows.map((r) => r.row)), says, bar, pages);
 
   function render() {
@@ -46,9 +48,10 @@ export function createPacks({ box, el, notify, needResult, saveName, mosaic }) {
     bar.hidden = !there || !s.choices; pages.classList.toggle('shown', there);
     for (const [app, f] of Object.entries(frames)) f.classList.toggle('shown', app === view && there);
     if (bar.hidden) return;
-    gray.checked = Boolean(s.gray); kid.checked = Boolean(s.kid);
+    gray.checked = Boolean(s.gray); kid.checked = Boolean(s.kid); rainbow.checked = Boolean(s.rainbow); black.checked = Boolean(s.black);
     const fill = (menu, all, now) => { if ([...menu.options].map((o) => o.value).join() !== all.map(([v]) => v).join()) menu.replaceChildren(...all.map(([v, text]) => el('option', { value: v }, text))); menu.value = now; };
     at.textContent = `Page ${s.page} of ${s.pages}`; back.disabled = s.page <= 1; on.disabled = s.page >= s.pages;
+    wayLabel.hidden = blackLabel.hidden = !s.rainbow || !s.ways; if (s.ways) fill(way, s.ways, s.way);
     fill(every, s.choices, s.perPage); fill(one, [['same', 'Same'], ...(s.pageChoices ?? [])], s.own); oneLabel.hidden = s.own === 'none' || !s.pageChoices;
   }
   function drop(app) { clearTimeout(wait[app]); frames[app]?.remove(); delete frames[app]; delete states[app]; }
@@ -69,7 +72,8 @@ export function createPacks({ box, el, notify, needResult, saveName, mosaic }) {
       else if (what === 'progress') { if (s.making !== undefined) s.making = w[0]; if (exporting?.app === app) exporting.says = w[0]; }
       else if (what === 'opened') { states[app] = { pages: Number(w[1]), page: 1, own: 'none' }; if (exporting?.app === app) call(app, 'press', PACKS[app].press); }
       else if (what === 'page') Object.assign(s, { page: Number(w[0]), pages: Number(w[1]), own: w[2] });
-      else if (what === 'looks') Object.assign(s, { gray: w[0] === '1', kid: w[1] === '1' });
+      else if (what === 'looks') Object.assign(s, { gray: w[0] === '1', kid: w[1] === '1', rainbow: w[2] !== '0', way: w[2], black: w[3] === '1' });
+      else if (what === 'rainbowWays') s.ways = words(w);
       else if (what === 'perPage') Object.assign(s, { perPage: w[0], choices: words(w.slice(1)) });
       else if (what === 'pageChoices') s.pageChoices = words(w);
       else if (what === 'ask') { if (window.confirm(w[0])) call(app, 'press', PACKS[app].press, 'yes'); else exporting = null; }

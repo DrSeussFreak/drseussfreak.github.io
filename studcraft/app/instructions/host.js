@@ -4,7 +4,7 @@
 // It must be the first script in the page.
 // The build level chosen in StudCraft only picks among their own settings (see LEVELS).
 // The app around the page gives window.studcraftPost(...words) and hears: ready, progress <text>, opened <steps> <pages>,
-// page <page> <pages> <its own number>, looks <everything gray, 1 or 0> <kid-friendly guide, 1 or 0>, perPage <now> <choice=words>..., pageChoices <choice=words>..., ask <question>, pressed, file <name> <type> <base64>, failed <text>.
+// page <page> <pages> <its own number>, looks <everything gray, 1 or 0> <kid-friendly guide, 1 or 0> <rainbow direction, or 0> <black stays black, 1 or 0>, rainbowWays <direction=words>..., perPage <now> <choice=words>..., pageChoices <choice=words>..., ask <question>, pressed, file <name> <type> <base64>, failed <text>.
 (() => {
   const wait = (ms) => new Promise((r) => setTimeout(r, ms)), post = (...words) => window.studcraftPost(...words.map(String));
   const app = () => window.CBS || window.MOC, $ = (q) => document.querySelector(q), status = () => $('#status')?.textContent || '';
@@ -93,12 +93,14 @@
   }
   /** The app's menu for the steps on every page. Its kid-friendly guide has one of its own, with its own choices. */
   const perMenu = () => $(app().state.doc?.kid ? '#kidPerPage' : '#stepsPerPage');
-  let told = '', toldPer = '', toldLooks = '', toldPage = false;
+  let told = '', toldPer = '', toldLooks = '', toldWays = false, toldPage = false;
   function tell() {
     const s = app().state, menu = perMenu(); if (!s.doc || !menu || !made) return;
     const m = pageMenu(), page = [sheets().length && current() + 1, sheets().length, ownNow()];
     if (page.join() !== told) { told = page.join(); post('page', ...page); }
-    const looks = [+!!s.doc.allGray, +!!s.doc.kid]; if (looks.join() !== toldLooks) { toldLooks = looks.join(); post('looks', ...looks); }
+    const looks = [+!!s.doc.allGray, +!!s.doc.kid, s.doc.rainbow || 0, +!!s.doc.rainbowKeepBlack], ways = $('#rainbowWay');
+    if (ways && !toldWays) { toldWays = true; post('rainbowWays', ...[...ways.options].map((o) => `${o.value}=${o.textContent}`)); }
+    if (looks.join() !== toldLooks) { toldLooks = looks.join(); post('looks', ...looks); }
     const per = [s.doc.kid ? menu.value : kept.get('steps.perPage') ?? '0', ...[...menu.options].filter((o) => o.value !== '').map((o) => `${o.value}=${o.textContent}`)];
     if (per.join('|') !== toldPer) { toldPer = per.join('|'); post('perPage', ...per); }
     if (m && !toldPage) { toldPage = true; post('pageChoices', ...[...m.options].filter((o) => o.value !== '0').flatMap((o) => [`${o.value}=${o.textContent}`, ...(o.value === '3' ? Object.entries(THREE).map(([k, [words]]) => `${k}=${words}`) : [])])); }
@@ -140,8 +142,16 @@
     kept.set('steps.perPage', n); if (!app().state.doc) return;
     await idle(); app().renderAll(); const menu = $('#stepsPerPage'); menu.value = ''; menu.dispatchEvent(new Event('change', { bubbles: true })); tell();
   }
-  /** The app's own buttons for turning everything gray and for its kid-friendly guide. */
-  const LOOKS = { gray: ['#allGray', 'allGray'], kid: ['#kid', 'kid'] };
+  /** The app's own buttons for turning everything gray, for its kid-friendly guide and for its rainbow. */
+  const LOOKS = { gray: ['#allGray', 'allGray'], kid: ['#kid', 'kid'], rainbow: ['#rainbow', 'rainbow'] };
+  /** How the rainbow runs, and whether black parts stay black. */
+  async function rainbow(way, black) {
+    for (const [q, prop, now] of [['#rainbowWay', 'value', way], ['#rainbowBlack', 'checked', black]]) {
+      await idle(); const c = $(q); if (now === null || !c || c[prop] === now) continue;
+      c[prop] = now; c.dispatchEvent(new Event('change', { bubbles: true })); await idle();
+    }
+    if (!sheets().length) throw new Error(status()); tell();
+  }
   async function look(what, on) {
     await idle(); const [button, key] = LOOKS[what], d = app().state.doc; if (!d || !!d[key] === on) return;
     $(button).click(); await idle(); if (!!app().state.doc[key] !== on || !sheets().length) throw new Error(status()); tell();
@@ -160,8 +170,11 @@
     turn: (by) => { const all = sheets(), to = all[Math.max(0, Math.min(all.length - 1, current() + Number(by)))]; if (to) $('#pages').scrollBy({ top: to.getBoundingClientRect().top - top() - 14 }); },
     /** Steps on every page: one of the values told with perPage. */
     perPage: (n) => then(() => every(n)),
-    /** 'gray' = every element light bluish gray, one count for each shape; 'kid' = the kid-friendly guide. [on] is '1' or '0'. */
-    look: (what, on) => then(() => look(what, on === '1')),
+    /** 'gray' = every element light bluish gray, one count for each shape; 'kid' = the kid-friendly guide; 'rainbow' = red to dark purple by where each
+     *  part sits, 'black' = black parts stay black in it. [on] is '1' or '0'. */
+    look: (what, on) => then(() => (what === 'black' ? rainbow(null, on === '1') : look(what, on === '1'))),
+    /** The rainbow's direction: one of the values told with rainbowWays. */
+    rainbowWay: (way) => then(() => rainbow(way, null)),
     /** The same for the page being read only; 'same' = as every page again. The page after it starts with the next step. */
     thisPage: (n) => then(async () => { await idle(); onThisPage(n); }),
   };
