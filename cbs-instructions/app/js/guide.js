@@ -1,12 +1,13 @@
 // Builds the guide (doc) from a model, and draws it as a CBS-branded PDF (US Letter landscape),
 // matching CBS-Button-Build-v1.0.pdf.
-import { key, color, partNumber } from './ldraw.js?v=20261227191406';
-import { Renderer3D } from './render3d.js?v=20261227191406';
-import { stepPages, cellBoxes, firstLines, sharedFront, readLayout } from './steplayout.js?v=20261227191406';
-import { embedPicture } from './pdfpics.js?v=20261227191406';
-import { commonSwap, findSwaps, showsSwaps, sizeTips, swapLine } from './swaps.js?v=20261227191406';
-import { renderKidPDF } from './kid.js?v=20261227191406';
-import { aboutBlocks, shownAbout, shownSpecs } from './about.js?v=20261227191406';
+import { rainbowPainter } from './rainbow.js?v=20261228185404';
+import { key, color, partNumber } from './ldraw.js?v=20261228185404';
+import { Renderer3D } from './render3d.js?v=20261228185404';
+import { stepPages, cellBoxes, firstLines, sharedFront, readLayout } from './steplayout.js?v=20261228185404';
+import { embedPicture } from './pdfpics.js?v=20261228185404';
+import { commonSwap, findSwaps, showsSwaps, sizeTips, swapLine } from './swaps.js?v=20261228185404';
+import { renderKidPDF } from './kid.js?v=20261228185404';
+import { aboutBlocks, shownAbout, shownSpecs } from './about.js?v=20261228185404';
 
 const { PDFDocument, rgb } = window.PDFLib;
 
@@ -149,7 +150,9 @@ function stepTitle(b, s, index) {
 }
 
 /** Draws every picture and assembles the guide for a model build. */
-export async function docFromModel(b, pics, progress = () => {}, { oneColor = false, gray = false, kid = false } = {}) {
+export async function docFromModel(b, pics, progress = () => {}, { oneColor = false, gray = false, rainbow = null, keepBlack = false, kid = false } = {}) {
+  const paint = rainbow ? rainbowPainter(b, rainbow, keepBlack) : null; // a rainbow goes the same way as gray: the drawings and the lists change, the model stays as it is
+  if (paint) oneColor = gray = false;
   if (gray) oneColor = false;
   const r = new Renderer3D(b);
   const d = newDoc();
@@ -157,9 +160,10 @@ export async function docFromModel(b, pics, progress = () => {}, { oneColor = fa
   d.title = prettyName(b.title);
   const vm = b.file.name.match(/v(\d+(\.\d+)?)/i); if (vm) d.version = vm[1].includes('.') ? vm[1] : vm[1] + '.0';
   const tick = () => new Promise((res) => setTimeout(res, 0));
-  const shade = (ps) => (oneColor || gray ? ps.map((p) => ({ ...p, color: 71 })) : ps); // only the drawings change, never the model
-  const counted = (ps) => (gray ? shade(ps) : ps); // everything gray: the lists count by shape alone (the other gray keeps a line for every color)
+  const shade = (ps) => (paint ? ps.map((p) => ({ ...p, color: paint(p) })) : oneColor || gray ? ps.map((p) => ({ ...p, color: 71 })) : ps); // only the drawings change, never the model
+  const counted = (ps) => (gray || paint ? shade(ps) : ps); // everything gray: the lists count by shape alone (the other gray keeps a line for every color)
   if (gray) d.allGray = true;
+  if (paint) { d.rainbow = rainbow; if (keepBlack) d.rainbowKeepBlack = true; }
   if (oneColor) d.oneColor = true;
   if (kid) d.kid = true;
   const all = shade(b.allParts);
@@ -176,7 +180,7 @@ export async function docFromModel(b, pics, progress = () => {}, { oneColor = fa
   };
   const lot = (p, qty) => { const c = color(p.color); return { qty, name: b.lib.partName(p.file), color: c.name, number: partNumber(p.file), pic: icon(p), note: '', ldrawColor: p.color === 16 ? 71 : p.color, blNumber: b.lib.blNumber(p.file), blColor: c.bl }; };
   const count = (list) => { const m = new Map(); for (const p of list) { const k = `${p.file.toLowerCase()}|${p.color}`; if (m.has(k)) m.get(k)[1]++; else m.set(k, [p, 1]); } return [...m.values()]; };
-  const tips = findSwaps(b, gray), loose = counted(b.steps.flatMap((s) => s.parts)), low = (p) => p.file.toLowerCase();
+  const tips = findSwaps(b, gray, paint), loose = counted(b.steps.flatMap((s) => s.parts)), low = (p) => p.file.toLowerCase();
   d.parts = count(counted(b.allParts)).map(([p, n]) => ({ ...lot(p, n), ...commonSwap(loose.filter((q) => low(q) === low(p) && (q.color === p.color || q.color === 16)).map((q) => tips.get(q.id))) })).sort((x, y) => (x.color < y.color ? -1 : x.color > y.color ? 1 : x.name.localeCompare(y.name, 'en', { numeric: true })));
   const built = new Map(), subIcon = new Map();
   for (let n = 0; n < b.steps.length; n++) {
@@ -194,7 +198,7 @@ export async function docFromModel(b, pics, progress = () => {}, { oneColor = fa
     const card = count(counted(s.parts)).map(([p, q]) => ({ ...lot(p, q), ...commonSwap(counted(s.parts).filter((x) => low(x) === low(p) && x.color === p.color).map((x) => tips.get(x.id))) }));
     for (const x of s.addsSub) {
       const k = key(x.name);
-      if (!subIcon.has(k) && b.subParts.get(k)) { const ps = b.subParts.get(k).map((p) => ({ ...p, color: oneColor || gray || p.color === 16 ? 71 : p.color })); subIcon.set(k, pics.add(r.render(ps.map((p) => ({ part: p, faded: false, highlight: false })), ps, 400, 400))); }
+      if (!subIcon.has(k) && b.subParts.get(k)) { const ps = b.subParts.get(k).map((p) => ({ ...p, color: paint ? paint(p) : oneColor || gray || p.color === 16 ? 71 : p.color })); subIcon.set(k, pics.add(r.render(ps.map((p) => ({ part: p, faded: false, highlight: false })), ps, 400, 400))); }
       card.push({ qty: x.count, name: prettyName(x.name), color: 'Sub-assembly', number: '', pic: subIcon.get(k) || null, note: '' });
     }
     const autoTitle = stepTitle(b, s, n), autoText = kid ? kidText(s.parts.length, s.addsSub.reduce((a, x) => a + x.count, 0), !before.length) : stepText(card, !isMain, s.subCount, oneColor);

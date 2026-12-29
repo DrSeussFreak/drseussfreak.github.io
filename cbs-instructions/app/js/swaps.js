@@ -2,9 +2,9 @@
 // their full length because it holds the model together. The same rules are in Sources/Swaps.swift.
 // A swap is offered only when each smaller piece still locks on by itself, whichever way round the two go, and the model
 // stays in one piece with every offered swap made at once.
-import { color, key, M, partNumber } from './ldraw.js?v=20261227191406';
-import { elementsReady, madeIn, whyUnchecked } from './buildcheck.js?v=20261227191406';
-import { receives } from './model.js?v=20261227191406';
+import { color, key, M, partNumber } from './ldraw.js?v=20261228185404';
+import { elementsReady, madeIn, whyUnchecked } from './buildcheck.js?v=20261228185404';
+import { receives } from './model.js?v=20261228185404';
 
 /** Part numbers by width, then length. */
 const FAMILIES = [
@@ -38,7 +38,7 @@ function made(code, s, a, c) {
 }
 
 /** The tip for every loose part of the build: Map of part id -> { swap: ['2x4 + 2x2'], keep }. */
-export function findSwaps(b, gray = false) {
+export function findSwaps(b, gray = false, paint = null) {
   const out = new Map();
   if (whyUnchecked(b)) return out;
   for (const ok of new Set(b.steps.map((s) => key(s.owner)))) {
@@ -103,7 +103,7 @@ export function findSwaps(b, gray = false) {
       for (const [a, c] of options) {
         const at = a === c ? [lo + long / 2] : [lo + a * 20, lo + c * 20]; // either way round
         if (!at.every((x) => { const left = Math.round((x - lo) / 20); return holds(lo, x, left) && holds(x, hi, s.l - left); })) continue;
-        if (!made(gray ? 71 : p.color, s, a, c)) continue;
+        if (!made(paint ? paint(p) : gray ? 71 : p.color, s, a, c)) continue;
         const before = cuts[i];
         cuts[i] = [...new Set([...before, ...at])].sort((x, y) => x - y);
         if (!whole(i)) { cuts[i] = before; continue; }

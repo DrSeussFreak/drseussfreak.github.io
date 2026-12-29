@@ -1,19 +1,20 @@
 // MOC Instructions — web app. Everything runs in this browser; files never leave the device.
-import { showAfterUpdate, showAllUpdates } from './whatsnew.js?v=20261227191407';
-import { PER_PAGE_CHOICES, ARRANGE, perPageLabel, stepsPerPage, KID_CHOICES, kidPerPage, appStepsPerPage, stepPages, setPageSteps, setRoom, roomOf, layoutText, readLayout } from './steplayout.js?v=20261227191407';
-import { loadColors, Library, key } from './ldraw.js?v=20261227191407';
-import { ModelBuild, STYLES } from './model.js?v=20261227191407';
-import { ANY_COLORS, colorLabel, colorLine, Pictures, docFromModel, piecesLabel, pieceCount } from './guide.js?v=20261227191407';
-import { docFromPDF, pagePNG, loadPDF } from './pdfin.js?v=20261227191407';
-import { saveModel } from './writer.js?v=20261227191407';
-import { sendToBrickLink, sendToRebrickable, rebrickableSignIn, rebrickableSignOut, rebrickableForgetKey, rbState, openExternal, RB_MOCS, brickLinkXML, rebrickableCSV, RB_IMPORT } from './share.js?v=20261227191407';
-import { hasSizeTips } from './swaps.js?v=20261227191407';
-import { fullCheck, loadElements, report as checkReport, whyUnchecked } from './buildcheck.js?v=20261227191407';
-import { rebrickablePack, renderRebrickablePDF, slug as rbSlug, major as rbMajor } from './rebrickable.js?v=20261227191407';
-import { createModelCatalog, title as modelTitle, PROVIDERS } from './modellists.js?v=20261227191407';
-import { KEY_PAGES, bearerGet, cloudKeyToken, createKeyFinder, takeKeyRedirect } from './geminikey.js?v=20261227191407';
-import { createPriceChecker, renderGoogleButton, TrackerAuthError, PRICE_SOURCE, DEFAULT_TRACKER_URL, WEB_CLIENT_ID } from './pricecheck.js?v=20261227191407';
-import { CREDIT_WORDS, creditWord } from './about.js?v=20261227191407';
+import { showAfterUpdate, showAllUpdates } from './whatsnew.js?v=20261228185404';
+import { PER_PAGE_CHOICES, ARRANGE, perPageLabel, stepsPerPage, KID_CHOICES, kidPerPage, appStepsPerPage, stepPages, setPageSteps, setRoom, roomOf, layoutText, readLayout } from './steplayout.js?v=20261228185404';
+import { loadColors, Library, key } from './ldraw.js?v=20261228185404';
+import { ModelBuild, STYLES } from './model.js?v=20261228185404';
+import { ANY_COLORS, colorLabel, colorLine, Pictures, docFromModel, piecesLabel, pieceCount } from './guide.js?v=20261228185404';
+import { docFromPDF, pagePNG, loadPDF } from './pdfin.js?v=20261228185404';
+import { saveModel } from './writer.js?v=20261228185404';
+import { RAINBOW_WAYS, bestRainbow, rainbowLabel } from './rainbow.js?v=20261228185404';
+import { sendToBrickLink, sendToRebrickable, rebrickableSignIn, rebrickableSignOut, rebrickableForgetKey, rbState, openExternal, RB_MOCS, brickLinkXML, rebrickableCSV, RB_IMPORT } from './share.js?v=20261228185404';
+import { hasSizeTips } from './swaps.js?v=20261228185404';
+import { fullCheck, loadElements, report as checkReport, whyUnchecked } from './buildcheck.js?v=20261228185404';
+import { rebrickablePack, renderRebrickablePDF, slug as rbSlug, major as rbMajor } from './rebrickable.js?v=20261228185404';
+import { createModelCatalog, title as modelTitle, PROVIDERS } from './modellists.js?v=20261228185404';
+import { KEY_PAGES, bearerGet, cloudKeyToken, createKeyFinder, takeKeyRedirect } from './geminikey.js?v=20261228185404';
+import { createPriceChecker, renderGoogleButton, TrackerAuthError, PRICE_SOURCE, DEFAULT_TRACKER_URL, WEB_CLIENT_ID } from './pricecheck.js?v=20261228185404';
+import { CREDIT_WORDS, creditWord } from './about.js?v=20261228185404';
 
 const guidePDF = (d) => renderRebrickablePDF(d, S.pics, S.pdfBytes);
 const guideName = (d) => `${rbSlug(d.title)}-v${rbMajor(d.version)}-${d.kid ? 'kids' : 'instructions'}.pdf`;
@@ -150,7 +151,7 @@ async function openFile(file, handle = null) {
       S.notes = [...S.build.notes];
       const old = loadRun();
       S.own = old?.kid ? kidSteps(S.build, old.ownSteps) : null;
-      S.doc = await docFromModel(S.build, S.pics, status, { oneColor: !!old?.oneColor, gray: !!old?.allGray, kid: !!old?.kid });
+      S.doc = await docFromModel(S.build, S.pics, status, { oneColor: !!old?.oneColor, gray: !!old?.allGray, rainbow: old?.rainbow || null, keepBlack: !!old?.rainbowKeepBlack, kid: !!old?.kid });
       restoreInto(S.doc, old); attachChanges();
       await loadElements();
       S.report = null;
@@ -234,11 +235,11 @@ async function redraw(msg, edited = true) {
   busy(true); if (edited) S.dirty = true;
   const old = S.doc;
   S.pics = new Pictures();
-  S.doc = await docFromModel(b, S.pics, status, { oneColor: !!old.oneColor, gray: !!old.allGray, kid: !!old.kid });
+  S.doc = await docFromModel(b, S.pics, status, { oneColor: !!old.oneColor, gray: !!old.allGray, rainbow: old.rainbow || null, keepBlack: !!old.rainbowKeepBlack, kid: !!old.kid });
   for (const k of ['title', 'series', 'version', 'date', 'about', 'finishedTagline', 'includeAbout', 'includeParts', 'includeFinished', 'usedAI', 'ignoredIssues', 'buildAnyway', 'specs', 'changes', 'showChanges', 'plain', 'stepsPerPage', 'kidPerPage', 'colorNote', 'sizeNote', 'credits', 'notes', 'kid', 'ownSteps']) if (old[k] !== undefined) S.doc[k] = old[k];
   // the Colours line follows the guide unless the user wrote their own
   const cl = S.doc.specs.find((s) => s.label === 'Colours');
-  if (cl && [ANY_COLORS, colorLine(S.doc.parts), colorLine(S.doc.parts, true)].includes(cl.value)) cl.value = colorLine(S.doc.parts, !!S.doc.oneColor);
+  if (cl && [ANY_COLORS, colorLine(S.doc.parts), colorLine(S.doc.parts, true), colorLine(old.parts), colorLine(old.parts, true)].includes(cl.value)) cl.value = colorLine(S.doc.parts, !!S.doc.oneColor);
   attachChanges();
   S.doc.issues = fullCheck(b, new Set(S.doc.ignoredIssues || []));
   if (S.report) S.report = checkReport(b, S.doc, S.doc.issues);
@@ -546,6 +547,9 @@ function renderAll() {
     <div class="sub">${!S.build ? 'Gray needs a Stud.io or LDraw model: a PDF\u2019s pictures can\u2019t be recolored.' : d.oneColor ? 'The banner is included, and the model\u2019s own colors become ideas. Prices and shopping lists keep the real colors.' : 'Every color keeps its own count. Includes the banner.'}</div>
     <button class="graybtn" id="allGray" aria-pressed="${!!d.allGray}" ${S.build ? '' : 'disabled'}>${d.allGray ? 'Everything is gray' : 'Turn everything gray'}</button>
     <div class="sub">${d.allGray ? 'One count for each shape. Prices and shopping lists are in light bluish gray too. Press it again to bring your colors back.' : 'Makes every element light bluish gray, so each shape has one total: all the 1x6 bricks, all the 1x6 plates, all the 1x6 tiles.'}</div>
+    <button class="graybtn rainbowbtn" id="rainbow" aria-pressed="${!!d.rainbow}" ${S.build ? '' : 'disabled'}>${d.rainbow ? 'It\u2019s a rainbow' : 'Make it a rainbow'}</button>
+    ${d.rainbow ? `<div class="chks col"><select id="rainbowWay" aria-label="Rainbow direction">${RAINBOW_WAYS.map(([v, l]) => `<option value="${v}" ${d.rainbow === v ? 'selected' : ''}>${l}</option>`).join('')}</select><label class="chk"><input type="checkbox" id="rainbowBlack" ${d.rainbowKeepBlack ? 'checked' : ''}>Keep black parts black</label></div>` : ''}
+    <div class="sub">${d.rainbow ? 'Red, orange, yellow, green, blue and dark purple, by where each part sits. Counts, prices and shopping lists follow. Clear parts stay clear. Press it again to bring your colors back.' : 'Recolors every part red to dark purple by where it sits, like our rainbow builds. Your model file keeps its own colors.'}</div>
     <label>Steps per page${d.kid ? `<select id="kidPerPage">${KID_CHOICES.map((v) => `<option value="${v}" ${kidPerPage(d) === v ? 'selected' : ''}>${v === 1 ? '1 (biggest pictures)' : v}</option>`).join('')}</select>` : `<select id="stepsPerPage"><option value="" ${d.stepsPerPage == null ? 'selected' : ''}>From Settings: ${perPageLabel(appStepsPerPage())}</option>${PER_PAGE_CHOICES.map(([v, l]) => `<option value="${v}" ${d.stepsPerPage === v ? 'selected' : ''}>${l}</option>`).join('')}</select>`}</label><div class="sub" id="perPageNote" aria-live="polite">${esc(pageNote())}</div></section>`);
   if (d.parts.length) {
     const rbs = rbState();
@@ -594,7 +598,11 @@ document.addEventListener('change', (e) => {
     saveRun(); schedulePreview();
   }
   if (t.id === 'anyway') { S.doc.buildAnyway = t.checked; saveRun(); }
-  if (t.id === 'oneColor') { if (t.checked) { S.doc.oneColor = true; delete S.doc.allGray; } else delete S.doc.oneColor; redraw(t.checked ? 'Every part is light bluish gray now, with your model\u2019s colors as ideas.' : 'Showing the model\u2019s own colors again.', false); }
+  if (t.id === 'rainbowWay' || t.id === 'rainbowBlack') {
+    if (t.id === 'rainbowWay') S.doc.rainbow = t.value; else if (t.checked) S.doc.rainbowKeepBlack = true; else delete S.doc.rainbowKeepBlack;
+    redraw(`Rainbow: ${rainbowLabel(S.doc.rainbow).toLowerCase()}, red to dark purple.`, false);
+  }
+  if (t.id === 'oneColor') { if (t.checked) { S.doc.oneColor = true; delete S.doc.allGray; delete S.doc.rainbow; } else delete S.doc.oneColor; redraw(t.checked ? 'Every part is light bluish gray now, with your model\u2019s colors as ideas.' : 'Showing the model\u2019s own colors again.', false); }
   if (t.id === 'showChanges') { S.doc.showChanges = t.checked; saveRun(); schedulePreview(); }
   if (t.id === 'kidPerPage') { S.doc.kidPerPage = +t.value === 1 ? null : +t.value; saveRun(); redrawNow(); }
   if (t.id === 'stepsPerPage') { S.doc.stepsPerPage = t.value === '' ? null : +t.value; saveRun(); redrawNow(); }
@@ -613,8 +621,13 @@ document.addEventListener('change', (e) => {
 });
 document.addEventListener('click', (e) => {
   const b = e.target.closest('button'); if (!b || S.busy && b.dataset.act !== 'settings') return;
+  if (b.id === 'rainbow') {
+    const on = !S.doc.rainbow; delete S.doc.rainbow;
+    if (on) { S.doc.rainbow = bestRainbow(S.build, !!S.doc.rainbowKeepBlack); delete S.doc.oneColor; delete S.doc.allGray; }
+    redraw(on ? `Rainbow: ${rainbowLabel(S.doc.rainbow).toLowerCase()}, red to dark purple.` : 'Showing the model\u2019s own colors again.', false); return;
+  }
   if (b.id === 'allGray') {
-    const on = !S.doc.allGray; delete S.doc.allGray; if (on) { S.doc.allGray = true; delete S.doc.oneColor; }
+    const on = !S.doc.allGray; delete S.doc.allGray; if (on) { S.doc.allGray = true; delete S.doc.oneColor; delete S.doc.rainbow; }
     redraw(on ? 'Everything is light bluish gray now, with one count for each shape.' : 'Showing the model\u2019s own colors again.', false); return;
   }
   if (b.id === 'kid') { setKid(!S.doc.kid); return; }
