@@ -30,6 +30,17 @@
     await idle();
   }
 
+  // Who the build is by and how hard it is, as typed in StudCraft: { skill, credits: [{ word, who, role, name }] }. They go into the guide the way
+  // the app's own Credits lines and Skill level menu put them there.
+  let label = null;
+  async function putLabel() {
+    await idle(); const d = app().state.doc; if (!d || !label) return;
+    const { setCreditKind } = await import(new URL('js/about.js', document.baseURI));
+    const credits = (label.credits || []).map((c) => { const x = { word: c.word, name: c.name, role: c.role }; setCreditKind(x, c.who); return x; });
+    if (credits.length) d.credits = credits; else delete d.credits;
+    app().renderAll(); const menu = $('[data-f="skill"]'); menu.value = label.skill || ''; menu.dispatchEvent(new Event('input', { bubbles: true }));
+  }
+
   // A finished file and a question both go to the app around the page.
   let answer = false, asked = '', file = null;
   window.AndroidBridge = { saveFile: (...f) => { file = f; } };
@@ -133,7 +144,7 @@
     await app().openFile(model);
     if (!s.doc || !sheets().length) throw new Error(status());
     if (lvl?.kid && !s.doc.kid) { $('#kid').click(); await idle(); if (!s.doc.kid || !sheets().length) throw new Error(status()); }
-    await tick();
+    await tick(); await putLabel();
     made = true; post('opened', s.doc.steps.length, sheets().length); tell();
   }
   /** Every page, as the app's own setting; a single page keeps its own number. */
@@ -162,6 +173,8 @@
     level: (code) => { lvl = LEVELS[code] || null; },
     /** Builder's notes as set in StudCraft: 'size', 'color', 'both' or 'none'. Before open. */
     notes: (code) => { notes = ['size', 'color', 'both', 'none'].includes(code) ? code : null; },
+    /** Credits and skill level, as JSON (see putLabel). Before open, or any time after it. */
+    label: (json) => { label = JSON.parse(json); if (made) then(putLabel); },
     /** Makes the pages from a mosaic's LDraw text, once for each time the page starts. [name] is the file's name, and the title on the cover. */
     open: (name, ldraw) => then(() => make(name, ldraw)),
     /** Makes a file with the app's own button; [yes] = the user already said yes to what was asked. */

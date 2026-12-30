@@ -830,7 +830,7 @@ async function downloadPro(item, button) {
   }
 }
 
-const packs = createPacks({ box: $('packBox'), el, notify, needResult, saveName: nextName,
+const packs = createPacks({ box: $('packBox'), el, notify, needResult, saveName: nextName, title: () => state.name,
   mosaic: async () => { await editor.flush(); const out = await callWorker('pro', { kind: 'LDRAW_LDR', title: state.name }); return { title: state.name, pieces: state.result.pieces, level: String(extras?.level() ?? ''), notes: builderNotes(), ldraw: new TextDecoder().decode(out.bytes) }; } });
 
 function renderExports() {
