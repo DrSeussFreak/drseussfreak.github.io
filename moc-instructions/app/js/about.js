@@ -29,7 +29,17 @@ export const skillLine = (d) => (shownSkill(d) ? `Skill level: ${shownSkill(d)}`
 /** A level to suggest from the size of the build. Never printed unless it is picked. */
 export const suggestedSkill = (pieces) => SKILL_LEVELS[pieces < 60 ? 0 : pieces < 200 ? 1 : pieces < 500 ? 2 : 3];
 /** The facts the About page prints larger: the credits, then the skill level. */
-export const bigSpecs = (d) => [...creditSpecs(d), ...(shownSkill(d) ? [{ label: 'Skill level', value: shownSkill(d) }] : [])];
+export const bigSpecs = (d) => [...creditSpecs(d), ...(shownSkill(d) ? [{ label: 'Skill level', value: shownSkill(d) }] : []), ...(shownTime(d) ? [{ label: 'Build time', value: shownTime(d) }] : [])];
+/** The build time typed for this guide, if any, in the user's words ("15 minutes"). */
+export const shownTime = (d) => String(d.buildTime || '').trim() || null;
+export const timeLine = (d) => (shownTime(d) ? `Build time: ${shownTime(d)}` : null);
+/** A build time to suggest: about 12 seconds a piece, in steps of 5 minutes. Never printed unless it is typed. */
+export function suggestedTime(pieces) {
+  const m = Math.max(5, Math.round((pieces * 12) / 60 / 5) * 5);
+  if (m < 60) return `${m} minutes`;
+  const h = Math.floor((m + 15) / 30) / 2;
+  return h === 1 ? '1 hour' : `${h} hours`;
+}
 /** The About page's facts, with the credits and the skill level first. */
 export const shownSpecs = (d) => [...bigSpecs(d), ...(d.specs || [])];
 /** The credits as short sentences, for a cover. */

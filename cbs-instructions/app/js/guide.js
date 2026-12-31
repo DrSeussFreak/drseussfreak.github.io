@@ -1,13 +1,13 @@
 // Builds the guide (doc) from a model, and draws it as a CBS-branded PDF (US Letter landscape),
 // matching CBS-Button-Build-v1.0.pdf.
-import { rainbowPainter } from './rainbow.js?v=20261228203749';
-import { key, color, partNumber } from './ldraw.js?v=20261228203749';
-import { Renderer3D } from './render3d.js?v=20261228203749';
-import { stepPages, cellBoxes, firstLines, sharedFront, readLayout } from './steplayout.js?v=20261228203749';
-import { embedPicture } from './pdfpics.js?v=20261228203749';
-import { commonSwap, findSwaps, showsSwaps, sizeTips, swapLine } from './swaps.js?v=20261228203749';
-import { renderKidPDF } from './kid.js?v=20261228203749';
-import { aboutBlocks, bigSpecs, creditCovers, shownAbout, shownSpecs, skillLine } from './about.js?v=20261228203749';
+import { rainbowPainter } from './rainbow.js?v=20261231170652';
+import { key, color, partNumber } from './ldraw.js?v=20261231170652';
+import { Renderer3D } from './render3d.js?v=20261231170652';
+import { stepPages, cellBoxes, firstLines, sharedFront, readLayout } from './steplayout.js?v=20261231170652';
+import { embedPicture } from './pdfpics.js?v=20261231170652';
+import { commonSwap, findSwaps, showsSwaps, sizeTips, swapLine } from './swaps.js?v=20261231170652';
+import { renderKidPDF } from './kid.js?v=20261231170652';
+import { aboutBlocks, bigSpecs, creditCovers, shownAbout, shownSpecs, skillLine, timeLine } from './about.js?v=20261231170652';
 
 const { PDFDocument, rgb } = window.PDFLib;
 
@@ -353,7 +353,7 @@ export async function renderPDF(d, pics, sourcePdfBytes = null) {
   text(`${plabel} · ${slabel}`, 40, y, 200, F.text, 8, C.off);
   if (d.series) { y += 13; text(d.series, 40, y, 200, F.text, 8, C.off); }
   y += 22;
-  if (skillLine(d)) y += text(skillLine(d).toUpperCase(), 40, y, 200, F.demi, 11.5, C.gold, { kern: 0.3 }) + 9;
+  for (const s of [skillLine(d), timeLine(d)].filter(Boolean)) y += text(s.toUpperCase(), 40, y, 200, F.demi, 11.5, C.gold, { kern: 0.3 }) + (s === skillLine(d) && timeLine(d) ? 4 : 9);
   for (const line of creditCovers(d)) { if (y >= 540) break; y += text(line, 40, y, 195, F.medium, 9.5, C.white, { gap: 1.5 }) + 5; } // who it is by, under the title
   text(`v${d.version}  ·  ${d.date}`, 40, 565, 200, F.text, 6.8, C.muted);
   const note = colorBanner(d);
