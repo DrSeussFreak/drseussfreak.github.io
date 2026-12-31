@@ -1,12 +1,12 @@
 // The Rebrickable upload pack (same shape as the Mac app and the hand-made Rebrickable/v1 folders):
 // plain instructions PDF, Rebrickable CSV, BrickLink wanted list, 5:4 picture, README, model copy.
-import { colorBanner, colorHeading, colorLabel, ideaRGB, isIdea } from './guide.js?v=20261231170652';
-import { pieceCount } from './guide.js?v=20261231170652';
-import { aboutBlocks, creditCovers, creditLine, shownAbout, skillLine, timeLine } from './about.js?v=20261231170652';
-import { stepPages, cellBoxes, firstLines } from './steplayout.js?v=20261231170652';
-import { embedPicture } from './pdfpics.js?v=20261231170652';
-import { sizeTips, swapLine } from './swaps.js?v=20261231170652';
-import { kidPages, renderKidPDF } from './kid.js?v=20261231170652';
+import { colorBanner, colorHeading, colorLabel, ideaRGB, isIdea } from './guide.js?v=20261231171503';
+import { pieceCount } from './guide.js?v=20261231171503';
+import { aboutBlocks, creditCovers, creditLine, shownAbout, skillLine, timeLine } from './about.js?v=20261231171503';
+import { stepPages, cellBoxes, firstLines } from './steplayout.js?v=20261231171503';
+import { embedPicture } from './pdfpics.js?v=20261231171503';
+import { sizeTips, swapLine } from './swaps.js?v=20261231171503';
+import { kidPages, renderKidPDF } from './kid.js?v=20261231171503';
 
 const { PDFDocument, StandardFonts, rgb } = window.PDFLib;
 const W = 792, H = 612;
@@ -42,7 +42,7 @@ export async function renderRebrickablePDF(d, pics, srcBytes) {
   const dot = (p, x, y, r = 3.25) => page.drawCircle({ x, y: Y(y), size: r, color: rgb(...ideaRGB(p)), borderColor: MUTED, borderWidth: 0.5 });
   /** The colour line of a part. In a one-colour guide: a dot and "Try Red". */
   const colorText = (p, x, y, w, size) => { if (!p.color) return 0; const i = isIdea(d, p) ? 9 : 0; if (i) dot(p, x + 3, y + size * 0.62, 2.75); return text(colorLabel(d, p), x + i, y, w - i, F, size, MUTED); };
-  const box = (x, y, w, h, r) => page.drawSvgPath(`M ${x + r} ${y} L ${x + w - r} ${y} Q ${x + w} ${y} ${x + w} ${y + r} L ${x + w} ${y + h - r} Q ${x + w} ${y + h} ${x + w - r} ${y + h} L ${x + r} ${y + h} Q ${x} ${y + h} ${x} ${y + h - r} L ${x} ${y + r} Q ${x} ${y} ${x + r} ${y} Z`, { x: 0, y: H, borderColor: LINE, borderWidth: 0.8 });
+  const box = (x, y, w, h, r, stroke = LINE) => page.drawSvgPath(`M ${x + r} ${y} L ${x + w - r} ${y} Q ${x + w} ${y} ${x + w} ${y + r} L ${x + w} ${y + h - r} Q ${x + w} ${y + h} ${x + w - r} ${y + h} L ${x + r} ${y + h} Q ${x} ${y + h} ${x} ${y + h - r} L ${x} ${y + r} Q ${x} ${y} ${x + r} ${y} Z`, { x: 0, y: H, borderColor: stroke, borderWidth: 0.8 });
   const pic = async (p, x, y, w, h, maxScale = 6) => {
     if (!p) return;
     if (p.kind === 'img') {
@@ -89,6 +89,7 @@ export async function renderRebrickablePDF(d, pics, srcBytes) {
     for (const [k, p] of all.slice(i, i + 15).entries()) {
       const x = 40 + (k % 3) * 240, yy = 94 + Math.floor(k / 3) * 92;
       box(x, yy, 228, 80, 8); await pic(p.pic, x + 8, yy + 8, 82, 64, 3);
+      if (d.partTicks) box(x + 204, yy + 9, 15, 15, 3, INK);
       let ty = yy + 13;
       ty += text(`${p.qty}x`, x + 100, ty, 120, B, 12, INK) + 2;
       ty += text(p.name, x + 100, ty, 122, F, 7, INK, { max: 2 }) + 1;

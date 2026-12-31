@@ -1,13 +1,13 @@
 // Builds the guide (doc) from a model, and draws it as a CBS-branded PDF (US Letter landscape),
 // matching CBS-Button-Build-v1.0.pdf.
-import { rainbowPainter } from './rainbow.js?v=20261231170652';
-import { key, color, partNumber } from './ldraw.js?v=20261231170652';
-import { Renderer3D } from './render3d.js?v=20261231170652';
-import { stepPages, cellBoxes, firstLines, sharedFront, readLayout } from './steplayout.js?v=20261231170652';
-import { embedPicture } from './pdfpics.js?v=20261231170652';
-import { commonSwap, findSwaps, showsSwaps, sizeTips, swapLine } from './swaps.js?v=20261231170652';
-import { renderKidPDF } from './kid.js?v=20261231170652';
-import { aboutBlocks, bigSpecs, creditCovers, shownAbout, shownSpecs, skillLine, timeLine } from './about.js?v=20261231170652';
+import { rainbowPainter } from './rainbow.js?v=20261231171503';
+import { key, color, partNumber } from './ldraw.js?v=20261231171503';
+import { Renderer3D } from './render3d.js?v=20261231171503';
+import { stepPages, cellBoxes, firstLines, sharedFront, readLayout } from './steplayout.js?v=20261231171503';
+import { embedPicture } from './pdfpics.js?v=20261231171503';
+import { commonSwap, findSwaps, showsSwaps, sizeTips, swapLine } from './swaps.js?v=20261231171503';
+import { renderKidPDF } from './kid.js?v=20261231171503';
+import { aboutBlocks, bigSpecs, creditCovers, shownAbout, shownSpecs, skillLine, timeLine } from './about.js?v=20261231171503';
 
 const { PDFDocument, rgb } = window.PDFLib;
 
@@ -334,7 +334,9 @@ export async function renderPDF(d, pics, sourcePdfBytes = null) {
   const partCard = async (p, x, yy, ih, noteLines) => {
     await partIcon(p, x, yy, 90, ih);
     let ty = yy + ih + 8;
-    ty += text(`${p.qty}x`, x, ty, 110, F.bold, 10.5, C.ink) + 1;
+    const tick = d.partTicks ? 17 : 0;
+    if (tick) round(x, ty + 0.5, 12, 12, 2.5, C.white, C.ink, 1);
+    ty += text(`${p.qty}x`, x + tick, ty, 110 - tick, F.bold, 10.5, C.ink) + 1;
     ty += text(p.name, x, ty, 112, F.medium, 6.6, C.ink, { maxLines: 2 }) + 1;
     ty += colorText(p, x, ty, 112, 6.1);
     if (p.number) ty += text('#' + p.number, x, ty, 112, F.text, 6.1, C.muted);
