@@ -1,15 +1,15 @@
 // The Rebrickable upload pack (same shape as the Mac app and the hand-made Rebrickable/v1 folders):
 // plain instructions PDF, Rebrickable CSV, BrickLink wanted list, 5:4 picture, README, model copy.
-import { colorBanner, colorHeading, colorLabel, ideaRGB, isIdea } from './guide.js?v=20270101141044';
-import { pieceCount } from './guide.js?v=20270101141044';
-import { aboutBlocks, creditCovers, creditLine, linkText, linkURL, linkWords, printedURL, shownAbout, skillLine, timeLine } from './about.js?v=20270101141044';
-import { drawQR, linkSpot } from './qr.js?v=20270101141044';
-import { stepPages, cellBoxes, firstLines } from './steplayout.js?v=20270101141044';
-import { packModel } from './credit.js?v=20270101141044';
-import { embedPicture } from './pdfpics.js?v=20270101141044';
-import { sizeTips, swapLine } from './swaps.js?v=20270101141044';
-import { kidPages, renderKidPDF } from './kid.js?v=20270101141044';
-import { stampPages } from './edition.js?v=20270101141044';
+import { colorBanner, colorHeading, colorLabel, ideaRGB, isIdea } from './guide.js?v=20270101141514';
+import { pieceCount } from './guide.js?v=20270101141514';
+import { aboutBlocks, creditCovers, creditLine, linkText, linkURL, linkWords, printedURL, shownAbout, skillLine, timeLine } from './about.js?v=20270101141514';
+import { drawQR, linkSpot } from './qr.js?v=20270101141514';
+import { stepPages, cellBoxes, firstLines } from './steplayout.js?v=20270101141514';
+import { packModel } from './credit.js?v=20270101141514';
+import { embedPicture } from './pdfpics.js?v=20270101141514';
+import { sizeTips, swapLine } from './swaps.js?v=20270101141514';
+import { kidPages, renderKidPDF } from './kid.js?v=20270101141514';
+import { stampPages } from './edition.js?v=20270101141514';
 
 const { PDFDocument, StandardFonts, rgb } = window.PDFLib;
 const W = 792, H = 612;

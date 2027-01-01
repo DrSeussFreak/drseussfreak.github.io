@@ -1,7 +1,7 @@
 // The MOC Instructions edition: the license, the Buy screen and the free version's line on exported pages.
 // Only web-deploy.sh puts this in, in place of web/js/edition.js. Apps that copy web/ never get it.
-import { license, loadLicense, useKey, forgetLicense, locked, platformWords, keyText, thisPlatform, stampFree, LICENSE, PLATFORMS } from './license.js?v=20270101141044';
-import { hasStore, quote, checkout, waitForKey, restore, dollars } from './store.js?v=20270101141044';
+import { license, loadLicense, useKey, forgetLicense, locked, platformWords, keyText, thisPlatform, stampFree, LICENSE, PLATFORMS } from './license.js?v=20270101141514';
+import { hasStore, quote, checkout, waitForKey, restore, dollars } from './store.js?v=20270101141514';
 
 export const stampPages = stampFree;
 export const loadEdition = loadLicense;
