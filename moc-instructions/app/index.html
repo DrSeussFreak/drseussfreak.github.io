@@ -8,9 +8,16 @@
 <link rel="icon" href="assets/moc-icon-192.png">
 <link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#BF2933">
-<link rel="stylesheet" href="style.css?v=20261231203524">
-<script src="vendor/pdf-lib.min.js?v=20261231203524"></script>
-<script src="vendor/jszip.min.js?v=20261231203524"></script>
+<script>
+// light, dark or the same as the device: set before the page is drawn
+(() => { const m = matchMedia('(prefers-color-scheme: dark)'), B = window.AndroidBridge, dark = () => (B?.nightMode ? B.nightMode() : m.matches);
+  window.applyTheme = () => { let t = 'auto'; try { t = localStorage.getItem('theme') || t; } catch { /* storage off */ }
+    document.documentElement.dataset.theme = t === 'auto' ? (dark() ? 'dark' : 'light') : t; B?.setTheme?.(t); };
+  m.addEventListener('change', window.applyTheme); window.applyTheme(); })();
+</script>
+<link rel="stylesheet" href="style.css?v=20270101124940">
+<script src="vendor/pdf-lib.min.js?v=20270101124940"></script>
+<script src="vendor/jszip.min.js?v=20270101124940"></script>
 </head>
 <body class="moc">
 <header>
@@ -38,6 +45,6 @@
 <input type="file" id="fileInput" accept=".pdf,.io,.ldr,.mpd" hidden>
 <dialog id="whatsNew" aria-labelledby="wnTitle"></dialog>
 <dialog id="settings"><form method="dialog"></form></dialog>
-<script type="module" src="js/app.js?v=20261231203524"></script>
+<script type="module" src="js/app.js?v=20270101124940"></script>
 </body>
 </html>

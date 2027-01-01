@@ -1,20 +1,21 @@
 // MOC Instructions — web app. Everything runs in this browser; files never leave the device.
-import { showAfterUpdate, showAllUpdates } from './whatsnew.js?v=20261231203524';
-import { PER_PAGE_CHOICES, ARRANGE, perPageLabel, stepsPerPage, KID_CHOICES, kidPerPage, appStepsPerPage, stepPages, setPageSteps, setRoom, roomOf, layoutText, readLayout } from './steplayout.js?v=20261231203524';
-import { loadColors, Library, key } from './ldraw.js?v=20261231203524';
-import { ModelBuild, STYLES } from './model.js?v=20261231203524';
-import { ANY_COLORS, colorLabel, colorLine, Pictures, docFromModel, piecesLabel, pieceCount } from './guide.js?v=20261231203524';
-import { docFromPDF, pagePNG, loadPDF } from './pdfin.js?v=20261231203524';
-import { saveModel } from './writer.js?v=20261231203524';
-import { RAINBOW_WAYS, bestRainbow, rainbowLabel } from './rainbow.js?v=20261231203524';
-import { sendToBrickLink, sendToRebrickable, rebrickableSignIn, rebrickableSignOut, rebrickableForgetKey, rbState, openExternal, RB_MOCS, brickLinkXML, rebrickableCSV, RB_IMPORT } from './share.js?v=20261231203524';
-import { hasSizeTips } from './swaps.js?v=20261231203524';
-import { fullCheck, loadElements, report as checkReport, whyUnchecked } from './buildcheck.js?v=20261231203524';
-import { rebrickablePack, renderRebrickablePDF, slug as rbSlug, major as rbMajor } from './rebrickable.js?v=20261231203524';
-import { createModelCatalog, title as modelTitle, PROVIDERS } from './modellists.js?v=20261231203524';
-import { KEY_PAGES, bearerGet, cloudKeyToken, createKeyFinder, takeKeyRedirect } from './geminikey.js?v=20261231203524';
-import { createPriceChecker, renderGoogleButton, TrackerAuthError, PRICE_SOURCE, DEFAULT_TRACKER_URL, WEB_CLIENT_ID } from './pricecheck.js?v=20261231203524';
-import { CREDIT_WORDS, CREDIT_KINDS, SKILL_LEVELS, creditKind, creditWord, linkProblem, linkURL, setCreditKind, shownSkill, shownTime, suggestedSkill, suggestedTime } from './about.js?v=20261231203524';
+import { showAfterUpdate, showAllUpdates } from './whatsnew.js?v=20270101124940';
+import { PER_PAGE_CHOICES, ARRANGE, perPageLabel, stepsPerPage, KID_CHOICES, kidPerPage, appStepsPerPage, stepPages, setPageSteps, setRoom, roomOf, layoutText, readLayout } from './steplayout.js?v=20270101124940';
+import { loadColors, Library, key } from './ldraw.js?v=20270101124940';
+import { ModelBuild, STYLES } from './model.js?v=20270101124940';
+import { ANY_COLORS, colorLabel, colorLine, Pictures, docFromModel, piecesLabel, pieceCount } from './guide.js?v=20270101124940';
+import { docFromPDF, pagePNG, loadPDF } from './pdfin.js?v=20270101124940';
+import { saveModel } from './writer.js?v=20270101124940';
+import { RAINBOW_WAYS, bestRainbow, rainbowLabel } from './rainbow.js?v=20270101124940';
+import { sendToBrickLink, sendToRebrickable, rebrickableSignIn, rebrickableSignOut, rebrickableForgetKey, rbState, openExternal, RB_MOCS, brickLinkXML, rebrickableCSV, RB_IMPORT } from './share.js?v=20270101124940';
+import { hasSizeTips } from './swaps.js?v=20270101124940';
+import { fullCheck, loadElements, report as checkReport, whyUnchecked } from './buildcheck.js?v=20270101124940';
+import { rebrickablePack, renderRebrickablePDF, slug as rbSlug, major as rbMajor } from './rebrickable.js?v=20270101124940';
+import { createModelCatalog, title as modelTitle, PROVIDERS } from './modellists.js?v=20270101124940';
+import { KEY_PAGES, bearerGet, cloudKeyToken, createKeyFinder, takeKeyRedirect } from './geminikey.js?v=20270101124940';
+import { license, loadLicense, useKey, forgetLicense, locked, platformWords, LICENSE } from './license.js?v=20270101124940';
+import { createPriceChecker, renderGoogleButton, TrackerAuthError, PRICE_SOURCE, DEFAULT_TRACKER_URL, WEB_CLIENT_ID } from './pricecheck.js?v=20270101124940';
+import { CREDIT_WORDS, CREDIT_KINDS, SKILL_LEVELS, creditKind, creditWord, linkProblem, linkURL, setCreditKind, shownSkill, shownTime, suggestedSkill, suggestedTime } from './about.js?v=20270101124940';
 
 const guidePDF = (d) => renderRebrickablePDF(d, S.pics, S.pdfBytes);
 const guideName = (d) => `${rbSlug(d.title)}-v${rbMajor(d.version)}-${d.kid ? 'kids' : 'instructions'}.pdf`;
@@ -455,8 +456,26 @@ function download(blob, name) {
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 4000);
 }
+/** When the app is sold, exporting waits for a license; everything else keeps working. */
+function needsLicense() {
+  if (!locked()) return false;
+  openSettings(); $('#licenseKey')?.focus(); status('Exporting needs a license. Paste your key in Settings.');
+  return true;
+}
+function renderLicense(problem = '') {
+  const box = $('#licenseBox'), l = license(); if (!box) return;
+  // the website shows it only once the app is sold
+  box.hidden = !window.AndroidBridge && !LICENSE.required; if (box.hidden) return;
+  box.innerHTML = `<h3>License</h3>${l ? `<p class="sub"><b>Licensed to ${esc(l.name)}</b> (${esc(l.email)}) for ${esc(platformWords(l.on))}.</p><button type="button" class="link" id="licenseForget">Remove license from this device</button>`
+    : `<p class="sub">${LICENSE.required ? 'Exporting needs a license. Paste the key from your purchase email.' : 'This version is free. You don\u2019t need a license.'}</p><textarea id="licenseKey" rows="3" placeholder="MOC1-\u2026" aria-label="License key" spellcheck="false" autocomplete="off"></textarea><p class="problem" role="alert">${esc(problem)}</p><button type="button" id="licenseUse">Use this key</button>`}
+    <p class="sub">The key is checked on this device. Nothing is sent over the internet.</p>`;
+  const use = $('#licenseUse'), drop = $('#licenseForget');
+  if (use) use.onclick = async () => { const text = $('#licenseKey').value, r = await useKey(text); renderLicense(r.ok ? '' : r.why); if (!r.ok) $('#licenseKey').value = text; };
+  if (drop) drop.onclick = () => { forgetLicense(); renderLicense(); };
+}
 /** Every export asks first when the build check found problems, or couldn't check the build. */
 function okToExport(what) {
+  if (needsLicense()) return false;
   const errs = (S.doc.issues || []).filter((i) => i.severity === 'error').length;
   const why = whyUnchecked(S.build), said = [];
   if (why) said.push(`This model's build wasn't checked, because ${why}. Pictures may be missing too.`);
@@ -464,7 +483,7 @@ function okToExport(what) {
   return !S.build || !said.length || S.doc.buildAnyway || confirm(`${said.join('\n\n')}\n\nExport the ${what} anyway?`);
 }
 async function exportPDF(force = false) {
-  if (!S.doc) return;
+  if (!S.doc || (force && needsLicense())) return;
   if (!force && !okToExport('guide')) return;
   busy(true); status('Making the PDF…');
   const bytes = await guidePDF(S.doc);
@@ -705,6 +724,9 @@ function openSettings(cloud = null) {
   const dlg = $('#settings');
   const get = (k, d = '') => localStorage.getItem(k) || d;
   dlg.querySelector('form').innerHTML = `<h2>Settings</h2>
+    <h3>Appearance</h3><select name="theme">${[['auto', 'Same as this device'], ['light', 'Light'], ['dark', 'Dark']].map(([k, l]) => `<option value="${k}" ${get('theme', 'auto') === k ? 'selected' : ''}>${l}</option>`).join('')}</select>
+    <p class="sub">Guide pages stay white: they show what prints.</p>
+    <div id="licenseBox"></div>
     <h3>Steps per page</h3><select name="steps.perPage">${PER_PAGE_CHOICES.map(([v, l]) => `<option value="${v}" ${appStepsPerPage() === v ? 'selected' : ''}>${v ? l : 'Auto: up to 4 a page, spread evenly (default)'}</option>`).join('')}</select>
     ${S.doc && S.doc.stepsPerPage != null ? `<p class="sub"><b>The open guide has its own number (${esc(perPageLabel(stepsPerPage(S.doc)))}), so this won't change it.</b> To use this setting, choose From Settings under Steps per page in the guide.</p>` : ''}
     <p class="sub">Every guide uses this unless you pick a number for that guide (Guide → Steps per page). In Auto, a step with callouts or more than 8 kinds of parts gets a page of its own. Finished fills a free space after the last step. Pick 1 to keep every page separate.</p>
@@ -724,7 +746,8 @@ function openSettings(cloud = null) {
       <div class="row"><button type="button" data-act="pcConnect">${st.connected ? 'Reconnect' : 'Connect with Google'}</button>${st.url ? '<button type="button" class="link" data-act="pcForget">Disconnect</button>' : ''}</div>`; })()}
     <div class="row">${window.AndroidBridge ? '<button type="button" class="link" id="wnOpen">What\u2019s new</button>' : '<span></span>'}<button value="ok" class="gold">Done</button></div>`;
   const wn = dlg.querySelector('#wnOpen'); if (wn) wn.onclick = showAllUpdates;
-  renderAIOrder();
+  renderAIOrder(); renderLicense();
+  dlg.querySelector('select[name="theme"]').onchange = (e) => { localStorage.setItem('theme', e.target.value); window.applyTheme?.(); };
   dlg.querySelector('#ldrawFolder').onchange = (e) => { S.lib.addFolder(e.target.files); status(`LDraw library: ${S.lib.folder.size} files ready. Reopen the .ldr to use it.`); };
   for (const p of PROVIDERS) {
     renderModels(p);
@@ -816,7 +839,7 @@ window.MOC = { openFile, state: S, renderAll };   // handy for testing from the 
 models.refreshStale();
 setInterval(() => models.refreshStale(), 3600000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) models.refreshStale(); });
-await loadColors();
+await Promise.all([loadColors(), loadLicense().catch(() => null)]);
 renderAll();
 status('Open an instructions PDF or a Stud.io / LDraw model to start.');
 showAfterUpdate();

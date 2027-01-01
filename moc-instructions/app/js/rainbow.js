@@ -1,6 +1,6 @@
 // Rainbow: every part recolored red, orange, yellow, green, blue or dark purple by where it sits in the finished model.
 // Only the guide changes (pictures, lists, prices); the model file keeps its own colors. The same rules are in Sources/Rainbow.swift.
-import { color } from './ldraw.js?v=20261231203524';
+import { color } from './ldraw.js?v=20270101124940';
 
 /** LDraw codes, red to dark purple. */
 export const RAINBOW = [4, 25, 14, 2, 1, 85];
