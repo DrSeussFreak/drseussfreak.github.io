@@ -1,24 +1,24 @@
 // CBS Instructions — web app. Everything runs in this browser; files never leave the device.
-import { showAfterUpdate, showAllUpdates } from './whatsnew.js?v=20270101135125';
-import { PER_PAGE_CHOICES, ARRANGE, perPageLabel, stepsPerPage, KID_CHOICES, kidPerPage, appStepsPerPage, stepPages, setPageSteps, setRoom, roomOf, layoutText, readLayout } from './steplayout.js?v=20270101135125';
-import { loadColors, Library, key } from './ldraw.js?v=20270101135125';
-import { ModelBuild, STYLES } from './model.js?v=20270101135125';
-import { ANY_COLORS, colorLabel, colorLine, Pictures, docFromModel, renderPDF, fileName, piecesLabel, pieceCount } from './guide.js?v=20270101135125';
-import { docFromPDF, pagePNG, loadPDF } from './pdfin.js?v=20270101135125';
-import { RAINBOW_WAYS, bestRainbow, rainbowLabel } from './rainbow.js?v=20270101135125';
-import { saveModel } from './writer.js?v=20270101135125';
-import { sendToBrickLink, sendToRebrickable, rebrickableSignIn, rebrickableSignOut, rebrickableForgetKey, rbState, openExternal, RB_MOCS, brickLinkXML, rebrickableCSV, RB_IMPORT } from './share.js?v=20270101135125';
-import { hasSizeTips } from './swaps.js?v=20270101135125';
-import { fullCheck, loadElements, report as checkReport, whyUnchecked } from './buildcheck.js?v=20270101135125';
+import { showAfterUpdate, showAllUpdates } from './whatsnew.js?v=20270101135721';
+import { PER_PAGE_CHOICES, ARRANGE, perPageLabel, stepsPerPage, KID_CHOICES, kidPerPage, appStepsPerPage, stepPages, setPageSteps, setRoom, roomOf, layoutText, readLayout } from './steplayout.js?v=20270101135721';
+import { loadColors, Library, key } from './ldraw.js?v=20270101135721';
+import { ModelBuild, STYLES } from './model.js?v=20270101135721';
+import { ANY_COLORS, colorLabel, colorLine, Pictures, docFromModel, renderPDF, fileName, piecesLabel, pieceCount } from './guide.js?v=20270101135721';
+import { docFromPDF, pagePNG, loadPDF } from './pdfin.js?v=20270101135721';
+import { RAINBOW_WAYS, bestRainbow, rainbowLabel } from './rainbow.js?v=20270101135721';
+import { saveModel } from './writer.js?v=20270101135721';
+import { sendToBrickLink, sendToRebrickable, rebrickableSignIn, rebrickableSignOut, rebrickableForgetKey, rbState, openExternal, RB_MOCS, brickLinkXML, rebrickableCSV, RB_IMPORT } from './share.js?v=20270101135721';
+import { hasSizeTips } from './swaps.js?v=20270101135721';
+import { fullCheck, loadElements, report as checkReport, whyUnchecked } from './buildcheck.js?v=20270101135721';
 const isPlain = () => !!S.doc?.plain;
 const guidePDF = (d) => (isPlain() ? renderRebrickablePDF(d, S.pics, S.pdfBytes) : renderPDF(d, S.pics, S.pdfBytes));
 const guideName = (d) => (d.kid ? `${rbSlug(d.title)}-v${rbMajor(d.version)}-kids.pdf` : isPlain() ? `${rbSlug(d.title)}-v${rbMajor(d.version)}-instructions.pdf` : fileName(d));
-import { rebrickablePack, renderRebrickablePDF, cbsPackage, slug as rbSlug, major as rbMajor } from './rebrickable.js?v=20270101135125';
-import { createModelCatalog, title as modelTitle } from './modellists.js?v=20270101135125';
-import { KEY_PAGES, bearerGet, cloudKeyToken, createKeyFinder, takeKeyRedirect } from './geminikey.js?v=20270101135125';
-import { createPriceChecker, renderGoogleButton, TrackerAuthError, PRICE_SOURCE, DEFAULT_TRACKER_URL, CBS_WEB_CLIENT_ID } from './pricecheck.js?v=20270101135125';
-import { CREDIT_WORDS, CREDIT_KINDS, SKILL_LEVELS, creditKind, creditWord, linkProblem, linkURL, setCreditKind, shownSkill, shownTime, suggestedSkill, suggestedTime, LINK_WORDS, LINK_KINDS, linkKind, linkWord, rowURL, rowProblem, rowTitle } from './about.js?v=20270101135125';
-import { startTutorial } from './tutorial.js?v=20270101135125';
+import { rebrickablePack, renderRebrickablePDF, cbsPackage, slug as rbSlug, major as rbMajor } from './rebrickable.js?v=20270101135721';
+import { createModelCatalog, title as modelTitle } from './modellists.js?v=20270101135721';
+import { KEY_PAGES, bearerGet, cloudKeyToken, createKeyFinder, takeKeyRedirect } from './geminikey.js?v=20270101135721';
+import { createPriceChecker, renderGoogleButton, TrackerAuthError, PRICE_SOURCE, DEFAULT_TRACKER_URL, CBS_WEB_CLIENT_ID } from './pricecheck.js?v=20270101135721';
+import { CREDIT_WORDS, CREDIT_KINDS, SKILL_LEVELS, creditKind, creditWord, linkProblem, linkURL, setCreditKind, shownSkill, shownTime, suggestedSkill, suggestedTime, LINK_WORDS, LINK_KINDS, linkKind, linkWord, rowURL, rowProblem, rowTitle } from './about.js?v=20270101135721';
+import { startTutorial } from './tutorial.js?v=20270101135721';
 
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -543,7 +543,7 @@ function renderAll() {
     ${(d.credits || []).map((c, i) => `<div class="row credit"><select data-credit="${i}" data-k="word" aria-label="What they did">${CREDIT_WORDS.map((w) => `<option ${creditWord(c) === w ? 'selected' : ''}>${w}</option>`).join('')}</select><select data-credit="${i}" data-k="kind" aria-label="Who">${CREDIT_KINDS.map(([v, l]) => `<option value="${v}" ${creditKind(c) === v ? 'selected' : ''}>${l}</option>`).join('')}</select>${creditKind(c) === 'custom' ? `<input data-credit="${i}" data-k="role" value="${esc(c.role || '')}" placeholder="Their title, e.g. our founder">` : ''}<input data-credit="${i}" data-k="name" value="${esc(c.name || '')}" placeholder="${creditKind(c) === 'other' ? 'Who, e.g. Our Studio Associate Chad' : 'Name (optional)'}"><button class="link" data-creditdel="${i}" title="Remove this credit" aria-label="Remove this credit">\u2715</button></div>`).join('')}
     <button class="link" id="addCredit">\uff0b Add a credit</button>
     <label>Links to a set or MOC</label>
-    ${(d.links || []).map((l, i) => `<div class="row credit"><select data-link="${i}" data-k="word" aria-label="How it is related">${LINK_WORDS.map((w) => `<option ${linkWord(l) === w ? 'selected' : ''}>${w}</option>`).join('')}</select><select data-link="${i}" data-k="kind" aria-label="What it links to">${LINK_KINDS.map(([v, t]) => `<option value="${v}" ${linkKind(l) === v ? 'selected' : ''}>${t}</option>`).join('')}</select><input data-link="${i}" data-k="number" value="${esc(l.number || '')}" aria-label="${linkKind(l) === 'set' ? 'Set number' : linkKind(l) === 'moc' ? 'MOC number' : 'Web address'}" placeholder="${linkKind(l) === 'set' ? 'Set number, e.g. 10294' : linkKind(l) === 'moc' ? 'MOC number, e.g. 12345' : 'Web address'}"><input data-link="${i}" data-k="name" value="${esc(l.name || '')}" placeholder="Name (optional)">${linkKind(l) === 'set' ? '' : `<input data-link="${i}" data-k="author" value="${esc(l.author || '')}" placeholder="Author or authors (optional)">`}<button class="link" data-linkqr="${i}" title="Print this link as the QR code" ${rowURL(l) ? '' : 'disabled'}>QR</button><button class="link" data-linkdel="${i}" aria-label="Remove this link">\u2715</button></div><div class="sub" data-linksub="${i}">${esc(linkRowHint(l))}</div>`).join('')}
+    ${(d.links || []).map((l, i) => `<div class="row credit links"><select data-link="${i}" data-k="word" aria-label="How it is related">${LINK_WORDS.map((w) => `<option ${linkWord(l) === w ? 'selected' : ''}>${w}</option>`).join('')}</select><select data-link="${i}" data-k="kind" aria-label="What it links to">${LINK_KINDS.map(([v, t]) => `<option value="${v}" ${linkKind(l) === v ? 'selected' : ''}>${t}</option>`).join('')}</select><input data-link="${i}" data-k="number" value="${esc(l.number || '')}" aria-label="${linkKind(l) === 'set' ? 'Set number' : linkKind(l) === 'moc' ? 'MOC number' : 'Web address'}" placeholder="${linkKind(l) === 'set' ? 'Set number, e.g. 10294' : linkKind(l) === 'moc' ? 'MOC number, e.g. 12345' : 'Web address'}"><input data-link="${i}" data-k="name" value="${esc(l.name || '')}" placeholder="Name (optional)">${linkKind(l) === 'set' ? '' : `<input data-link="${i}" data-k="author" value="${esc(l.author || '')}" placeholder="Author or authors (optional)">`}<button class="link" data-linkqr="${i}" title="Print this link as the QR code" ${rowURL(l) ? '' : 'disabled'}>QR</button><button class="link" data-linkdel="${i}" aria-label="Remove this link">\u2715</button></div><div class="sub" data-linksub="${i}">${esc(linkRowHint(l))}</div>`).join('')}
     <button class="link" id="addLink">\uff0b Add a link</button>
     <label>Other notes<textarea data-f="notes" rows="5" placeholder="Anything else builders should know. Shown on the About page.">${esc(d.notes || '')}</textarea></label>
     <div class="chks"><label class="chk"><input type="checkbox" data-b="includeAbout" ${d.includeAbout ? 'checked' : ''}>About page</label><label class="chk"><input type="checkbox" data-b="includeParts" ${d.includeParts ? 'checked' : ''}>Parts list</label><label class="chk"><input type="checkbox" data-b="includeFinished" ${d.includeFinished ? 'checked' : ''}>Finished page</label></div>

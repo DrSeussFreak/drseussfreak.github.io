@@ -113,6 +113,10 @@ body.busy #whatsNew button { opacity: 1; pointer-events: auto; }
 :root[data-theme=dark] dialog { border: 1px solid var(--line); }
 :root[data-theme=dark] #whatsNew { border-top: 5px solid #BF2933; }
 
+/* links: each box has a line of its own, so there is room to type */
+.credit.links { flex-wrap: wrap; padding: 8px; border: 1px solid var(--line); border-radius: 8px; margin: 6px 0 2px; }
+.credit.links select { flex: 1 1 40%; width: auto; } .credit.links input { flex: 1 1 100%; width: 100%; }
+
 /* the guided tutorial */
 #tutorial { position: fixed; inset: 0; z-index: 1000; pointer-events: none; }
 .tutShade, .tutPane { position: absolute; background: rgba(0, 0, 0, .6); pointer-events: auto; } .tutShade { inset: 0; }
