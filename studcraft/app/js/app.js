@@ -990,9 +990,11 @@ async function setupEditor() {
     const name = cleanText($('renameInput').value, 100);
     if (!name) return;
     // Renames only. The image and mosaic stay as they are, and the next encrypted save carries the new name.
+    const old = state.name;
     state.name = name;
     $('sourceName').textContent = name;
     $('cloudTitle').value = name;
+    packs.renamed(old, name);
     secure?.rename(name);
     $('renameDialog').close();
   });
@@ -1011,9 +1013,11 @@ async function setupEditor() {
     if (!name) return;
     $('saveDialog').close();
     if (!secure) { notify('Encrypted saving is not available in this browser.', true); return; }
+    const old = state.name;
     state.name = name;
     $('sourceName').textContent = name;
     $('cloudTitle').value = name;
+    packs.renamed(old, name);
     const out = await secure.save(name);
     notify(out.message, out.error, out.error ? 9000 : 4000);
   });
@@ -1411,7 +1415,7 @@ function clearPendingRestore() {
 
 // Every setting goes into the backup under the same names as on the phone and the Mac. Settings only they have (the phone's
 // defaults, say) are kept from a restore and written again, so a backup made here still holds them.
-const VAULT_OWN = ['themeMode', 'aiOrder', 'buildLevels', 'packStepsPerPage', 'brickCheckerUrl', 'builderNotes'], CARRIED_KEY = 'studcraft.vaultCarried', PACK_STEPS_KEY = 'studcraft_steps_per_page';
+const VAULT_OWN = ['themeMode', 'aiOrder', 'buildLevels', 'packStepsPerPage', 'brickCheckerUrl', 'builderNotes', 'packDetails'], CARRIED_KEY = 'studcraft.vaultCarried', PACK_STEPS_KEY = 'studcraft_steps_per_page';
 function carriedPreferences() {
   try {
     const kept = JSON.parse(localStorage.getItem(CARRIED_KEY) ?? '{}');
@@ -1422,6 +1426,8 @@ function carriedPreferences() {
 function ownPreferences() {
   const theme = vaultTheme($('themeBtn').dataset.theme), out = { aiOrder: aiOrder.join(','), buildLevels: !!state.levelsShown, builderNotes: builderNotes() };
   if (theme) out.themeMode = theme;
+  const details = packs.details();
+  if (details) out.packDetails = details;
   const checkerUrl = extras?.checkerUrl();
   if (checkerUrl) out.brickCheckerUrl = checkerUrl;
   try { const steps = localStorage.getItem(PACK_STEPS_KEY); if (steps !== null && /^\d?$/.test(steps)) out.packStepsPerPage = steps; } catch { /* private window: nothing kept */ }
@@ -1438,6 +1444,7 @@ function restorePreferences(preferences) {
   }
   if (typeof preferences.buildLevels === 'boolean') setBuildLevelsOn(preferences.buildLevels);
   if (typeof preferences.builderNotes === 'string') setBuilderNotes(preferences.builderNotes); // a value this app does not know changes nothing
+  if (typeof preferences.packDetails === 'string') packs.restoreDetails(preferences.packDetails);
   if (typeof preferences.brickCheckerUrl === 'string') extras?.restoreCheckerUrl(preferences.brickCheckerUrl);
   try {
     if (typeof preferences.packStepsPerPage === 'string' && /^\d?$/.test(preferences.packStepsPerPage)) localStorage.setItem(PACK_STEPS_KEY, preferences.packStepsPerPage);

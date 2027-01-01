@@ -20,7 +20,7 @@ const MAX_SECRET = 8192;
 const MAX_MODEL = 200;
 const MAX_URL = 2048;
 const MAX_PREFERENCES = 64;
-const MAX_PREFERENCE_TEXT = 200;
+const MAX_PREFERENCE_TEXT = 200, MAX_PACK_DETAILS = 32000; // packDetails (packs.js) is the one long preference; older versions skip it
 const PROVIDERS = ['gemini', 'claude', 'openai'];
 
 export class VaultError extends Error {
@@ -136,7 +136,7 @@ function readPreferences(source) {
   for (const name of names) {
     if (name.length > 64 || name === '__proto__') continue;
     const value = source[name];
-    if (typeof value === 'string') { if (value.length <= MAX_PREFERENCE_TEXT && !hasControl(value)) out[name] = value; }
+    if (typeof value === 'string') { if (value.length <= (name === 'packDetails' ? MAX_PACK_DETAILS : MAX_PREFERENCE_TEXT) && !hasControl(value)) out[name] = value; }
     else if (typeof value === 'boolean' || (typeof value === 'number' && Number.isFinite(value))) out[name] = value;
   }
   return out;
@@ -252,6 +252,7 @@ export function describePayload(p) {
   if (typeof p.preferences.buildLevels === 'boolean') replaced.push('Build level setting');
   if (['size', 'color', 'both', 'none'].includes(p.preferences.builderNotes)) replaced.push('Builder\u2019s notes in the instructions');
   if (typeof p.preferences.packStepsPerPage === 'string') replaced.push('Pack steps per page');
+  if (typeof p.preferences.packDetails === 'string') replaced.push('Pack credits and details');
   if (typeof p.preferences.brickCheckerUrl === 'string') replaced.push('Brick Checker address');
   const ignored = [];
   if (p.marketplace.rebrickableApiKey || p.marketplace.brickOwlApiKey || Object.values(p.marketplace.brickLink).some(Boolean)) ignored.push('marketplace keys');
