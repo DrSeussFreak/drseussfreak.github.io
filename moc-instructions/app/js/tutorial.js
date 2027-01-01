@@ -41,10 +41,13 @@ export const TOPICS = [
 const shown = (el) => !!el && !el.hidden && el.getClientRects().length > 0;
 let layer = null, onKey = null, timer = null, pushed = false;
 
+/** Space under the page, so its last controls can move up above the card. */
+const room = (v) => { const m = document.querySelector('main'); if (m) m.style.paddingBottom = v; };
+
 /** Takes the tutorial off the screen. */
 function close() {
   layer?.remove(); layer = null; clearInterval(timer); timer = null;
-  document.body.classList.remove('touring'); document.body.style.paddingBottom = '';
+  document.body.classList.remove('touring'); room('');
   if (onKey) document.removeEventListener('keydown', onKey, true);
   onKey = null;
 }
@@ -64,7 +67,7 @@ export function startTutorial(app) {
 if (typeof window !== 'undefined') window.addEventListener('popstate', () => { if (layer && pushed) { pushed = false; close(); } });
 
 function menu(app) {
-  clearInterval(timer); document.body.classList.remove('touring'); document.body.style.paddingBottom = '';
+  clearInterval(timer); document.body.classList.remove('touring'); room('');
   layer.innerHTML = `<div class="tutShade"></div><div class="tutCard tutMenu" role="dialog" aria-label="Tutorial"><h2>What do you want to learn?</h2>
     <button type="button" class="gold" data-topic="all">Show me everything</button>
     ${TOPICS.map((t) => `<button type="button" data-topic="${t.id}">${t.title}</button>`).join('')}
@@ -104,12 +107,12 @@ function run(app, list) {
   const find = () => { const el = document.querySelector(steps[i].at); return shown(el) ? el : null; };
   /** Brings the control into the part of the screen that the card leaves free. */
   const bring = (el) => {
-    const card = layer.querySelector('.tutCard'); document.body.style.paddingBottom = small() ? `${card.offsetHeight}px` : '';
+    const card = layer.querySelector('.tutCard'); room(small() ? `${card.offsetHeight + 20}px` : '');
     const tall = el.getBoundingClientRect().height > innerHeight * 0.4;
     el.scrollIntoView({ block: tall ? 'start' : 'center', inline: 'nearest' });
     if (!small()) return;
-    const r = el.getBoundingClientRect(), room = innerHeight - card.offsetHeight;
-    scrollBy(0, tall ? r.top - 60 : r.top + r.height / 2 - room / 2);
+    const r = el.getBoundingClientRect(), free = innerHeight - card.offsetHeight;
+    scrollBy(0, tall ? r.top - 60 : r.top + r.height / 2 - free / 2);
   };
   /** Puts the frame, the shade round it and the card where the control is now. */
   const place = () => {
@@ -138,6 +141,7 @@ function run(app, list) {
       <div class="tutCard" role="dialog" aria-label="Tutorial"><div class="tutTop"><span>${i + 1} of ${steps.length}</span><button type="button" class="link" data-list>All topics</button><button type="button" class="link" data-exit>Close</button></div>
       <h2>${s.name}</h2><p>${s.say}${s.tryIt ? ' <b>Try it now.</b>' : ''}</p><p class="tutWhen" hidden>${s.when || 'You can\u2019t see this one right now. It shows up when your guide can use it.'}</p>
       <div class="tutRow"><button type="button" data-back ${i ? '' : 'disabled'}>Back</button><button type="button" class="gold" data-next>${i === steps.length - 1 ? 'Done' : 'Next'}</button></div></div>`;
+    app.reveal?.(document.querySelector(s.at)); // on a phone the control may be behind the other view
     const el = find(); if (el) bring(el);
     place(); layer.querySelector('[data-next]').focus({ preventScroll: true });
   };

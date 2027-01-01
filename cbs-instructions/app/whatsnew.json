@@ -1,4 +1,5 @@
 [
+  {"android": "1.25.3", "date": "2027-01-01", "items": ["Three buttons at the bottom: Change, Preview and Save PDF", "Preview shows your guide with one tap, and opens on the page you just changed", "Change takes you back to the spot you left"]},
   {"mac": "1.32.1", "android": "1.25.2", "date": "2027-01-01", "items": ["More room to type: each box of a link or credit has its own full-width line"]},
   {"android": "1.25.1", "date": "2027-01-01", "items": ["The tutorial is easy to read on a phone: large text, plain words and one thing at a time", "Try each choice while the tutorial explains it", "Your phone's Back button closes the tutorial", "Larger text and buttons in the whole app, and a simpler first screen"]},
   {"mac": "1.32.0", "android": "1.25.0", "date": "2027-01-01", "items": ["Tutorial: a guided walk through the app. Take the full tour, or pick one topic, such as steps per page", "Leave the tutorial at any time, and try things on a small sample model", "Link a guide to a LEGO set by its number, to MOCs on Rebrickable, or to any web page", "Links print on the cover and the About page, with names and authors, and one can be the QR code"]},

@@ -8,10 +8,10 @@
 <link rel="icon" href="assets/icon-192.png">
 <link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#151922">
-<link rel="stylesheet" href="style.css?v=20270101135721">
-<script src="vendor/pdf-lib.min.js?v=20270101135721"></script>
-<script src="vendor/fontkit.umd.min.js?v=20270101135721"></script>
-<script src="vendor/jszip.min.js?v=20270101135721"></script>
+<link rel="stylesheet" href="style.css?v=20270101141044">
+<script src="vendor/pdf-lib.min.js?v=20270101141044"></script>
+<script src="vendor/fontkit.umd.min.js?v=20270101141044"></script>
+<script src="vendor/jszip.min.js?v=20270101141044"></script>
 </head>
 <body>
 <header>
@@ -38,9 +38,11 @@
   </aside>
   <section id="pages"><div class="drop"><div>📄🧱</div><h2>Open an instructions PDF, or a Stud.io or LDraw model</h2><p>It's rebuilt in the Central Brick Society style. Files stay on this device. AI is optional and can be added after a run.</p><div class="dropGo"><button type="button" class="gold" data-go="open">Open a file</button><button type="button" data-go="tour">Show me how it works</button></div></div></section>
 </main>
+<nav id="tabs" aria-label="What to show"><div id="tabStatus" aria-hidden="true"></div>
+  <button type="button" data-view="change">Change</button><button type="button" data-view="preview">Preview</button><button type="button" data-save class="gold">Save PDF</button></nav>
 <input type="file" id="fileInput" accept=".pdf,.io,.ldr,.mpd" hidden>
 <dialog id="whatsNew" aria-labelledby="wnTitle"></dialog>
 <dialog id="settings"><form method="dialog"></form></dialog>
-<script type="module" src="js/app.js?v=20270101135721"></script>
+<script type="module" src="js/app.js?v=20270101141044"></script>
 </body>
 </html>

@@ -117,6 +117,8 @@ body.busy #whatsNew button { opacity: 1; pointer-events: auto; }
 .credit.links { flex-wrap: wrap; padding: 8px; border: 1px solid var(--line); border-radius: 8px; margin: 6px 0 2px; }
 .credit.links select { flex: 1 1 40%; width: auto; } .credit.links input { flex: 1 1 100%; width: 100%; }
 
+#tabs { display: none; } body.busy #tabs [data-view] { opacity: 1; pointer-events: auto; }
+
 /* the guided tutorial */
 #tutorial { position: fixed; inset: 0; z-index: 1000; pointer-events: none; }
 .tutShade, .tutPane { position: absolute; background: rgba(0, 0, 0, .6); pointer-events: auto; } .tutShade { inset: 0; }
@@ -142,7 +144,13 @@ body.busy #tutorial button:not(:disabled) { opacity: 1; pointer-events: auto; }
   #side input:not([type=checkbox]):not([type=radio]), #side select, #side textarea { font-size: 16px; min-height: 44px; } #side button { font-size: 15px; min-height: 42px; }
   #side input[type=checkbox], #side input[type=radio] { width: 22px; height: 22px; flex: none; }
   header button { min-height: 42px; }
-  .bar { bottom: -58px; } /* only the main export stays on screen; the others are at the end of the panel */
+  .bar { position: static; }
+  /* Change, Preview and Save PDF, always in reach */
+  body:not(:has(.drop)) #tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; position: fixed; left: 0; right: 0; bottom: 0; z-index: 50; padding: 8px 10px max(8px, env(safe-area-inset-bottom)); background: var(--bar, #fafafa); border-top: 1px solid var(--line); }
+  #tabs button { min-height: 50px; font-size: 16px; padding: 6px; } #tabs [aria-pressed=true] { border: 2px solid var(--ink); }
+  #tabStatus { grid-column: 1 / -1; font-size: 14px; color: var(--muted); line-height: 1.3; max-height: 4em; overflow: auto; } #tabStatus:empty { display: none; }
+  main:not(:has(.drop)) { padding-bottom: 130px; } body:not(:has(.drop)) #status { display: none; }
+  body[data-view=change]:not(:has(.drop)) #pages, body[data-view=preview]:not(:has(.drop)) aside { display: none; }
 }
 .ticks label { display: block; margin: 3px 0; } #licenseBox .ticks input { display: inline-block; width: auto; margin: 0 6px 0 0; vertical-align: middle; } #licenseBox input:not([type=checkbox]) { display: block; width: 100%; margin: 6px 0; } #licenseBox button.link { display: block; margin: 6px 0; }
 #licenseBox textarea { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12px; resize: vertical; }

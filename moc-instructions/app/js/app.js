@@ -1,22 +1,22 @@
 // MOC Instructions — web app. Everything runs in this browser; files never leave the device.
-import { showAfterUpdate, showAllUpdates } from './whatsnew.js?v=20270101135721';
-import { PER_PAGE_CHOICES, ARRANGE, perPageLabel, stepsPerPage, KID_CHOICES, kidPerPage, appStepsPerPage, stepPages, setPageSteps, setRoom, roomOf, layoutText, readLayout } from './steplayout.js?v=20270101135721';
-import { loadColors, Library, key } from './ldraw.js?v=20270101135721';
-import { ModelBuild, STYLES } from './model.js?v=20270101135721';
-import { ANY_COLORS, colorLabel, colorLine, Pictures, docFromModel, piecesLabel, pieceCount } from './guide.js?v=20270101135721';
-import { docFromPDF, pagePNG, loadPDF } from './pdfin.js?v=20270101135721';
-import { saveModel } from './writer.js?v=20270101135721';
-import { RAINBOW_WAYS, bestRainbow, rainbowLabel } from './rainbow.js?v=20270101135721';
-import { sendToBrickLink, sendToRebrickable, rebrickableSignIn, rebrickableSignOut, rebrickableForgetKey, rbState, openExternal, RB_MOCS, brickLinkXML, rebrickableCSV, RB_IMPORT } from './share.js?v=20270101135721';
-import { hasSizeTips } from './swaps.js?v=20270101135721';
-import { fullCheck, loadElements, report as checkReport, whyUnchecked } from './buildcheck.js?v=20270101135721';
-import { rebrickablePack, renderRebrickablePDF, slug as rbSlug, major as rbMajor } from './rebrickable.js?v=20270101135721';
-import { createModelCatalog, title as modelTitle, PROVIDERS } from './modellists.js?v=20270101135721';
-import { KEY_PAGES, bearerGet, cloudKeyToken, createKeyFinder, takeKeyRedirect } from './geminikey.js?v=20270101135721';
-import { exportNote, loadEdition, editionSettings } from './edition.js?v=20270101135721';
-import { startTutorial } from './tutorial.js?v=20270101135721';
-import { createPriceChecker, renderGoogleButton, TrackerAuthError, PRICE_SOURCE, DEFAULT_TRACKER_URL, WEB_CLIENT_ID } from './pricecheck.js?v=20270101135721';
-import { CREDIT_WORDS, CREDIT_KINDS, SKILL_LEVELS, creditKind, creditWord, linkProblem, linkURL, setCreditKind, shownSkill, shownTime, suggestedSkill, suggestedTime, LINK_WORDS, LINK_KINDS, linkKind, linkWord, rowURL, rowProblem, rowTitle } from './about.js?v=20270101135721';
+import { showAfterUpdate, showAllUpdates } from './whatsnew.js?v=20270101141044';
+import { PER_PAGE_CHOICES, ARRANGE, perPageLabel, stepsPerPage, KID_CHOICES, kidPerPage, appStepsPerPage, stepPages, setPageSteps, setRoom, roomOf, layoutText, readLayout } from './steplayout.js?v=20270101141044';
+import { loadColors, Library, key } from './ldraw.js?v=20270101141044';
+import { ModelBuild, STYLES } from './model.js?v=20270101141044';
+import { ANY_COLORS, colorLabel, colorLine, Pictures, docFromModel, piecesLabel, pieceCount } from './guide.js?v=20270101141044';
+import { docFromPDF, pagePNG, loadPDF } from './pdfin.js?v=20270101141044';
+import { saveModel } from './writer.js?v=20270101141044';
+import { RAINBOW_WAYS, bestRainbow, rainbowLabel } from './rainbow.js?v=20270101141044';
+import { sendToBrickLink, sendToRebrickable, rebrickableSignIn, rebrickableSignOut, rebrickableForgetKey, rbState, openExternal, RB_MOCS, brickLinkXML, rebrickableCSV, RB_IMPORT } from './share.js?v=20270101141044';
+import { hasSizeTips } from './swaps.js?v=20270101141044';
+import { fullCheck, loadElements, report as checkReport, whyUnchecked } from './buildcheck.js?v=20270101141044';
+import { rebrickablePack, renderRebrickablePDF, slug as rbSlug, major as rbMajor } from './rebrickable.js?v=20270101141044';
+import { createModelCatalog, title as modelTitle, PROVIDERS } from './modellists.js?v=20270101141044';
+import { KEY_PAGES, bearerGet, cloudKeyToken, createKeyFinder, takeKeyRedirect } from './geminikey.js?v=20270101141044';
+import { exportNote, loadEdition, editionSettings } from './edition.js?v=20270101141044';
+import { startTutorial } from './tutorial.js?v=20270101141044';
+import { createPriceChecker, renderGoogleButton, TrackerAuthError, PRICE_SOURCE, DEFAULT_TRACKER_URL, WEB_CLIENT_ID } from './pricecheck.js?v=20270101141044';
+import { CREDIT_WORDS, CREDIT_KINDS, SKILL_LEVELS, creditKind, creditWord, linkProblem, linkURL, setCreditKind, shownSkill, shownTime, suggestedSkill, suggestedTime, LINK_WORDS, LINK_KINDS, linkKind, linkWord, rowURL, rowProblem, rowTitle } from './about.js?v=20270101141044';
 
 const guidePDF = (d) => renderRebrickablePDF(d, S.pics, S.pdfBytes);
 const guideName = (d) => `${rbSlug(d.title)}-v${rbMajor(d.version)}-${d.kid ? 'kids' : 'instructions'}.pdf`;
@@ -24,7 +24,21 @@ const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const S = { file: null, handle: null, kind: null, pdfBytes: null, build: null, doc: null, pics: new Pictures(), lib: new Library(), busy: false, dirty: false, notes: [], lastExport: null };
 
-function status(t) { $('#status').textContent = t; }
+function status(t) { $('#status').textContent = t; const s = $('#tabStatus'); if (s) s.textContent = t; }
+
+// on a phone the panel and the guide take turns: the buttons along the bottom switch between them
+const views = { change: 0, preview: 0 };
+/** Shows the panel ('change') or the guide ('preview') on a phone, where it was left. `top` starts at its beginning. */
+function setView(v, top = false) {
+  const was = document.body.dataset.view; if (was && was !== v) views[was] = scrollY;
+  if (top) views[v] = 0;
+  document.body.dataset.view = v;
+  for (const b of document.querySelectorAll('#tabs [data-view]')) b.setAttribute('aria-pressed', b.dataset.view === v);
+  if (innerWidth > 800 || (was === v && !top)) return;
+  const page = v === 'preview' && S.changedPage ? $('#pages').children[S.changedPage - 1] : null; S.changedPage = null;
+  if (page) page.scrollIntoView({ block: 'start' }); else scrollTo(0, views[v]);
+}
+$('#tabs')?.addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.view) setView(b.dataset.view); else $('#exportBig').click(); });
 const page = { $, esc: (t) => esc(t), status, openExternal, redraw: () => { if (S.doc) schedulePreview(); } }; // what edition.js may use
 
 // ---------- live prices (Brick Checker) ----------
@@ -172,6 +186,7 @@ async function openFile(file, handle = null) {
       restoreInto(S.doc, loadRun());
       status(`Converted without AI: ${S.doc.steps.length} steps, ${S.doc.parts.length} part lots.`);
     } else { status('Open a PDF, .io, .ldr or .mpd file.'); busy(false); return; }
+    setView('preview', true);
     S.pageCount = 0; // not the last guide's; preview() counts this one
     renderAll();
     await preview();
@@ -427,7 +442,7 @@ async function preview() {
   const count = pdf.numPages, box = $('#pages');
   S.pageCount = count; showPageNote();
   const draw = async (i) => {
-    const page = await pdf.getPage(i); const vp = page.getViewport({ scale: Math.min(2, (box.clientWidth - 40) / 792) * (window.devicePixelRatio || 1) });
+    const page = await pdf.getPage(i); const vp = page.getViewport({ scale: Math.min(2, ((box.clientWidth || innerWidth) - 40) / 792) * (window.devicePixelRatio || 1) });
     const c = document.createElement('canvas'); c.width = vp.width; c.height = vp.height; c.className = 'page';
     await page.render({ canvasContext: c.getContext('2d'), viewport: vp }).promise; return c;
   };
@@ -444,6 +459,7 @@ async function preview() {
     else { const c = document.createElement('canvas'); c.width = size.width; c.height = size.height; c.className = 'page'; slots[k] = c; }
   }
   box.replaceChildren(...slots);
+  if (jump) S.changedPage = box.clientWidth ? null : jump; // hidden behind the panel on a phone: Preview opens on it
   if (jump && slots[jump - 1]) slots[jump - 1].scrollIntoView({ behavior: 'smooth', block: 'start' });
   rest.sort((a, b) => Math.abs(a - first[0]) - Math.abs(b - first[0]));
   for (const i of rest) { const c = await draw(i); if (stale()) return; slots[i - 1].replaceWith(c); slots[i - 1] = c; }
@@ -867,6 +883,7 @@ document.addEventListener('click', (e) => {
 // the guided tutorial: the ? button; a first-time visitor gets a one-line pointer to it
 $('#tour').onclick = () => startTutorial({
   hasGuide: () => !!S.doc,
+  reveal: (el) => { if (el && innerWidth <= 800) { if (el.closest('#pages')) setView('preview'); else if (el.closest('aside')) setView('change'); } },
   openSample: async () => { const r = await fetch('assets/tutorial-tower.io'); await openFile(new File([await r.blob()], 'tutorial-tower.io')); },
 });
 $('#pages').addEventListener('click', (e) => { const go = e.target.closest('[data-go]'); if (go) $(`#${go.dataset.go}`).click(); });
