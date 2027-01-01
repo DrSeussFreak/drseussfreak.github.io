@@ -1,10 +1,10 @@
 // Builds the guide (doc) from a model. rebrickable.js draws it.
-import { pngBytes } from './pdfpics.js?v=20270101145005';
-import { rainbowPainter } from './rainbow.js?v=20270101145005';
-import { commonSwap, findSwaps, showsSwaps } from './swaps.js?v=20270101145005';
-import { readLayout } from './steplayout.js?v=20270101145005';
-import { key, color, partNumber } from './ldraw.js?v=20270101145005';
-import { Renderer3D } from './render3d.js?v=20270101145005';
+import { pngBytes } from './pdfpics.js?v=20270101145131';
+import { rainbowPainter } from './rainbow.js?v=20270101145131';
+import { commonSwap, findSwaps, showsSwaps } from './swaps.js?v=20270101145131';
+import { readLayout } from './steplayout.js?v=20270101145131';
+import { key, color, partNumber } from './ldraw.js?v=20270101145131';
+import { Renderer3D } from './render3d.js?v=20270101145131';
 
 export const today = () => new Date().toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
 
@@ -56,7 +56,7 @@ export function trim(c, pad = 8) {
 // ---------- model -> doc ----------
 const WORDS = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'];
 export function prettyName(s) {
-  let n = s.replace(/\.(ldr|dat|mpd|io)$/i, '').replace(/^cbs[\s_-]+/i, '').replace(/[\s_-]+v\d+(\.\d+)?$/i, '');
+  let n = s.replace(/\.(ldr|dat|mpd|io)$/i, '').replace(/[\s_-]+v\d+(\.\d+)?$/i, '');
   n = n.replace(/[_-]/g, ' ').replace(/\s+/g, ' ').trim();
   if (n === n.toLowerCase()) n = n.replace(/\b\w/g, (c) => c.toUpperCase());
   return n || s;

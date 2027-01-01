@@ -1,15 +1,15 @@
 // The Rebrickable upload pack (same shape as the Mac app and the hand-made Rebrickable/v1 folders):
 // plain instructions PDF, Rebrickable CSV, BrickLink wanted list, 5:4 picture, README, model copy.
-import { colorBanner, colorHeading, colorLabel, ideaRGB, isIdea } from './guide.js?v=20270101145005';
-import { pieceCount } from './guide.js?v=20270101145005';
-import { aboutBlocks, creditCovers, creditLine, linkText, linkURL, linkWords, printedURL, shownAbout, skillLine, timeLine } from './about.js?v=20270101145005';
-import { drawQR, linkSpot } from './qr.js?v=20270101145005';
-import { stepPages, cellBoxes, firstLines } from './steplayout.js?v=20270101145005';
-import { packModel } from './credit.js?v=20270101145005';
-import { embedPicture, pngBytes } from './pdfpics.js?v=20270101145005';
-import { sizeTips, swapLine } from './swaps.js?v=20270101145005';
-import { kidPages, renderKidPDF } from './kid.js?v=20270101145005';
-import { stampPages } from './edition.js?v=20270101145005';
+import { colorBanner, colorHeading, colorLabel, ideaRGB, isIdea } from './guide.js?v=20270101145131';
+import { pieceCount } from './guide.js?v=20270101145131';
+import { aboutBlocks, creditCovers, creditLine, linkText, linkURL, linkWords, printedURL, shownAbout, skillLine, timeLine } from './about.js?v=20270101145131';
+import { drawQR, linkSpot } from './qr.js?v=20270101145131';
+import { stepPages, cellBoxes, firstLines } from './steplayout.js?v=20270101145131';
+import { packModel } from './credit.js?v=20270101145131';
+import { embedPicture, pngBytes } from './pdfpics.js?v=20270101145131';
+import { sizeTips, swapLine } from './swaps.js?v=20270101145131';
+import { kidPages, renderKidPDF } from './kid.js?v=20270101145131';
+import { stampPages } from './edition.js?v=20270101145131';
 
 const { PDFDocument, StandardFonts, rgb } = window.PDFLib;
 const W = 792, H = 612;
@@ -235,7 +235,7 @@ export async function rebrickablePack(d, pics, srcBytes, modelFile) {
     }
   }
   const pieces = pieceCount(d), desc = shownAbout(d).filter((p) => !/outlined in gold/i.test(p)).join(' ');
-  const stop = new Set(['the', 'a', 'an', 'of', 'and', 'with', 'for', 'cbs']);
+  const stop = new Set(['the', 'a', 'an', 'of', 'and', 'with', 'for']);
   const tags = [...new Set([...(d.title.toLowerCase().match(/[a-z0-9]+/g) || []).filter((t) => t.length > 2 && !stop.has(t)), ...(d.series ? [d.series.toLowerCase()] : []), 'moc'])];
   const wdt = Math.max(...files.map((f) => f[0].length)) + 3;
   zip.file('README.txt', `${d.title} - v${major(d.version)}\n\nSuggested title: ${d.title}\nPieces: ${pieces}\n${creditLine(d) ? `Credits: ${creditLine(d)}\n` : ''}${skillLine(d) ? `${skillLine(d)}\n` : ''}${timeLine(d) ? `${timeLine(d)}\n` : ''}${linkURL(d) ? `Link: ${linkURL(d)}\n` : ''}\nSuggested description:\n${desc || `${d.title}, built from ${pieces} pieces in ${d.steps.length} steps.`}\n\nSuggested tags: ${tags.join(', ')}\n\nFiles\n` +
