@@ -15,9 +15,9 @@
     document.documentElement.dataset.theme = t === 'auto' ? (dark() ? 'dark' : 'light') : t; B?.setTheme?.(t); };
   m.addEventListener('change', window.applyTheme); window.applyTheme(); })();
 </script>
-<link rel="stylesheet" href="style.css?v=20270101124940">
-<script src="vendor/pdf-lib.min.js?v=20270101124940"></script>
-<script src="vendor/jszip.min.js?v=20270101124940"></script>
+<link rel="stylesheet" href="style.css?v=20270101133926">
+<script src="vendor/pdf-lib.min.js?v=20270101133926"></script>
+<script src="vendor/jszip.min.js?v=20270101133926"></script>
 </head>
 <body class="moc">
 <header>
@@ -28,6 +28,7 @@
   <button id="open">📂 Open…</button>
   <button id="saveModel" hidden>Save Steps to Model</button>
   <button id="export" class="gold">⬇ Export PDF</button>
+  <button id="tour" title="Tutorial: learn the app step by step" aria-label="Tutorial">?</button>
   <button id="gear" title="Settings" aria-label="Settings">⚙︎</button>
 </header>
 <main>
@@ -45,6 +46,6 @@
 <input type="file" id="fileInput" accept=".pdf,.io,.ldr,.mpd" hidden>
 <dialog id="whatsNew" aria-labelledby="wnTitle"></dialog>
 <dialog id="settings"><form method="dialog"></form></dialog>
-<script type="module" src="js/app.js?v=20270101124940"></script>
+<script type="module" src="js/app.js?v=20270101133926"></script>
 </body>
 </html>

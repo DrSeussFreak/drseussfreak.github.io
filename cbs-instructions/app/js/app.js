@@ -1,23 +1,24 @@
 // CBS Instructions — web app. Everything runs in this browser; files never leave the device.
-import { showAfterUpdate, showAllUpdates } from './whatsnew.js?v=20261231203524';
-import { PER_PAGE_CHOICES, ARRANGE, perPageLabel, stepsPerPage, KID_CHOICES, kidPerPage, appStepsPerPage, stepPages, setPageSteps, setRoom, roomOf, layoutText, readLayout } from './steplayout.js?v=20261231203524';
-import { loadColors, Library, key } from './ldraw.js?v=20261231203524';
-import { ModelBuild, STYLES } from './model.js?v=20261231203524';
-import { ANY_COLORS, colorLabel, colorLine, Pictures, docFromModel, renderPDF, fileName, piecesLabel, pieceCount } from './guide.js?v=20261231203524';
-import { docFromPDF, pagePNG, loadPDF } from './pdfin.js?v=20261231203524';
-import { RAINBOW_WAYS, bestRainbow, rainbowLabel } from './rainbow.js?v=20261231203524';
-import { saveModel } from './writer.js?v=20261231203524';
-import { sendToBrickLink, sendToRebrickable, rebrickableSignIn, rebrickableSignOut, rebrickableForgetKey, rbState, openExternal, RB_MOCS, brickLinkXML, rebrickableCSV, RB_IMPORT } from './share.js?v=20261231203524';
-import { hasSizeTips } from './swaps.js?v=20261231203524';
-import { fullCheck, loadElements, report as checkReport, whyUnchecked } from './buildcheck.js?v=20261231203524';
+import { showAfterUpdate, showAllUpdates } from './whatsnew.js?v=20270101133926';
+import { PER_PAGE_CHOICES, ARRANGE, perPageLabel, stepsPerPage, KID_CHOICES, kidPerPage, appStepsPerPage, stepPages, setPageSteps, setRoom, roomOf, layoutText, readLayout } from './steplayout.js?v=20270101133926';
+import { loadColors, Library, key } from './ldraw.js?v=20270101133926';
+import { ModelBuild, STYLES } from './model.js?v=20270101133926';
+import { ANY_COLORS, colorLabel, colorLine, Pictures, docFromModel, renderPDF, fileName, piecesLabel, pieceCount } from './guide.js?v=20270101133926';
+import { docFromPDF, pagePNG, loadPDF } from './pdfin.js?v=20270101133926';
+import { RAINBOW_WAYS, bestRainbow, rainbowLabel } from './rainbow.js?v=20270101133926';
+import { saveModel } from './writer.js?v=20270101133926';
+import { sendToBrickLink, sendToRebrickable, rebrickableSignIn, rebrickableSignOut, rebrickableForgetKey, rbState, openExternal, RB_MOCS, brickLinkXML, rebrickableCSV, RB_IMPORT } from './share.js?v=20270101133926';
+import { hasSizeTips } from './swaps.js?v=20270101133926';
+import { fullCheck, loadElements, report as checkReport, whyUnchecked } from './buildcheck.js?v=20270101133926';
 const isPlain = () => !!S.doc?.plain;
 const guidePDF = (d) => (isPlain() ? renderRebrickablePDF(d, S.pics, S.pdfBytes) : renderPDF(d, S.pics, S.pdfBytes));
 const guideName = (d) => (d.kid ? `${rbSlug(d.title)}-v${rbMajor(d.version)}-kids.pdf` : isPlain() ? `${rbSlug(d.title)}-v${rbMajor(d.version)}-instructions.pdf` : fileName(d));
-import { rebrickablePack, renderRebrickablePDF, cbsPackage, slug as rbSlug, major as rbMajor } from './rebrickable.js?v=20261231203524';
-import { createModelCatalog, title as modelTitle } from './modellists.js?v=20261231203524';
-import { KEY_PAGES, bearerGet, cloudKeyToken, createKeyFinder, takeKeyRedirect } from './geminikey.js?v=20261231203524';
-import { createPriceChecker, renderGoogleButton, TrackerAuthError, PRICE_SOURCE, DEFAULT_TRACKER_URL, CBS_WEB_CLIENT_ID } from './pricecheck.js?v=20261231203524';
-import { CREDIT_WORDS, CREDIT_KINDS, SKILL_LEVELS, creditKind, creditWord, linkProblem, linkURL, setCreditKind, shownSkill, shownTime, suggestedSkill, suggestedTime } from './about.js?v=20261231203524';
+import { rebrickablePack, renderRebrickablePDF, cbsPackage, slug as rbSlug, major as rbMajor } from './rebrickable.js?v=20270101133926';
+import { createModelCatalog, title as modelTitle } from './modellists.js?v=20270101133926';
+import { KEY_PAGES, bearerGet, cloudKeyToken, createKeyFinder, takeKeyRedirect } from './geminikey.js?v=20270101133926';
+import { createPriceChecker, renderGoogleButton, TrackerAuthError, PRICE_SOURCE, DEFAULT_TRACKER_URL, CBS_WEB_CLIENT_ID } from './pricecheck.js?v=20270101133926';
+import { CREDIT_WORDS, CREDIT_KINDS, SKILL_LEVELS, creditKind, creditWord, linkProblem, linkURL, setCreditKind, shownSkill, shownTime, suggestedSkill, suggestedTime, LINK_WORDS, LINK_KINDS, linkKind, linkWord, rowURL, rowProblem, rowTitle } from './about.js?v=20270101133926';
+import { startTutorial, tutorialSeen } from './tutorial.js?v=20270101133926';
 
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -127,7 +128,7 @@ function saveRun() {
 function loadRun() { try { return JSON.parse(localStorage.getItem(runKey()) || 'null'); } catch { return null; } }
 function restoreInto(d, old) {
   if (!old) return;
-  for (const k of ['title', 'series', 'version', 'date', 'about', 'finishedTagline', 'includeAbout', 'includeParts', 'includeFinished', 'usedAI', 'ignoredIssues', 'buildAnyway', 'changes', 'showChanges', 'plain', 'stepsPerPage', 'kidPerPage', 'colorNote', 'sizeNote', 'credits', 'notes', 'skill', 'buildTime', 'partTicks', 'link', 'linkWords', 'kid', 'ownSteps']) if (old[k] !== undefined) d[k] = old[k];
+  for (const k of ['title', 'series', 'version', 'date', 'about', 'finishedTagline', 'includeAbout', 'includeParts', 'includeFinished', 'usedAI', 'ignoredIssues', 'buildAnyway', 'changes', 'showChanges', 'plain', 'stepsPerPage', 'kidPerPage', 'colorNote', 'sizeNote', 'credits', 'links', 'notes', 'skill', 'buildTime', 'partTicks', 'link', 'linkWords', 'kid', 'ownSteps']) if (old[k] !== undefined) d[k] = old[k];
   const laid = (old.steps || []).some((s) => s.layout); // pages set by hand: this run's, or else the file's own
   if (old.steps && old.steps.length === d.steps.length) d.steps.forEach((s, i) => { if (laid) { for (const k of ['pageSteps', 'room', 'arrange']) delete s[k]; Object.assign(s, readLayout(old.steps[i].layout)); } Object.assign(s, { title: old.steps[i].title, text: old.steps[i].text, badge: old.steps[i].badge, aiFixed: old.steps[i].aiFixed }); });
 }
@@ -234,7 +235,7 @@ async function redraw(msg, edited = true) {
   const old = S.doc;
   S.pics = new Pictures();
   S.doc = await docFromModel(b, S.pics, status, { oneColor: !!old.oneColor, gray: !!old.allGray, rainbow: old.rainbow || null, keepBlack: !!old.rainbowKeepBlack, kid: !!old.kid });
-  for (const k of ['title', 'series', 'version', 'date', 'about', 'finishedTagline', 'includeAbout', 'includeParts', 'includeFinished', 'usedAI', 'ignoredIssues', 'buildAnyway', 'specs', 'changes', 'showChanges', 'plain', 'stepsPerPage', 'kidPerPage', 'colorNote', 'sizeNote', 'credits', 'notes', 'skill', 'buildTime', 'partTicks', 'link', 'linkWords', 'kid', 'ownSteps']) if (old[k] !== undefined) S.doc[k] = old[k];
+  for (const k of ['title', 'series', 'version', 'date', 'about', 'finishedTagline', 'includeAbout', 'includeParts', 'includeFinished', 'usedAI', 'ignoredIssues', 'buildAnyway', 'specs', 'changes', 'showChanges', 'plain', 'stepsPerPage', 'kidPerPage', 'colorNote', 'sizeNote', 'credits', 'links', 'notes', 'skill', 'buildTime', 'partTicks', 'link', 'linkWords', 'kid', 'ownSteps']) if (old[k] !== undefined) S.doc[k] = old[k];
   // the Colours line follows the guide unless the user wrote their own
   const cl = S.doc.specs.find((s) => s.label === 'Colours');
   if (cl && [ANY_COLORS, colorLine(S.doc.parts), colorLine(S.doc.parts, true), colorLine(old.parts), colorLine(old.parts, true)].includes(cl.value)) cl.value = colorLine(S.doc.parts, !!S.doc.oneColor);
@@ -541,6 +542,9 @@ function renderAll() {
     <label>Credits</label>
     ${(d.credits || []).map((c, i) => `<div class="row credit"><select data-credit="${i}" data-k="word" aria-label="What they did">${CREDIT_WORDS.map((w) => `<option ${creditWord(c) === w ? 'selected' : ''}>${w}</option>`).join('')}</select><select data-credit="${i}" data-k="kind" aria-label="Who">${CREDIT_KINDS.map(([v, l]) => `<option value="${v}" ${creditKind(c) === v ? 'selected' : ''}>${l}</option>`).join('')}</select>${creditKind(c) === 'custom' ? `<input data-credit="${i}" data-k="role" value="${esc(c.role || '')}" placeholder="Their title, e.g. our founder">` : ''}<input data-credit="${i}" data-k="name" value="${esc(c.name || '')}" placeholder="${creditKind(c) === 'other' ? 'Who, e.g. Our Studio Associate Chad' : 'Name (optional)'}"><button class="link" data-creditdel="${i}" title="Remove this credit" aria-label="Remove this credit">\u2715</button></div>`).join('')}
     <button class="link" id="addCredit">\uff0b Add a credit</button>
+    <label>Links to a set or MOC</label>
+    ${(d.links || []).map((l, i) => `<div class="row credit"><select data-link="${i}" data-k="word" aria-label="How it is related">${LINK_WORDS.map((w) => `<option ${linkWord(l) === w ? 'selected' : ''}>${w}</option>`).join('')}</select><select data-link="${i}" data-k="kind" aria-label="What it links to">${LINK_KINDS.map(([v, t]) => `<option value="${v}" ${linkKind(l) === v ? 'selected' : ''}>${t}</option>`).join('')}</select><input data-link="${i}" data-k="number" value="${esc(l.number || '')}" aria-label="${linkKind(l) === 'set' ? 'Set number' : linkKind(l) === 'moc' ? 'MOC number' : 'Web address'}" placeholder="${linkKind(l) === 'set' ? 'Set number, e.g. 10294' : linkKind(l) === 'moc' ? 'MOC number, e.g. 12345' : 'Web address'}"><input data-link="${i}" data-k="name" value="${esc(l.name || '')}" placeholder="Name (optional)">${linkKind(l) === 'set' ? '' : `<input data-link="${i}" data-k="author" value="${esc(l.author || '')}" placeholder="Author or authors (optional)">`}<button class="link" data-linkqr="${i}" title="Print this link as the QR code" ${rowURL(l) ? '' : 'disabled'}>QR</button><button class="link" data-linkdel="${i}" aria-label="Remove this link">\u2715</button></div><div class="sub" data-linksub="${i}">${esc(linkRowHint(l))}</div>`).join('')}
+    <button class="link" id="addLink">\uff0b Add a link</button>
     <label>Other notes<textarea data-f="notes" rows="5" placeholder="Anything else builders should know. Shown on the About page.">${esc(d.notes || '')}</textarea></label>
     <div class="chks"><label class="chk"><input type="checkbox" data-b="includeAbout" ${d.includeAbout ? 'checked' : ''}>About page</label><label class="chk"><input type="checkbox" data-b="includeParts" ${d.includeParts ? 'checked' : ''}>Parts list</label><label class="chk"><input type="checkbox" data-b="includeFinished" ${d.includeFinished ? 'checked' : ''}>Finished page</label></div>
     <label class="chk"><input type="checkbox" data-b="partTicks" ${d.partTicks ? 'checked' : ''}>Boxes to tick off on the parts list</label>
@@ -850,6 +854,24 @@ renderAll();
 status('Open an instructions PDF or a Stud.io / LDraw model to start.');
 showAfterUpdate();
 
+// links to a set, a MOC or a web page: as many as wanted
+const linkRowHint = (l) => rowProblem(l) || (rowURL(l) ? `${linkWord(l)} ${rowTitle(l)}` : '');
+document.addEventListener('input', (e) => {
+  const t = e.target, i = t.dataset && t.dataset.link; if (i === undefined || !S.doc || !(S.doc.links || [])[i]) return;
+  const l = S.doc.links[i], k = t.dataset.k; l[k] = t.value;
+  if (k === 'kind') { if (t.value === 'set') delete l.author; renderAll(); }
+  else { const sub = document.querySelector(`[data-linksub="${i}"]`), qr = document.querySelector(`[data-linkqr="${i}"]`); if (sub) sub.textContent = linkRowHint(l); if (qr) qr.disabled = !rowURL(l); }
+  saveRun(); schedulePreview();
+});
+document.addEventListener('click', (e) => {
+  const b = e.target.closest && e.target.closest('#addLink, [data-linkdel], [data-linkqr]'); if (!b || !S.doc) return;
+  const l = S.doc.links || [];
+  if (b.id === 'addLink') l.push({ word: LINK_WORDS[0], kind: 'set', number: '', name: '' });
+  else if (b.dataset.linkqr !== undefined) { const u = rowURL(l[Number(b.dataset.linkqr)]); if (u) { S.doc.link = u; status('That link is now the QR code. It prints on the Finished page.'); } }
+  else l.splice(Number(b.dataset.linkdel), 1);
+  if (l.length) S.doc.links = l; else delete S.doc.links;
+  renderAll(); saveRun(); schedulePreview();
+});
 // credits: as many lines as wanted, each with what they did, who, and a name
 document.addEventListener('input', (e) => {
   const t = e.target, i = t.dataset && t.dataset.credit; if (i === undefined || !S.doc || !(S.doc.credits || [])[i]) return;
@@ -864,3 +886,10 @@ document.addEventListener('click', (e) => {
   if (l.length) S.doc.credits = l; else delete S.doc.credits;
   renderAll(); saveRun(); schedulePreview();
 });
+
+// the guided tutorial: the ? button; a first-time visitor gets a one-line pointer to it
+$('#tour').onclick = () => startTutorial({
+  hasGuide: () => !!S.doc,
+  openSample: async () => { const r = await fetch('assets/tutorial-tower.io'); await openFile(new File([await r.blob()], 'tutorial-tower.io')); },
+});
+if (!tutorialSeen() && !S.doc) status('New here? Press ? at the top for a short tutorial.');

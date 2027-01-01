@@ -112,4 +112,16 @@ body.busy #whatsNew button { opacity: 1; pointer-events: auto; }
 :root[data-theme=dark] #whatsNew li::marker { color: #ff7a84; }
 :root[data-theme=dark] dialog { border: 1px solid var(--line); }
 :root[data-theme=dark] #whatsNew { border-top: 5px solid #BF2933; }
+
+/* the guided tutorial */
+#tutorial { position: fixed; inset: 0; z-index: 1000; }
+.tutShade { position: absolute; inset: 0; background: rgba(0, 0, 0, .55); }
+.tutRing { position: absolute; border-radius: 10px; box-shadow: 0 0 0 3px #ffd54a, 0 0 0 9999px rgba(0, 0, 0, .55); pointer-events: none; }
+.tutCard { position: absolute; width: min(360px, calc(100vw - 16px)); background: var(--panel); color: var(--ink); border-radius: 12px; padding: 14px 16px; box-shadow: 0 10px 40px rgba(0, 0, 0, .45); font-size: 14px; }
+.tutCard h2 { margin: 0 0 6px; } .tutCard p { margin: 6px 0 10px; line-height: 1.4; }
+.tutTopic { font-size: 11px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
+.tutRow { display: flex; align-items: center; gap: 6px; } .tutRow .spacer { flex: 1; }
+.tutMenu { left: 50%; top: 50%; transform: translate(-50%, -50%); max-height: calc(100vh - 24px); overflow: auto; }
+.tutMenu button { display: block; width: 100%; margin: 6px 0; text-align: left; } .tutMenu button.gold, .tutMenu button.link { text-align: center; }
+.ticks label { display: block; margin: 3px 0; } #licenseBox .ticks input { display: inline-block; width: auto; margin: 0 6px 0 0; vertical-align: middle; } #licenseBox input:not([type=checkbox]) { display: block; width: 100%; margin: 6px 0; } #licenseBox button.link { display: block; margin: 6px 0; }
 #licenseBox textarea { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12px; resize: vertical; }

@@ -1,13 +1,13 @@
 // The Rebrickable upload pack (same shape as the Mac app and the hand-made Rebrickable/v1 folders):
 // plain instructions PDF, Rebrickable CSV, BrickLink wanted list, 5:4 picture, README, model copy.
-import { colorBanner, colorHeading, colorLabel, ideaRGB, isIdea } from './guide.js?v=20261231203524';
-import { pieceCount } from './guide.js?v=20261231203524';
-import { aboutBlocks, creditCovers, creditLine, linkText, linkURL, linkWords, shownAbout, skillLine, timeLine } from './about.js?v=20261231203524';
-import { drawQR } from './qr.js?v=20261231203524';
-import { stepPages, cellBoxes, firstLines } from './steplayout.js?v=20261231203524';
-import { embedPicture } from './pdfpics.js?v=20261231203524';
-import { sizeTips, swapLine } from './swaps.js?v=20261231203524';
-import { kidPages, renderKidPDF } from './kid.js?v=20261231203524';
+import { colorBanner, colorHeading, colorLabel, ideaRGB, isIdea } from './guide.js?v=20270101133926';
+import { pieceCount } from './guide.js?v=20270101133926';
+import { aboutBlocks, creditCovers, creditLine, linkText, linkURL, linkWords, printedURL, shownAbout, skillLine, timeLine } from './about.js?v=20270101133926';
+import { drawQR, linkSpot } from './qr.js?v=20270101133926';
+import { stepPages, cellBoxes, firstLines } from './steplayout.js?v=20270101133926';
+import { embedPicture } from './pdfpics.js?v=20270101133926';
+import { sizeTips, swapLine } from './swaps.js?v=20270101133926';
+import { kidPages, renderKidPDF } from './kid.js?v=20270101133926';
 
 const { PDFDocument, StandardFonts, rgb } = window.PDFLib;
 const W = 792, H = 612;
@@ -67,7 +67,7 @@ export async function renderRebrickablePDF(d, pics, srcBytes) {
   begin(); page.drawRectangle({ x: 0, y: H - 7, width: W, height: 7, color: RED });
   let y = 40; y += text(d.title, 40, y, 470, B, 29, INK) + 2;
   y += text(`Building instructions  ·  version ${mj}`, 40, y, 400, F, 11, MUTED) + 8;
-  for (const line of creditCovers(d).slice(0, 4)) y += text(line, 40, y, 250, B, 12, INK) + 4; // who it is by, under the title
+  for (const line of creditCovers(d).slice(0, 7)) { const h = text(line, 40, y, 250, B, 12, INK), to = printedURL(d, line); if (to) linkSpot(pdf, page, to, 40, y, 250, h); y += h + 4; } // who it is by, under the title
   for (const s of [skillLine(d), timeLine(d)].filter(Boolean)) y += text(s, 40, y, 250, B, 12, RED) + 4;
   y = Math.max(140, y + 14);
   for (const [l, v] of [['Pieces', String(pieceCount(d))], ...(d.specs || []).filter((s) => !/piece/i.test(s.label)).map((s) => [s.label, s.value])].slice(0, 8)) {
