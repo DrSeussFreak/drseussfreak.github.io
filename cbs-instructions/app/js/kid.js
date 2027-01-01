@@ -1,11 +1,11 @@
 // The kid-friendly guide: steps of a few pieces, one a page or a few side by side, big pictures, very short sentences, a star to colour in.
 // The same pages are drawn by Sources/KidGuide.swift on the Mac.
-import { kidWords, swapLine } from './swaps.js?v=20270101141514';
-import { colorBanner, colorHeading, colorLabel, ideaRGB, isIdea } from './guide.js?v=20270101141514';
-import { embedPicture } from './pdfpics.js?v=20270101141514';
-import { creditLine, creditSpecs, linkURL, linkWords, noteParas, skillLine, timeLine } from './about.js?v=20270101141514';
-import { drawQR } from './qr.js?v=20270101141514';
-import { kidGroups } from './steplayout.js?v=20270101141514';
+import { kidWords, swapLine } from './swaps.js?v=20270101142724';
+import { colorBanner, colorHeading, colorLabel, ideaRGB, isIdea } from './guide.js?v=20270101142724';
+import { embedPicture } from './pdfpics.js?v=20270101142724';
+import { creditLine, creditSpecs, linkURL, linkWords, noteParas, skillLine, timeLine } from './about.js?v=20270101142724';
+import { drawQR } from './qr.js?v=20270101142724';
+import { kidGroups } from './steplayout.js?v=20270101142724';
 const { PDFDocument, rgb } = window.PDFLib;
 
 const W = 792, H = 612, PARTS = 12;

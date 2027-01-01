@@ -1,4 +1,5 @@
 [
+  {"android": "1.23.4", "date": "2027-01-01", "items": ["The tutorial tells you exactly what to do on every step, and tapping the yellow box always works", "A fifth skill level: Expert, between Advanced and Master"]},
   {"android": "1.23.3", "date": "2027-01-01", "items": ["Three buttons at the bottom: Change, Preview and Save PDF", "Preview shows your guide with one tap, and opens on the page you just changed", "Change takes you back to the spot you left"]},
   {"mac": "1.24.1", "android": "1.23.2", "date": "2027-01-01", "items": ["More room to type: each box of a link or credit has its own full-width line"]},
   {"android": "1.23.1", "date": "2027-01-01", "items": ["The tutorial is easy to read on a phone: large text, plain words and one thing at a time", "Try each choice while the tutorial explains it", "Your phone's Back button closes the tutorial", "Larger text and buttons in the whole app, and a simpler first screen"]},

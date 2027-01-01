@@ -1,22 +1,22 @@
 // MOC Instructions — web app. Everything runs in this browser; files never leave the device.
-import { showAfterUpdate, showAllUpdates } from './whatsnew.js?v=20270101141514';
-import { PER_PAGE_CHOICES, ARRANGE, perPageLabel, stepsPerPage, KID_CHOICES, kidPerPage, appStepsPerPage, stepPages, setPageSteps, setRoom, roomOf, layoutText, readLayout } from './steplayout.js?v=20270101141514';
-import { loadColors, Library, key } from './ldraw.js?v=20270101141514';
-import { ModelBuild, STYLES } from './model.js?v=20270101141514';
-import { ANY_COLORS, colorLabel, colorLine, Pictures, docFromModel, piecesLabel, pieceCount } from './guide.js?v=20270101141514';
-import { docFromPDF, pagePNG, loadPDF } from './pdfin.js?v=20270101141514';
-import { saveModel } from './writer.js?v=20270101141514';
-import { RAINBOW_WAYS, bestRainbow, rainbowLabel } from './rainbow.js?v=20270101141514';
-import { sendToBrickLink, sendToRebrickable, rebrickableSignIn, rebrickableSignOut, rebrickableForgetKey, rbState, openExternal, RB_MOCS, brickLinkXML, rebrickableCSV, RB_IMPORT } from './share.js?v=20270101141514';
-import { hasSizeTips } from './swaps.js?v=20270101141514';
-import { fullCheck, loadElements, report as checkReport, whyUnchecked } from './buildcheck.js?v=20270101141514';
-import { rebrickablePack, renderRebrickablePDF, slug as rbSlug, major as rbMajor } from './rebrickable.js?v=20270101141514';
-import { createModelCatalog, title as modelTitle, PROVIDERS } from './modellists.js?v=20270101141514';
-import { KEY_PAGES, bearerGet, cloudKeyToken, createKeyFinder, takeKeyRedirect } from './geminikey.js?v=20270101141514';
-import { exportNote, loadEdition, editionSettings } from './edition.js?v=20270101141514';
-import { startTutorial } from './tutorial.js?v=20270101141514';
-import { createPriceChecker, renderGoogleButton, TrackerAuthError, PRICE_SOURCE, DEFAULT_TRACKER_URL, WEB_CLIENT_ID } from './pricecheck.js?v=20270101141514';
-import { CREDIT_WORDS, CREDIT_KINDS, SKILL_LEVELS, creditKind, creditWord, linkProblem, linkURL, setCreditKind, shownSkill, shownTime, suggestedSkill, suggestedTime, LINK_WORDS, LINK_KINDS, linkKind, linkWord, rowURL, rowProblem, rowTitle } from './about.js?v=20270101141514';
+import { showAfterUpdate, showAllUpdates } from './whatsnew.js?v=20270101142724';
+import { PER_PAGE_CHOICES, ARRANGE, perPageLabel, stepsPerPage, KID_CHOICES, kidPerPage, appStepsPerPage, stepPages, setPageSteps, setRoom, roomOf, layoutText, readLayout } from './steplayout.js?v=20270101142724';
+import { loadColors, Library, key } from './ldraw.js?v=20270101142724';
+import { ModelBuild, STYLES } from './model.js?v=20270101142724';
+import { ANY_COLORS, colorLabel, colorLine, Pictures, docFromModel, piecesLabel, pieceCount } from './guide.js?v=20270101142724';
+import { docFromPDF, pagePNG, loadPDF } from './pdfin.js?v=20270101142724';
+import { saveModel } from './writer.js?v=20270101142724';
+import { RAINBOW_WAYS, bestRainbow, rainbowLabel } from './rainbow.js?v=20270101142724';
+import { sendToBrickLink, sendToRebrickable, rebrickableSignIn, rebrickableSignOut, rebrickableForgetKey, rbState, openExternal, RB_MOCS, brickLinkXML, rebrickableCSV, RB_IMPORT } from './share.js?v=20270101142724';
+import { hasSizeTips } from './swaps.js?v=20270101142724';
+import { fullCheck, loadElements, report as checkReport, whyUnchecked } from './buildcheck.js?v=20270101142724';
+import { rebrickablePack, renderRebrickablePDF, slug as rbSlug, major as rbMajor } from './rebrickable.js?v=20270101142724';
+import { createModelCatalog, title as modelTitle, PROVIDERS } from './modellists.js?v=20270101142724';
+import { KEY_PAGES, bearerGet, cloudKeyToken, createKeyFinder, takeKeyRedirect } from './geminikey.js?v=20270101142724';
+import { exportNote, loadEdition, editionSettings } from './edition.js?v=20270101142724';
+import { startTutorial } from './tutorial.js?v=20270101142724';
+import { createPriceChecker, renderGoogleButton, TrackerAuthError, PRICE_SOURCE, DEFAULT_TRACKER_URL, WEB_CLIENT_ID } from './pricecheck.js?v=20270101142724';
+import { CREDIT_WORDS, CREDIT_KINDS, SKILL_LEVELS, creditKind, creditWord, linkProblem, linkURL, setCreditKind, shownSkill, shownTime, suggestedSkill, suggestedTime, LINK_WORDS, LINK_KINDS, linkKind, linkWord, rowURL, rowProblem, rowTitle } from './about.js?v=20270101142724';
 
 const guidePDF = (d) => renderRebrickablePDF(d, S.pics, S.pdfBytes);
 const guideName = (d) => `${rbSlug(d.title)}-v${rbMajor(d.version)}-${d.kid ? 'kids' : 'instructions'}.pdf`;
@@ -883,6 +883,7 @@ document.addEventListener('click', (e) => {
 // the guided tutorial: the ? button; a first-time visitor gets a one-line pointer to it
 $('#tour').onclick = () => startTutorial({
   hasGuide: () => !!S.doc,
+  guide: () => S.file, // changes when another file is opened
   reveal: (el) => { if (el && innerWidth <= 800) { if (el.closest('#pages')) setView('preview'); else if (el.closest('aside')) setView('change'); } },
   openSample: async () => { const r = await fetch('assets/tutorial-tower.io'); await openFile(new File([await r.blob()], 'tutorial-tower.io')); },
 });

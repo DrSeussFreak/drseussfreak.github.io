@@ -1,14 +1,14 @@
 // Builds the guide (doc) from a model, and draws it as a CBS-branded PDF (US Letter landscape),
 // matching CBS-Button-Build-v1.0.pdf.
-import { rainbowPainter } from './rainbow.js?v=20270101141514';
-import { key, color, partNumber } from './ldraw.js?v=20270101141514';
-import { Renderer3D } from './render3d.js?v=20270101141514';
-import { stepPages, cellBoxes, firstLines, sharedFront, readLayout } from './steplayout.js?v=20270101141514';
-import { embedPicture } from './pdfpics.js?v=20270101141514';
-import { commonSwap, findSwaps, showsSwaps, sizeTips, swapLine } from './swaps.js?v=20270101141514';
-import { renderKidPDF } from './kid.js?v=20270101141514';
-import { aboutBlocks, bigSpecs, creditCovers, shownAbout, linkText, linkURL, linkWords, printedURL, shownSpecs, skillLine, timeLine } from './about.js?v=20270101141514';
-import { drawQR, linkSpot } from './qr.js?v=20270101141514';
+import { rainbowPainter } from './rainbow.js?v=20270101142724';
+import { key, color, partNumber } from './ldraw.js?v=20270101142724';
+import { Renderer3D } from './render3d.js?v=20270101142724';
+import { stepPages, cellBoxes, firstLines, sharedFront, readLayout } from './steplayout.js?v=20270101142724';
+import { embedPicture } from './pdfpics.js?v=20270101142724';
+import { commonSwap, findSwaps, showsSwaps, sizeTips, swapLine } from './swaps.js?v=20270101142724';
+import { renderKidPDF } from './kid.js?v=20270101142724';
+import { aboutBlocks, bigSpecs, creditCovers, shownAbout, linkText, linkURL, linkWords, printedURL, shownSpecs, skillLine, timeLine } from './about.js?v=20270101142724';
+import { drawQR, linkSpot } from './qr.js?v=20270101142724';
 
 const { PDFDocument, rgb } = window.PDFLib;
 

@@ -111,11 +111,13 @@ body.busy #whatsNew button { opacity: 1; pointer-events: auto; }
 .tutShade, .tutPane { position: absolute; background: rgba(0, 0, 0, .6); pointer-events: auto; } .tutShade { inset: 0; }
 .tutRing { position: absolute; border-radius: 10px; box-shadow: 0 0 0 4px #ffd54a; pointer-events: auto; } .tutRing.open { pointer-events: none; }
 .tutCard { position: absolute; width: min(380px, calc(100vw - 16px)); background: var(--panel, #fff); color: var(--ink); border-radius: 14px; padding: 14px 18px 16px; box-shadow: 0 10px 40px rgba(0, 0, 0, .45); font-size: 16px; line-height: 1.4; pointer-events: auto; }
-.tutCard h2 { margin: 4px 0; font: 800 24px/1.15 "Barlow Condensed", sans-serif; } .tutCard p { margin: 4px 0 12px; } .tutWhen { color: var(--muted); }
+.tutCard h2 { margin: 4px 0; font: 800 24px/1.15 "Barlow Condensed", sans-serif; } .tutCard p { margin: 4px 0 12px; }
 .tutTop { display: flex; align-items: center; gap: 4px; color: var(--muted); font-size: 14px; } .tutTop span { flex: 1; } .tutTop button { font-size: 14px; min-height: 40px; padding: 4px 8px; }
 .tutRow { display: grid; grid-template-columns: 1fr 2fr; gap: 10px; } .tutRow button, .tutMenu button { min-height: 44px; font-size: 16px; }
 .tutMenu { left: 50%; top: 50%; transform: translate(-50%, -50%); max-height: calc(100vh - 24px); overflow: auto; }
 .tutMenu button { display: block; width: 100%; margin: 8px 0; text-align: left; } .tutMenu button.gold, .tutMenu button.link { text-align: center; }
+.tutDo { font-weight: 600; padding: 10px 12px; border-radius: 10px; background: rgba(255, 213, 74, .3); } .tutDo::before { content: '👉 '; } .tutDo.good { background: rgba(60, 170, 100, .25); } .tutDo.good::before { content: '✅ '; }
+.tutDo.nudge { animation: tut-nudge .45s; } .tutPulse { box-shadow: 0 0 0 4px #ffd54a; } @keyframes tut-nudge { 25%, 75% { transform: translateX(-8px); } 50% { transform: translateX(8px); } }
 body.busy #tutorial button:not(:disabled) { opacity: 1; pointer-events: auto; }
 .dropGo { display: grid; gap: 10px; max-width: 320px; margin: 18px auto 0; } .dropGo button { min-height: 48px; font-size: 16px; }
 @media (max-width: 800px) {
