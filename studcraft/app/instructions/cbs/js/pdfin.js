@@ -33,7 +33,7 @@ async function pageInfo(pdf, i) {
   const v2 = page.getViewport({ scale });
   const c = document.createElement('canvas'); c.width = Math.round(v2.width); c.height = Math.round(v2.height);
   const ctx = c.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height);
-  await page.render({ canvasContext: ctx, viewport: v2 }).promise;
+  await page.render({ canvasContext: ctx, viewport: v2, intent: 'print' }).promise;
   return { lines, items, canvas: c };
 }
 
@@ -203,6 +203,6 @@ export async function pagePNG(bytes, i, longest = 1600) {
   const vp = page.getViewport({ scale: 1 }); const v = page.getViewport({ scale: longest / Math.max(vp.width, vp.height) });
   const c = document.createElement('canvas'); c.width = v.width; c.height = v.height;
   const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height);
-  await page.render({ canvasContext: x, viewport: v }).promise;
+  await page.render({ canvasContext: x, viewport: v, intent: 'print' }).promise;
   return c;
 }

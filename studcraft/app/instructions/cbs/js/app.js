@@ -18,13 +18,27 @@ import { createModelCatalog, title as modelTitle } from './modellists.js';
 import { KEY_PAGES, bearerGet, cloudKeyToken, createKeyFinder, takeKeyRedirect } from './geminikey.js';
 import { createPriceChecker, renderGoogleButton, TrackerAuthError, PRICE_SOURCE, DEFAULT_TRACKER_URL, CBS_WEB_CLIENT_ID } from './pricecheck.js';
 import { CREDIT_WORDS, CREDIT_KINDS, SKILL_LEVELS, creditKind, creditWord, linkProblem, linkURL, setCreditKind, shownSkill, shownTime, suggestedSkill, suggestedTime, LINK_WORDS, LINK_KINDS, linkKind, linkWord, rowURL, rowProblem, rowTitle } from './about.js';
-import { startTutorial, tutorialSeen } from './tutorial.js';
+import { startTutorial } from './tutorial.js';
 
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const S = { file: null, handle: null, kind: null, pdfBytes: null, build: null, doc: null, pics: new Pictures(), lib: new Library(), busy: false, dirty: false, notes: [], lastExport: null };
 
-function status(t) { $('#status').textContent = t; }
+function status(t) { $('#status').textContent = t; const s = $('#tabStatus'); if (s) s.textContent = t; }
+
+// on a phone the panel and the guide take turns: the buttons along the bottom switch between them
+const views = { change: 0, preview: 0 };
+/** Shows the panel ('change') or the guide ('preview') on a phone, where it was left. `top` starts at its beginning. */
+function setView(v, top = false) {
+  const was = document.body.dataset.view; if (was && was !== v) views[was] = scrollY;
+  if (top) views[v] = 0;
+  document.body.dataset.view = v;
+  for (const b of document.querySelectorAll('#tabs [data-view]')) b.setAttribute('aria-pressed', b.dataset.view === v);
+  if (innerWidth > 800 || (was === v && !top)) return;
+  const page = v === 'preview' && S.changedPage ? $('#pages').children[S.changedPage - 1] : null; S.changedPage = null;
+  if (page) page.scrollIntoView({ block: 'start' }); else scrollTo(0, views[v]);
+}
+$('#tabs')?.addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.view) setView(b.dataset.view); else $('#exportBig').click(); });
 
 // ---------- live prices (Brick Checker), CBS edition only ----------
 const checker = createPriceChecker({ storage: localStorage });
@@ -32,6 +46,8 @@ if (!checker.state().url) { try { checker.setUrl(DEFAULT_TRACKER_URL); } catch {
 const money = (n) => '$' + n.toFixed(2);
 const priceLots = (d) => [...d.parts, ...d.extraParts].filter((p) => !/not lego/i.test(p.note || ''));
 const priceKey = (p) => (p.blColor != null ? `${p.blNumber || p.number}:${p.blColor}` : null);
+S.kept = new Set(); // the fold-out parts that are open
+document.addEventListener('toggle', (e) => { const k = e.target.dataset?.keep; if (k) e.target.open ? S.kept.add(k) : S.kept.delete(k); }, true);
 S.prices = null; // { prices: {key: usd}, failed: [keys], at }
 
 /** A Google identity token: Android signs in natively (WebViews can't show Google's button); elsewhere Google's button. */
@@ -118,7 +134,7 @@ function priceCard(d) {
   return h.join('');
 }
 function busy(on) { S.busy = on; document.body.classList.toggle('busy', on); }
-const runKey = () => S.file ? `cbs.run.${S.file.name}.${S.file.size}` : null;
+const runKey = (f = S.file) => f ? `cbs.run.${f.name}.${f.size}` : null;
 const linkHint = (d) => linkProblem(d) || (!linkURL(d) ? 'Prints a QR code that builders can scan.' : d.includeFinished ? 'Printed as a QR code where the finished model is shown.' : 'Not printed: turn on the Finished page below.');
 function saveRun() {
   if (!S.doc || !runKey()) return;
@@ -165,8 +181,9 @@ async function openFile(file, handle = null) {
       S.pdfBytes = new Uint8Array(await file.arrayBuffer());
       S.doc = await docFromPDF(S.pdfBytes, file.name.replace(/\.pdf$/i, ''), status);
       restoreInto(S.doc, loadRun());
-      status(`Converted without AI: ${S.doc.steps.length} steps, ${S.doc.parts.length} part lots.`);
+      status(`Guide made: ${S.doc.steps.length} steps, ${S.doc.parts.length} part lots.`);
     } else { status('Open a PDF, .io, .ldr or .mpd file.'); busy(false); return; }
+    setView('preview', true);
     S.pageCount = 0; // not the last guide's; preview() counts this one
     renderAll();
     await preview();
@@ -186,7 +203,7 @@ async function pickFile() {
 }
 
 // ---------- new project ----------
-const DROP = '<div class="drop"><div>📄🧱</div><h2>Drop an instructions PDF or a Stud.io / LDraw model here</h2><p>' + 'It\u2019s rebuilt in the Central Brick Society style.' + ' Files stay on this device. AI is optional and can be added after a run.</p></div>';
+const DROP = '<div class="drop"><div>📄🧱</div><h2>Open an instructions PDF, or a Stud.io or LDraw model</h2><p>' + 'It\u2019s rebuilt in the Central Brick Society style.' + ' Files stay on this device. No AI needed.</p><div class="dropGo"><button type="button" class="gold" data-go="open">Open my file</button><button type="button" data-go="sample">Open a sample file</button><button type="button" data-go="tour">Show me how it works</button></div></div>';
 function newProject() {
   if (S.busy) return;
   if (S.dirty && !confirm('Your step changes aren\u2019t saved into the model file yet. Start a new project anyway?')) return;
@@ -419,10 +436,11 @@ async function preview() {
   if (stale()) return;
   const count = pdf.numPages, box = $('#pages');
   S.pageCount = count; showPageNote();
+  // 'print' draws straight away; the normal way waits for the screen before every piece, which stalls on some phones
   const draw = async (i) => {
-    const page = await pdf.getPage(i); const vp = page.getViewport({ scale: Math.min(2, (box.clientWidth - 40) / 792) * (window.devicePixelRatio || 1) });
+    const page = await pdf.getPage(i); const vp = page.getViewport({ scale: Math.min(2, ((box.clientWidth || innerWidth) - 40) / 792) * (window.devicePixelRatio || 1) });
     const c = document.createElement('canvas'); c.width = vp.width; c.height = vp.height; c.className = 'page';
-    await page.render({ canvasContext: c.getContext('2d'), viewport: vp }).promise; return c;
+    await page.render({ canvasContext: c.getContext('2d'), viewport: vp, intent: 'print' }).promise; return c;
   };
   // the pages in view first (or the one to jump to), then the rest, nearest first
   let jump = null;
@@ -437,9 +455,11 @@ async function preview() {
     else { const c = document.createElement('canvas'); c.width = size.width; c.height = size.height; c.className = 'page'; slots[k] = c; }
   }
   box.replaceChildren(...slots);
+  if (jump) S.changedPage = box.clientWidth ? null : jump; // hidden behind the panel on a phone: Preview opens on it
   if (jump && slots[jump - 1]) slots[jump - 1].scrollIntoView({ behavior: 'smooth', block: 'start' });
   rest.sort((a, b) => Math.abs(a - first[0]) - Math.abs(b - first[0]));
-  for (const i of rest) { const c = await draw(i); if (stale()) return; slots[i - 1].replaceWith(c); slots[i - 1] = c; }
+  // The page in view is ready, so the app is too: the others fill in behind it, with room for taps in between.
+  (async () => { for (const i of rest) { await new Promise((r) => setTimeout(r)); if (stale()) return; const c = await draw(i); if (stale()) return; slots[i - 1].replaceWith(c); slots[i - 1] = c; } })().catch((e) => console.error(e));
 }
 
 function download(blob, name) {
@@ -507,7 +527,7 @@ function renderAll() {
   $('#saveModel').textContent = S.dirty ? 'Save Steps to Model •' : 'Save Steps to Model';
   const issues = d.issues || [], errors = issues.filter((i) => i.severity === 'error');
   const h = [];
-  h.push(`<section class="card"><div class="row"><div><b>${esc(S.file.name)}</b><div class="sub">${S.build ? `Model · ${pieceCount(d)} pieces` : 'PDF'}${d.usedAI ? ' · AI: ' + esc(d.usedAI) : ' · no AI'}</div></div>
+  h.push(`<section class="card"><div class="row"><div><b>${esc(S.file.name)}</b><div class="sub">${S.build ? `Model · ${pieceCount(d)} pieces` : 'PDF'}${d.usedAI ? ' · wording by ' + esc(d.usedAI) : ''}</div></div>
     <button data-act="startover">Start over</button></div></section>`);
   if (d.parts.length) h.push(priceCard(d));
   if (S.build) {
@@ -528,14 +548,16 @@ function renderAll() {
   if (S.notes.length) h.push(`<section class="card"><h3>Build check</h3><ul>${S.notes.map((n) => `<li>${esc(n)}</li>`).join('')}</ul></section>`);
   h.push(`<section class="card"><h3>Guide</h3>${`<div class="seg"><label><input type="radio" name="style" value="cbs" ${d.plain ? '' : 'checked'}> CBS branded</label><label><input type="radio" name="style" value="plain" ${d.plain ? 'checked' : ''}> Non-CBS (plain)</label></div>`}
     <label>Title<input data-f="title" value="${esc(d.title)}"></label>
-    <label>Series<input data-f="series" value="${esc(d.series)}" placeholder="e.g. Fidget series"></label>
-    <div class="row2"><label>Version<input data-f="version" value="${esc(d.version)}"></label><label>Date<input data-f="date" value="${esc(d.date)}"></label></div>
     <label>Skill level<select data-f="skill"><option value="">None</option>${SKILL_LEVELS.map((l) => `<option ${shownSkill(d) === l ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
     <div class="sub" id="skillSub">${shownSkill(d) ? 'Printed on the cover and the About page.' : `Not printed. For ${piecesLabel(d)}, ${suggestedSkill(pieceCount(d))} is a fair start.`}</div>
     <label>Build time<input data-f="buildTime" value="${esc(d.buildTime || '')}" placeholder="e.g. ${suggestedTime(pieceCount(d))}"></label>
     <div class="sub" id="timeSub">${shownTime(d) ? 'Printed on the cover and the About page.' : `Not printed. For ${piecesLabel(d)}, about ${suggestedTime(pieceCount(d))} is a fair guess.`}</div>
     <label>About this build<textarea data-f="about" rows="4">${esc(d.about.join('\n\n'))}</textarea></label>
-    <label>Finished line<input data-f="finishedTagline" value="${esc(d.finishedTagline)}" placeholder="Press it, pop it, press it again."></label>
+    <details class="more" data-keep="more" ${S.kept.has('more') ? 'open' : ''}><summary>More options: series, version, date, last line</summary>
+    <label>Series<input data-f="series" value="${esc(d.series)}" placeholder="e.g. Fidget series"></label>
+    <div class="row2"><label>Version<input data-f="version" value="${esc(d.version)}"></label><label>Date<input data-f="date" value="${esc(d.date)}"></label></div>
+    <label>Last line, on the Finished page<input data-f="finishedTagline" value="${esc(d.finishedTagline)}" placeholder="Press it, pop it, press it again."></label>
+    </details>
     <label>Link<input data-f="link" type="url" value="${esc(d.link || '')}" placeholder="e.g. a video of the build"></label>
     <label id="linkWordsRow" ${d.link ? '' : 'hidden'}>Words by the code<input data-f="linkWords" value="${esc(d.linkWords || '')}" placeholder="Scan for more"></label>
     <div class="sub" id="linkSub">${linkHint(d)}</div>
@@ -543,7 +565,7 @@ function renderAll() {
     ${(d.credits || []).map((c, i) => `<div class="row credit"><select data-credit="${i}" data-k="word" aria-label="What they did">${CREDIT_WORDS.map((w) => `<option ${creditWord(c) === w ? 'selected' : ''}>${w}</option>`).join('')}</select><select data-credit="${i}" data-k="kind" aria-label="Who">${CREDIT_KINDS.map(([v, l]) => `<option value="${v}" ${creditKind(c) === v ? 'selected' : ''}>${l}</option>`).join('')}</select>${creditKind(c) === 'custom' ? `<input data-credit="${i}" data-k="role" value="${esc(c.role || '')}" placeholder="Their title, e.g. our founder">` : ''}<input data-credit="${i}" data-k="name" value="${esc(c.name || '')}" placeholder="${creditKind(c) === 'other' ? 'Who, e.g. Our Studio Associate Chad' : 'Name (optional)'}"><button class="link" data-creditdel="${i}" title="Remove this credit" aria-label="Remove this credit">\u2715</button></div>`).join('')}
     <button class="link" id="addCredit">\uff0b Add a credit</button>
     <label>Links to a set or MOC</label>
-    ${(d.links || []).map((l, i) => `<div class="row credit"><select data-link="${i}" data-k="word" aria-label="How it is related">${LINK_WORDS.map((w) => `<option ${linkWord(l) === w ? 'selected' : ''}>${w}</option>`).join('')}</select><select data-link="${i}" data-k="kind" aria-label="What it links to">${LINK_KINDS.map(([v, t]) => `<option value="${v}" ${linkKind(l) === v ? 'selected' : ''}>${t}</option>`).join('')}</select><input data-link="${i}" data-k="number" value="${esc(l.number || '')}" aria-label="${linkKind(l) === 'set' ? 'Set number' : linkKind(l) === 'moc' ? 'MOC number' : 'Web address'}" placeholder="${linkKind(l) === 'set' ? 'Set number, e.g. 10294' : linkKind(l) === 'moc' ? 'MOC number, e.g. 12345' : 'Web address'}"><input data-link="${i}" data-k="name" value="${esc(l.name || '')}" placeholder="Name (optional)">${linkKind(l) === 'set' ? '' : `<input data-link="${i}" data-k="author" value="${esc(l.author || '')}" placeholder="Author or authors (optional)">`}<button class="link" data-linkqr="${i}" title="Print this link as the QR code" ${rowURL(l) ? '' : 'disabled'}>QR</button><button class="link" data-linkdel="${i}" aria-label="Remove this link">\u2715</button></div><div class="sub" data-linksub="${i}">${esc(linkRowHint(l))}</div>`).join('')}
+    ${(d.links || []).map((l, i) => `<div class="row credit links"><select data-link="${i}" data-k="word" aria-label="How it is related">${LINK_WORDS.map((w) => `<option ${linkWord(l) === w ? 'selected' : ''}>${w}</option>`).join('')}</select><select data-link="${i}" data-k="kind" aria-label="What it links to">${LINK_KINDS.map(([v, t]) => `<option value="${v}" ${linkKind(l) === v ? 'selected' : ''}>${t}</option>`).join('')}</select><input data-link="${i}" data-k="number" value="${esc(l.number || '')}" aria-label="${linkKind(l) === 'set' ? 'Set number' : linkKind(l) === 'moc' ? 'MOC number' : 'Web address'}" placeholder="${linkKind(l) === 'set' ? 'Set number, e.g. 10294' : linkKind(l) === 'moc' ? 'MOC number, e.g. 12345' : 'Web address'}"><input data-link="${i}" data-k="name" value="${esc(l.name || '')}" placeholder="Name (optional)">${linkKind(l) === 'set' ? '' : `<input data-link="${i}" data-k="author" value="${esc(l.author || '')}" placeholder="Author or authors (optional)">`}<button class="link" data-linkqr="${i}" title="Print this link as the QR code" ${rowURL(l) ? '' : 'disabled'}>QR</button><button class="link" data-linkdel="${i}" aria-label="Remove this link">\u2715</button></div><div class="sub" data-linksub="${i}">${esc(linkRowHint(l))}</div>`).join('')}
     <button class="link" id="addLink">\uff0b Add a link</button>
     <label>Other notes<textarea data-f="notes" rows="5" placeholder="Anything else builders should know. Shown on the About page.">${esc(d.notes || '')}</textarea></label>
     <div class="chks"><label class="chk"><input type="checkbox" data-b="includeAbout" ${d.includeAbout ? 'checked' : ''}>About page</label><label class="chk"><input type="checkbox" data-b="includeParts" ${d.includeParts ? 'checked' : ''}>Parts list</label><label class="chk"><input type="checkbox" data-b="includeFinished" ${d.includeFinished ? 'checked' : ''}>Finished page</label></div>
@@ -551,11 +573,11 @@ function renderAll() {
     <button class="kid" id="kid" aria-pressed="${!!d.kid}">★ ${d.kid ? 'Kid-friendly guide is on' : 'Make it kid friendly'}</button>
     <div class="sub">${d.kid ? 'Big pictures, few words and a star to color for each step. Press it again to go back to your own steps.' : 'Big pictures, a few pieces a step, few words and a star to color.'}</div>
     <div class="sub">Tell builders what they can change</div>
-    <div class="chks"><label class="chk"><input type="checkbox" data-b="sizeNote" ${d.sizeNote && tips ? 'checked' : ''} ${tips ? '' : 'disabled'}>Size</label><label class="chk"><input type="checkbox" data-b="colorNote" ${d.colorNote || d.oneColor ? 'checked' : ''} ${d.oneColor ? 'disabled' : ''}>Color</label><label class="chk"><input type="checkbox" id="bothNotes" ${d.sizeNote && tips && (d.colorNote || d.oneColor) ? 'checked' : ''} ${tips ? '' : 'disabled'}>Both</label></div>
+    <div class="chks"><label class="chk"><input type="checkbox" data-b="sizeNote" ${d.sizeNote && tips ? 'checked' : ''} ${tips ? '' : 'disabled'}>Size</label><label class="chk"><input type="checkbox" data-b="colorNote" ${d.colorNote || d.oneColor ? 'checked' : ''} ${d.oneColor ? 'disabled' : ''}>Color</label></div>
     <div class="sub">${tips ? 'Size: tips where two shorter pieces work just as well, and where the full length matters. Color: a bold banner that any colors will do.' : 'Color: a bold banner that any colors will do. ' + (!S.build ? 'Size tips need a Stud.io or LDraw model.' : whyUnchecked(S.build) ? 'No size tips: this model’s connections couldn’t be checked.' : 'This model has no easy size swaps.')}</div>
-    <div class="chks col"><label class="chk"><input type="checkbox" id="oneColor" ${d.oneColor ? 'checked' : ''} ${S.build ? '' : 'disabled'}>Gray pictures, with my colors as ideas</label></div>
+    <div class="chks col"><label class="chk"><input type="checkbox" id="oneColor" ${d.oneColor ? 'checked' : ''} ${S.build ? '' : 'disabled'}>Gray pictures only (my real colors stay in the parts list)</label></div>
     <div class="sub">${!S.build ? 'Gray needs a Stud.io or LDraw model: a PDF\u2019s pictures can\u2019t be recolored.' : d.oneColor ? 'The banner is included, and the model\u2019s own colors become ideas. Prices and shopping lists keep the real colors.' : 'Every color keeps its own count. Includes the banner.'}</div>
-    <button class="graybtn" id="allGray" aria-pressed="${!!d.allGray}" ${S.build ? '' : 'disabled'}>${d.allGray ? 'Everything is gray' : 'Turn everything gray'}</button>
+    <button class="graybtn" id="allGray" aria-pressed="${!!d.allGray}" ${S.build ? '' : 'disabled'}>${d.allGray ? 'Every part is gray' : 'Make every part gray (pictures and parts list)'}</button>
     <div class="sub">${d.allGray ? 'One count for each shape. Prices and shopping lists are in light bluish gray too. Press it again to bring your colors back.' : 'Makes every element light bluish gray, so each shape has one total: all the 1x6 bricks, all the 1x6 plates, all the 1x6 tiles.'}</div>
     <button class="graybtn rainbowbtn" id="rainbow" aria-pressed="${!!d.rainbow}" ${S.build ? '' : 'disabled'}>${d.rainbow ? 'It\u2019s a rainbow' : 'Make it a rainbow'}</button>
     ${d.rainbow ? `<div class="chks col"><select id="rainbowWay" aria-label="Rainbow direction">${RAINBOW_WAYS.map(([v, l]) => `<option value="${v}" ${d.rainbow === v ? 'selected' : ''}>${l}</option>`).join('')}</select><label class="chk"><input type="checkbox" id="rainbowBlack" ${d.rainbowKeepBlack ? 'checked' : ''}>Keep black parts black</label></div>` : ''}
@@ -565,19 +587,23 @@ function renderAll() {
     const rbs = rbState();
     h.push(`<section class="card"><h3>Send</h3>
       <div class="btns col"><button data-act="toBL">🛒 Parts to a BrickLink wanted list</button>
-      <button data-act="toRB">🧱 Parts to a Rebrickable part list</button>
-      <button data-act="mocRB">📤 Put the instructions on Rebrickable</button></div>
-      <p class="sub">BrickLink: the list is copied and BrickLink's upload page opens; paste it there. Rebrickable part lists are made in your account directly${rbs.token ? ` (signed in as ${esc(rbs.user)})` : ' once you sign in under Settings'}. Rebrickable has no upload API for instructions, so the Rebrickable pack downloads and your MOCs page opens.</p></section>`);
+      <button data-act="toRB">🧱 Parts to a Rebrickable part list</button></div>
+      <p class="sub">BrickLink: the list is copied and BrickLink's upload page opens; paste it there. Rebrickable part lists are made in your account directly${rbs.token ? ` (signed in as ${esc(rbs.user)})` : ' once you sign in under Settings'}. To share the guide itself, use Rebrickable Pack at the bottom.</p></section>`);
   }
-  h.push(`<section class="card"><h3>AI (optional)</h3><label class="chk"><input type="checkbox" id="aiOnConvert" ${localStorage.getItem('ai.onConvert') === '1' ? 'checked' : ''}> Use AI when opening a new file</label>
-    <input id="aiNote" placeholder='What should AI fix? (optional, e.g. "shorter step text")'><div class="row"><button data-act="aiall">✨ Reword the whole guide with AI</button><button class="link" data-act="settings">AI settings…</button></div></section>`);
+  h.push(`<section class="card"><details class="more" data-keep="ai" ${S.kept.has('ai') ? 'open' : ''}><summary>✨ Improve the wording with AI (optional)</summary>
+    <p><b>What it does:</b> rewrites the step titles and the sentence under each step, so they are clearer.</p>
+    <p><b>What it never changes:</b> your model, parts, pictures and colors.</p>
+    <label>Tell it what you want (optional)<input id="aiNote" placeholder='e.g. "shorter sentences"'></label>
+    <button data-act="aiall">✨ Rewrite the step wording</button>
+    <label class="chk"><input type="checkbox" id="aiOnConvert" ${localStorage.getItem('ai.onConvert') === '1' ? 'checked' : ''}> Do this by itself for every new file</label>
+    <p class="sub">The guide is made without AI. This extra needs your own key from Gemini, OpenAI or Claude, and sends each step\u2019s picture and words to that company. <button class="link" data-act="settings">Add a key in Settings</button></p></details></section>`);
   h.push(`<section class="card"><div class="row"><h3>Steps (${d.steps.length})</h3>${S.build ? `<select id="restep"><option value="">Step size…</option>${Object.entries(STYLES).map(([k, s]) => `<option value="${k}">${s.name}: up to ${s.maxParts} pieces</option>`).join('')}</select>` : ''}</div>`);
   const pages = stepPages(d);
   d.steps.forEach((s, n) => {
     const pg = pages.find((p) => p.steps[0] === n);
     if (pg) h.push(pageRow(d, pg, n));
     h.push(`<div class="step"><div class="row"><span class="num">${s.number}</span><input data-s="${n}" data-k="title" value="${esc(s.title)}">${s.aiFixed ? '✨' : ''}
-      <select data-stepop="${n}"><option value="">⋯</option>${S.build ? '<option value="up">Move step up</option><option value="down">Move step down</option><option value="merge">Merge with next</option><option value="split">Split this step</option>' : ''}<optgroup label="Room on the page">${[['0', 'Automatic'], ['2', 'Large'], ['4', 'Full page']].map(([v, l]) => `<option value="room${v}">${roomOf(s) === +v ? '✓ ' : ''}${l}</option>`).join('')}</optgroup><option value="ai">Reword with AI</option><option value="remove">Delete step${S.build ? ' (parts join the step before)' : ''}</option></select></div>
+      <select data-stepop="${n}"><option value="">⋯</option>${S.build ? '<option value="up">Move step up</option><option value="down">Move step down</option><option value="merge">Merge with next</option><option value="split">Split this step</option>' : ''}<optgroup label="Room on the page">${[['0', 'Automatic'], ['2', 'Large'], ['4', 'Full page']].map(([v, l]) => `<option value="room${v}">${roomOf(s) === +v ? '✓ ' : ''}${l}</option>`).join('')}</optgroup><option value="ai">✨ Rewrite this step\u2019s wording with AI</option><option value="remove">Delete step${S.build ? ' (parts join the step before)' : ''}</option></select></div>
       <textarea data-s="${n}" data-k="text" rows="2">${esc(s.text)}</textarea>`);
     if (S.build) {
       const st = S.build.steps.find((x) => x.id === s.modelStep);
@@ -593,7 +619,7 @@ function renderAll() {
   side.innerHTML = h.join('');
   $('#exportBig').textContent = isPlain() ? '⬇ Export PDF…' : '⬇ Export CBS PDF…';
   $('#exportBig').classList.toggle('plain', isPlain());
-  $('#done').innerHTML = S.lastExport ? `✓ ${esc(S.lastExport)} saved to your downloads` : '';
+  $('#done').innerHTML = S.lastExport ? `✓ ${esc(S.lastExport)} saved to your downloads${S.lastExport === S.lastPack ? '<br><button class="link" data-act="rbMocs">Open my MOCs on Rebrickable to add it</button>' : ''}` : '';
 }
 
 document.addEventListener('input', (e) => {
@@ -606,11 +632,9 @@ document.addEventListener('input', (e) => {
 });
 document.addEventListener('change', (e) => {
   const t = e.target; if (!S.doc || S.busy) return;
-  if (t.dataset.b || t.id === 'bothNotes') {
+  if (t.dataset.b) {
     if (t.dataset.b === 'includeFinished' && $('#linkSub')) $('#linkSub').textContent = linkHint({ ...S.doc, includeFinished: t.checked });
-    for (const k of t.dataset.b ? [t.dataset.b] : ['sizeNote', 'colorNote']) S.doc[k] = t.checked;
-    const c = (q) => $(q), sz = c('[data-b="sizeNote"]'), co = c('[data-b="colorNote"]'), both = c('#bothNotes'); // the three follow each other
-    if (sz && co && both) { if (t === both) { sz.checked = t.checked; if (!co.disabled) co.checked = t.checked; } both.checked = sz.checked && co.checked; }
+    S.doc[t.dataset.b] = t.checked;
     saveRun(); schedulePreview();
   }
   if (t.id === 'anyway') { S.doc.buildAnyway = t.checked; saveRun(); }
@@ -664,7 +688,7 @@ document.addEventListener('click', (e) => {
     download(new Blob([rebrickableCSV(S.doc)], { type: 'text/csv' }), name);
     if (!rbState().token || !rbState().key) { status(`Saved ${name}. On Rebrickable\u2019s Part Lists page, click Import and choose that file (or sign in under Settings to make the list automatically).`); openExternal(RB_IMPORT); return; }
     busy(true); status('Sending the parts to Rebrickable…'); sendToRebrickable(S.doc).then((r) => { status(`Made a Rebrickable part list (#${r.id}) with ${r.count - r.failed.length} of ${r.count} lots` + (r.failed.length ? `; Rebrickable didn\u2019t know: ${r.failed.slice(0, 4).join(', ')}.` : '.')); openExternal(r.url); }).catch((e) => status(e.message)).finally(() => busy(false)); }
-  if (a === 'mocRB') { if (S.doc && !S.busy && okToExport('Rebrickable pack')) { exportRebrickable(); setTimeout(() => openExternal(RB_MOCS), 1500); } }
+  if (a === 'rbMocs') openExternal(RB_MOCS);
   if (a === 'rbSignIn') {
     const f = b.closest('form'); const key = f.querySelector('[name="rb.key"]').value.trim(), u = f.querySelector('#rbUser').value.trim(), pw = f.querySelector('#rbPass').value;
     rebrickableSignIn(key, u, pw).then(() => { f.querySelector('#rbPass').value = ''; f.querySelector('#rbStatus').textContent = `Signed in as ${u}.`; renderAll(); }).catch((e) => { f.querySelector('#rbStatus').textContent = e.message; });
@@ -707,16 +731,17 @@ function renderModels(p) {
 }
 models.onChange(renderModels);
 
+let leaveSettings = () => {};
 function openSettings(cloud = null) {
   const dlg = $('#settings');
   const get = (k, d = '') => localStorage.getItem(k) || d;
-  dlg.querySelector('form').innerHTML = `<h2>Settings</h2>
+  dlg.querySelector('form').innerHTML = `<div class="setTop"><button value="ok" class="setBack">← Back</button><h2>Settings</h2></div><p class="sub">Everything you change here is saved for you.</p>
     <h3>Steps per page</h3><select name="steps.perPage">${PER_PAGE_CHOICES.map(([v, l]) => `<option value="${v}" ${appStepsPerPage() === v ? 'selected' : ''}>${v ? l : 'Auto: up to 4 a page, spread evenly (default)'}</option>`).join('')}</select>
     ${S.doc && S.doc.stepsPerPage != null ? `<p class="sub"><b>The open guide has its own number (${esc(perPageLabel(stepsPerPage(S.doc)))}), so this won't change it.</b> To use this setting, choose From Settings under Steps per page in the guide.</p>` : ''}
     <p class="sub">Every guide uses this unless you pick a number for that guide (Guide → Steps per page). In Auto, a step with callouts or more than 8 kinds of parts gets a page of its own. About and a short parts list share a page, and Finished fills a free space after the last step. Pick 1 to keep every page separate.</p>
     <h3>Step size when opening a model</h3><select name="steps.style">${[['junior', 'Junior (4+): up to 3 pieces a step'], ['standard', 'Standard (8+): up to 8 pieces, 4 kinds'], ['expert', 'Expert (14+): up to 14 pieces, 6 kinds'], ['keep', 'Keep the designer’s steps']].map(([k, l]) => `<option value="${k}" ${get('steps.style', 'standard') === k ? 'selected' : ''}>${l}</option>`).join('')}</select>
     <h3>LDraw part library (for .ldr files)</h3><p class="sub">.io files carry their own part shapes. For .ldr, choose your LDraw folder (e.g. /Applications/Studio 2.0/ldraw). ${S.lib.hasFolder ? `Loaded: ${S.lib.folder.size} files.` : ''}</p><input type="file" id="ldrawFolder" webkitdirectory>
-    <h3>AI</h3><b>Try in this order</b><div id="aiOrder"></div>
+    <h3>AI for wording (optional)</h3><p class="sub">AI is only used to rewrite step titles and text, when you ask for it. Everything else works without it.</p><b>Try in this order</b><div id="aiOrder"></div>
     <p class="sub">One AI at a time: if one fails, the next one switched on is tried. Claude is used automatically when it's next in line; switch it off to never use it. Keys stay in this browser.</p>
     <label>Gemini API key<input type="password" name="ai.gemini" value="${esc(get('ai.gemini'))}"></label>
     <div class="row keylinks"><a href="${KEY_PAGES.gemini}" target="_blank" rel="noopener noreferrer">Get a Gemini key</a><button type="button" class="link" data-act="geminiFetch">Get my key from Google</button></div>
@@ -792,8 +817,12 @@ function openSettings(cloud = null) {
     localStorage.setItem(e.target.name, e.target.value);
     if (S.doc && S.doc.stepsPerPage == null) redrawNow();
   });
-  dlg.onclose = () => { for (const el of dlg.querySelectorAll('[name]')) localStorage.setItem(el.name, el.type === 'password' ? el.value.trim() : el.value); if (S.doc) { renderAll(); schedulePreview(); if (stepsPerPage(S.doc) !== perPageBefore) perPageStatus(); } models.refreshStale(); };
-  dlg.showModal();
+  // Saves as soon as Settings is left. The browser's own close event can come late, so it is only the last resort.
+  let left = false;
+  leaveSettings = () => { if (left) return; left = true; if (history.state?.settings) history.back(); for (const el of dlg.querySelectorAll('[name]')) localStorage.setItem(el.name, el.type === 'password' ? el.value.trim() : el.value); if (S.doc) { renderAll(); schedulePreview(); if (stepsPerPage(S.doc) !== perPageBefore) perPageStatus(); } models.refreshStale(); };
+  dlg.querySelector('form').onsubmit = () => leaveSettings(); dlg.onclose = () => { if (!dlg.open) leaveSettings(); };
+  if (!history.state?.settings && !document.body.classList.contains('touring')) history.pushState({ settings: true }, ''); // the phone's Back button closes Settings, not the app
+  dlg.showModal(); dlg.scrollTop = 0;
   // back from Google's page: carry on finding keys (or say why not)
   if (cloud?.token) findWith(null, Promise.resolve(cloud.token));
   else if (cloud?.error) cloudNote(cloud.error);
@@ -804,7 +833,6 @@ try { const t = takeKeyRedirect(); if (t) queueMicrotask(() => openSettings({ to
 $('#open').onclick = pickFile;
 $('#newProject').onclick = newProject;
 $('#fileInput').onchange = (e) => { const f = e.target.files[0]; if (f) openFile(f); e.target.value = ''; };
-$('#export').onclick = () => exportPDF();
 $('#exportBig').onclick = () => exportPDF();
 $('#exportPkg').onclick = async () => {
   if (!S.doc || S.busy) return;
@@ -831,13 +859,19 @@ async function exportRebrickable() {
   busy(true); status('Making the Rebrickable pack…');
   try {
     const { blob, name } = await rebrickablePack(S.doc, S.pics, S.pdfBytes, S.build ? S.file : null);
-    download(blob, name); S.lastExport = name; status(`Exported ${name} (instructions, parts lists, picture, README).`);
+    download(blob, name); S.lastExport = name; S.lastPack = name; status(`Exported ${name} (instructions, parts lists, picture, README).`);
   } catch (e) { console.error(e); status('Rebrickable export failed: ' + e.message); }
   busy(false); renderAll();
 }
 $('#exportRB').onclick = () => { if (S.doc && !S.busy && okToExport('Rebrickable pack')) exportRebrickable(); };
 $('#saveModel').onclick = () => saveToModel(false);
-$('#gear').onclick = openSettings;
+$('#gear').onclick = () => openSettings();
+// Ways out of Settings besides its buttons: the phone's Back button, and a tap outside it.
+addEventListener('popstate', () => { const d = $('#settings'); if (d.open && !history.state?.settings && !document.body.classList.contains('touring')) { leaveSettings(); d.close(); } });
+$('#settings').addEventListener('pointerdown', (e) => {
+  const d = e.currentTarget, r = d.getBoundingClientRect(); if (e.target !== d) return;
+  if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) { e.preventDefault(); leaveSettings(); d.close(); }
+});
 for (const ev of ['dragover', 'drop']) document.addEventListener(ev, async (e) => {
   e.preventDefault(); if (ev !== 'drop') return;
   const it = e.dataTransfer.items?.[0];
@@ -888,8 +922,13 @@ document.addEventListener('click', (e) => {
 });
 
 // the guided tutorial: the ? button; a first-time visitor gets a one-line pointer to it
-$('#tour').onclick = () => startTutorial({
+const tourApp = {
   hasGuide: () => !!S.doc,
-  openSample: async () => { const r = await fetch('assets/tutorial-tower.io'); await openFile(new File([await r.blob()], 'tutorial-tower.io')); },
-});
-if (!tutorialSeen() && !S.doc) status('New here? Press ? at the top for a short tutorial.');
+  guide: () => S.file, // changes when another file is opened
+  reveal: (el) => { if (el && innerWidth <= 800) { if (el.closest('#pages')) setView('preview'); else if (el.closest('aside')) setView('change'); } },
+  pickFile: () => pickFile(),
+  openSample: async () => { const r = await fetch('assets/tutorial-tower.io'); const f = new File([await r.blob()], 'Sample Tower.io'); localStorage.removeItem(runKey(f)); await openFile(f); } // always starts fresh, without the choices of the last lesson,
+};
+$('#tour').onclick = () => startTutorial(tourApp);
+$('#pages').addEventListener('click', (e) => { const go = e.target.closest('[data-go]'); if (!go) return; if (go.dataset.go !== 'sample') return $(`#${go.dataset.go}`).click();
+  if (S.busy) return; go.disabled = true; go.textContent = 'Opening it\u2026'; tourApp.openSample().catch((err) => { go.disabled = false; go.textContent = 'Open a sample file'; status(err.message); }); });

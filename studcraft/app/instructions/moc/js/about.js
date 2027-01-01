@@ -23,12 +23,12 @@ export const creditCover = (c) => {
 };
 /** The credits that have something to say, as facts for the About page. */
 export const creditSpecs = (d) => (d.credits || []).filter(creditValue).map((c) => ({ label: creditWord(c), value: creditValue(c) }));
-export const SKILL_LEVELS = ['Beginner', 'Intermediate', 'Advanced', 'Master'];
+export const SKILL_LEVELS = ['Beginner', 'Intermediate', 'Advanced', 'Expert', 'Master'];
 /** The skill level picked for this guide, if any: a label on the guide. */
 export const shownSkill = (d) => (SKILL_LEVELS.includes(d.skill) ? d.skill : null);
 export const skillLine = (d) => (shownSkill(d) ? `Skill level: ${shownSkill(d)}` : null);
 /** A level to suggest from the size of the build. Never printed unless it is picked. */
-export const suggestedSkill = (pieces) => SKILL_LEVELS[pieces < 60 ? 0 : pieces < 200 ? 1 : pieces < 500 ? 2 : 3];
+export const suggestedSkill = (pieces) => SKILL_LEVELS[pieces < 60 ? 0 : pieces < 200 ? 1 : pieces < 500 ? 2 : pieces < 1000 ? 3 : 4];
 /** The facts the About page prints larger: the credits, then the skill level. */
 export const bigSpecs = (d) => [...creditSpecs(d), ...linkSpecs(d), ...(shownSkill(d) ? [{ label: 'Skill level', value: shownSkill(d) }] : []), ...(shownTime(d) ? [{ label: 'Build time', value: shownTime(d) }] : [])];
 /** The build time typed for this guide, if any, in the user's words ("15 minutes"). */

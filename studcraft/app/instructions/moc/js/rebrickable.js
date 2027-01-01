@@ -6,7 +6,7 @@ import { aboutBlocks, creditCovers, creditLine, linkText, linkURL, linkWords, pr
 import { drawQR, linkSpot } from './qr.js';
 import { stepPages, cellBoxes, firstLines } from './steplayout.js';
 import { packModel } from './credit.js';
-import { embedPicture } from './pdfpics.js';
+import { embedPicture, pngBytes } from './pdfpics.js';
 import { sizeTips, swapLine } from './swaps.js';
 import { kidPages, renderKidPDF } from './kid.js';
 import { stampPages } from './edition.js';
@@ -230,12 +230,12 @@ export async function rebrickablePack(d, pics, srcBytes, modelFile) {
       const c = document.createElement('canvas'); c.width = 1350; c.height = 1080; const x = c.getContext('2d');
       x.fillStyle = '#fff'; x.fillRect(0, 0, 1350, 1080);
       const s = Math.min(1230 / src.width, 960 / src.height); x.drawImage(src, (1350 - src.width * s) / 2, (1080 - src.height * s) / 2, src.width * s, src.height * s);
-      zip.file(`${base}-screenshot-5x4.png`, await new Promise((r) => c.toBlob(r, 'image/png')));
+      zip.file(`${base}-screenshot-5x4.png`, pngBytes(c));
       files.push([`${base}-screenshot-5x4.png`, 'Main image (1350 x 1080, 5:4)']);
     }
   }
   const pieces = pieceCount(d), desc = shownAbout(d).filter((p) => !/outlined in gold/i.test(p)).join(' ');
-  const stop = new Set(['the', 'a', 'an', 'of', 'and', 'with', 'for', 'cbs']);
+  const stop = new Set(['the', 'a', 'an', 'of', 'and', 'with', 'for']);
   const tags = [...new Set([...(d.title.toLowerCase().match(/[a-z0-9]+/g) || []).filter((t) => t.length > 2 && !stop.has(t)), ...(d.series ? [d.series.toLowerCase()] : []), 'moc'])];
   const wdt = Math.max(...files.map((f) => f[0].length)) + 3;
   zip.file('README.txt', `${d.title} - v${major(d.version)}\n\nSuggested title: ${d.title}\nPieces: ${pieces}\n${creditLine(d) ? `Credits: ${creditLine(d)}\n` : ''}${skillLine(d) ? `${skillLine(d)}\n` : ''}${timeLine(d) ? `${timeLine(d)}\n` : ''}${linkURL(d) ? `Link: ${linkURL(d)}\n` : ''}\nSuggested description:\n${desc || `${d.title}, built from ${pieces} pieces in ${d.steps.length} steps.`}\n\nSuggested tags: ${tags.join(', ')}\n\nFiles\n` +

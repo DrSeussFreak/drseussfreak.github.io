@@ -21,7 +21,6 @@
   <button id="newProject" title="Start a new project">＋ New Project</button>
   <button id="open">📂 Open…</button>
   <button id="saveModel" hidden>Save Steps to Model</button>
-  <button id="export" class="gold">⬇ Export PDF</button>
   <button id="tour" title="Tutorial: learn the app step by step" aria-label="Tutorial">?</button>
   <button id="gear" title="Settings" aria-label="Settings">⚙︎</button>
 </header>
@@ -36,8 +35,10 @@
       <div id="done"></div>
     </footer>
   </aside>
-  <section id="pages"><div class="drop"><div>📄🧱</div><h2>Drop an instructions PDF or a Stud.io / LDraw model here</h2><p>It's rebuilt in the Central Brick Society style. Files stay on this device. AI is optional and can be added after a run.</p></div></section>
+  <section id="pages"><div class="drop"><div>📄🧱</div><h2>Open an instructions PDF, or a Stud.io or LDraw model</h2><p>It's rebuilt in the Central Brick Society style. Files stay on this device. No AI needed.</p><div class="dropGo"><button type="button" class="gold" data-go="open">Open my file</button><button type="button" data-go="sample">Open a sample file</button><button type="button" data-go="tour">Show me how it works</button></div></div></section>
 </main>
+<nav id="tabs" aria-label="What to show"><div id="tabStatus" aria-hidden="true"></div>
+  <button type="button" data-view="change">Change</button><button type="button" data-view="preview">Preview</button><button type="button" data-save class="gold">Save PDF</button></nav>
 <input type="file" id="fileInput" accept=".pdf,.io,.ldr,.mpd" hidden>
 <dialog id="whatsNew" aria-labelledby="wnTitle"></dialog>
 <dialog id="settings"><form method="dialog"></form></dialog>

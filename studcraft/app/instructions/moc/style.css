@@ -57,6 +57,8 @@ input, textarea, select { width: 100%; font: 14px Barlow, sans-serif; padding: 6
 #restep { width: auto; }
 a { color: var(--link); }
 dialog { background: var(--panel); color: var(--ink); border: none; border-radius: 12px; max-width: 520px; width: 92vw; padding: 18px; } dialog h2 { margin-top: 0; } dialog h3 { font-size: 13px; margin: 14px 0 4px; }
+.setTop { position: sticky; top: -18px; z-index: 2; display: flex; align-items: center; gap: 12px; margin: -18px -18px 8px; padding: 10px 18px; background: var(--panel, #fff); border-bottom: 1px solid var(--line, #ddd); }
+.setTop h2 { margin: 0; } .setBack { min-height: 44px; padding: 8px 18px; font-weight: 700; font-size: 16px; }
 dialog label { display: block; font-size: 12px; color: var(--muted); margin: 6px 0; }
 ul { margin: 0; padding-left: 18px; }
 #newProject { background: #2c3442; }
@@ -65,7 +67,7 @@ ul { margin: 0; padding-left: 18px; }
   aside { width: 100%; border-right: none; }
   #side { max-height: none; }
   #pages { padding: 10px; }
-  header .brand, header #export { display: none; }
+  header .brand { display: none; }
   header { gap: 6px; padding-left: 10px; padding-right: 10px; }
   header button { padding: 7px 9px; font-size: 12px; line-height: 1.15; }
   .bar { position: sticky; bottom: 0; }
@@ -82,9 +84,6 @@ body.moc button.gold { background: #BF2933; color: #fff; border-color: #9c1f28; 
 body.moc .logo { background: #fff; }
 body.moc header #newProject { background: rgba(255,255,255,.14); }
 .btns.col { display: grid; gap: 6px; } .btns.col button { text-align: left; }
-table.prices { width: 100%; border-collapse: collapse; font-size: 12px; margin: 6px 0; }
-table.prices td { padding: 3px 4px; border-top: 1px solid var(--line); vertical-align: top; }
-table.prices td:nth-child(n+2) { text-align: right; white-space: nowrap; }
 .report { margin: 8px 0; display: grid; gap: 4px; }
 .report .rrow { display: grid; grid-template-columns: 110px 1fr; gap: 6px; font-size: 12px; padding: 4px 6px; border-radius: 6px; background: var(--okrow); }
 .report .rrow.bad { background: var(--badrow); }
@@ -113,13 +112,48 @@ body.busy #whatsNew button { opacity: 1; pointer-events: auto; }
 :root[data-theme=dark] dialog { border: 1px solid var(--line); }
 :root[data-theme=dark] #whatsNew { border-top: 5px solid #BF2933; }
 
+/* links: each box has a line of its own, so there is room to type */
+.credit.links { flex-wrap: wrap; padding: 8px; border: 1px solid var(--line); border-radius: 8px; margin: 6px 0 2px; }
+.credit.links select { flex: 1 1 40%; width: auto; } .credit.links input { flex: 1 1 100%; width: 100%; }
+
+#tabs { display: none; } body.busy #tabs [data-view] { opacity: 1; pointer-events: auto; }
+
 /* the guided tutorial */
-#tutorial { position: fixed; inset: 0; z-index: 1000; }
-.tutShade { position: absolute; inset: 0; background: rgba(0, 0, 0, .55); }
-.tutRing { position: absolute; border-radius: 10px; box-shadow: 0 0 0 3px #ffd54a, 0 0 0 9999px rgba(0, 0, 0, .55); pointer-events: none; }
-.tutCard { position: absolute; width: min(360px, calc(100vw - 16px)); background: var(--panel); color: var(--ink); border-radius: 12px; padding: 14px 16px; box-shadow: 0 10px 40px rgba(0, 0, 0, .45); font-size: 14px; }
-.tutCard h2 { margin: 0 0 6px; } .tutCard p { margin: 6px 0 10px; line-height: 1.4; }
-.tutTopic { font-size: 11px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
-.tutRow { display: flex; align-items: center; gap: 6px; } .tutRow .spacer { flex: 1; }
+#tutorial { position: fixed; inset: 0; z-index: 1000; pointer-events: none; }
+.tutShade, .tutPane { position: absolute; background: rgba(0, 0, 0, .6); pointer-events: auto; } .tutShade { inset: 0; }
+.tutRing { position: absolute; border-radius: 10px; box-shadow: 0 0 0 4px #ffd54a; pointer-events: auto; } .tutRing.open { pointer-events: none; }
+.tutCard { position: absolute; width: min(380px, calc(100vw - 16px)); background: var(--panel, #fff); color: var(--ink); border-radius: 14px; padding: 14px 18px 16px; box-shadow: 0 10px 40px rgba(0, 0, 0, .45); font-size: 16px; line-height: 1.4; pointer-events: auto; }
+.tutCard h2 { margin: 4px 0; font: 800 24px/1.15 "Barlow Condensed", sans-serif; } .tutCard p { margin: 4px 0 12px; }
+.tutTop { display: flex; align-items: center; gap: 4px; color: var(--muted); font-size: 14px; } .tutTop span { flex: 1; } .tutTop button { font-size: 14px; min-height: 40px; padding: 4px 8px; }
+.tutRow { display: grid; grid-template-columns: 1fr 2fr; gap: 10px; } .tutRow button, .tutMenu button { min-height: 44px; font-size: 16px; }
 .tutMenu { left: 50%; top: 50%; transform: translate(-50%, -50%); max-height: calc(100vh - 24px); overflow: auto; }
-.tutMenu button { display: block; width: 100%; margin: 6px 0; text-align: left; } .tutMenu button.gold, .tutMenu button.link { text-align: center; }
+.tutMenu button { display: block; width: 100%; margin: 8px 0; text-align: left; } .tutMenu button.gold, .tutMenu button.link { text-align: center; }
+.tutDo { font-weight: 600; padding: 10px 12px; border-radius: 10px; background: rgba(255, 213, 74, .3); } .tutDo::before { content: '👉 '; } .tutDo.good { background: rgba(60, 170, 100, .25); } .tutDo.good::before { content: '✅ '; }
+.tutSample { width: 100%; min-height: 48px; margin: 0 0 10px; font-size: 17px; font-weight: 600; }
+.tutDo.nudge { animation: tut-nudge .45s; } .tutPulse { box-shadow: 0 0 0 4px #ffd54a; } @keyframes tut-nudge { 25%, 75% { transform: translateX(-8px); } 50% { transform: translateX(8px); } }
+body.busy #tutorial button:not(:disabled) { opacity: 1; pointer-events: auto; }
+.dropGo { display: grid; gap: 10px; max-width: 320px; margin: 18px auto 0; } .dropGo button { min-height: 48px; font-size: 16px; }
+@media (max-width: 800px) {
+  .tutCard:not(.tutMenu) { left: 0; right: 0; bottom: 0; width: auto; border-radius: 18px 18px 0 0; padding-bottom: max(16px, env(safe-area-inset-bottom)); font-size: 18px; }
+  .tutCard h2 { font-size: 28px; } .tutRow button, .tutMenu button { min-height: 52px; font-size: 18px; } .tutTop, .tutTop button { font-size: 16px; }
+  .tutMenu { width: calc(100vw - 24px); font-size: 18px; }
+  body.touring .bar { position: static; }
+  main:has(.drop) .bar > :not(#status), main:has(.drop) .bar:has(#status:empty) { display: none; }
+  .drop { font-size: 17px; }
+  #side:has(> .empty) { display: none; }
+  /* text and controls large enough to read and tap on a phone */
+  #side, #status, #done { font-size: 16px; } #side .sub, #side label, #side .row, #side .lot { font-size: 15px; }
+  #side input:not([type=checkbox]):not([type=radio]), #side select, #side textarea { font-size: 16px; min-height: 44px; } #side button { font-size: 15px; min-height: 42px; }
+  #side input[type=checkbox], #side input[type=radio] { width: 22px; height: 22px; flex: none; }
+  header button { min-height: 42px; }
+  .bar { position: static; }
+  /* Change, Preview and Save PDF, always in reach */
+  body:not(:has(.drop)) #tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; position: fixed; left: 0; right: 0; bottom: 0; z-index: 50; padding: 8px 10px max(8px, env(safe-area-inset-bottom)); background: var(--bar, #fafafa); border-top: 1px solid var(--line); }
+  #tabs button { min-height: 50px; font-size: 16px; padding: 6px; } #tabs [aria-pressed=true] { border: 2px solid var(--ink); }
+  #tabStatus { grid-column: 1 / -1; font-size: 14px; color: var(--muted); line-height: 1.3; max-height: 4em; overflow: auto; } #tabStatus:empty { display: none; }
+  main:not(:has(.drop)) { padding-bottom: 130px; } body:not(:has(.drop)) #status { display: none; }
+  body[data-view=change]:not(:has(.drop)) #pages, body[data-view=preview]:not(:has(.drop)) aside { display: none; }
+}
+
+details.more { margin: 8px 0; }
+details.more > summary { cursor: pointer; font-weight: 600; padding: 8px 0; }

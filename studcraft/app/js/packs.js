@@ -12,7 +12,7 @@ export const packName = (title) => `${String(title).replace(/[\\/:*?"<>|\p{Cc}]+
 const KEY = 'studcraft_steps_per_page';
 
 /** The words of the instruction apps (instructions/cbs/js/about.js); a test compares them. */
-export const CREDIT_WORDS = ['Made by', 'Perfected by', 'Modified by'], SKILL_LEVELS = ['Beginner', 'Intermediate', 'Advanced', 'Master'];
+export const CREDIT_WORDS = ['Made by', 'Perfected by', 'Modified by'], SKILL_LEVELS = ['Beginner', 'Intermediate', 'Advanced', 'Expert', 'Master'];
 export const CREDIT_KINDS = [['member', 'One of our members'], ['staff', 'Staff'], ['custom', 'Custom'], ['other', 'Someone else']];
 const MAX_CREDITS = 7, MAX_TEXT = 60, MAX_LINK = 400, LONGEST_CODE = 213;
 /** What is wrong with a link, by the rules of the instruction apps (linkProblem in about.js; a test compares them). '' when it is fine or empty. */
