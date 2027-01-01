@@ -1,10 +1,11 @@
 // The kid-friendly guide: steps of a few pieces, one a page or a few side by side, big pictures, very short sentences, a star to colour in.
 // The same pages are drawn by Sources/KidGuide.swift on the Mac.
-import { kidWords, swapLine } from './swaps.js?v=20261231171503';
-import { colorBanner, colorHeading, colorLabel, ideaRGB, isIdea } from './guide.js?v=20261231171503';
-import { embedPicture } from './pdfpics.js?v=20261231171503';
-import { creditLine, creditSpecs, noteParas, skillLine, timeLine } from './about.js?v=20261231171503';
-import { kidGroups } from './steplayout.js?v=20261231171503';
+import { kidWords, swapLine } from './swaps.js?v=20261231203524';
+import { colorBanner, colorHeading, colorLabel, ideaRGB, isIdea } from './guide.js?v=20261231203524';
+import { embedPicture } from './pdfpics.js?v=20261231203524';
+import { creditLine, creditSpecs, linkURL, linkWords, noteParas, skillLine, timeLine } from './about.js?v=20261231203524';
+import { drawQR } from './qr.js?v=20261231203524';
+import { kidGroups } from './steplayout.js?v=20261231203524';
 const { PDFDocument, rgb } = window.PDFLib;
 
 const W = 792, H = 612, PARTS = 12;
@@ -209,7 +210,11 @@ export async function renderKidPDF(d, pics, srcBytes, theme) {
     begin(tint(COLORS[1])); title('You did it!', 40, 20, 712, 66, C[0]);
     text(d.finishedTagline || 'High five! Show everyone what you made.', 90, 104, 612, 18, INK, { center: true, maxH: 26 });
     box(186, 142, 420, 328, 22, WHITE, YELLOW, 5); await pic(d.hero, 204, 156, 384, 300);
-    for (const [k, [x, y, r]] of [[100, 200, 40], [66, 310, 28], [120, 402, 34], [692, 200, 40], [726, 310, 28], [672, 402, 34]].entries()) star(x, y, r, YELLOW, C[k % 5], 3);
+    for (const [k, [x, y, r]] of [[100, 200, 40], [66, 310, 28], [120, 402, 34], [692, 200, 40], [726, 310, 28], [672, 402, 34]].entries()) if (k < 3 || !linkURL(d)) star(x, y, r, YELLOW, C[k % 5], 3);
+    if (linkURL(d)) { // in place of the stars on the right
+      box(628, 216, 136, 180, 14, WHITE, YELLOW, 3); drawQR(pdf, page, linkURL(d), 644, 232, 104, rgb(0, 0, 0));
+      text(linkWords(d), 636, 346, 120, 13, INK, { center: true, maxH: 40 });
+    }
     text('Super Builder:', 96, 500, 160, 19); box(246, 520, 260, 2, 1, INK); text('Date:', 524, 500, 70, 19); box(582, 520, 116, 2, 1, INK);
     if (theme.smallPrint) text(theme.smallPrint, 96, 556, 600, 5.6, MUTED, { center: true });
     bricks();

@@ -1,13 +1,14 @@
 // Builds the guide (doc) from a model, and draws it as a CBS-branded PDF (US Letter landscape),
 // matching CBS-Button-Build-v1.0.pdf.
-import { rainbowPainter } from './rainbow.js?v=20261231171503';
-import { key, color, partNumber } from './ldraw.js?v=20261231171503';
-import { Renderer3D } from './render3d.js?v=20261231171503';
-import { stepPages, cellBoxes, firstLines, sharedFront, readLayout } from './steplayout.js?v=20261231171503';
-import { embedPicture } from './pdfpics.js?v=20261231171503';
-import { commonSwap, findSwaps, showsSwaps, sizeTips, swapLine } from './swaps.js?v=20261231171503';
-import { renderKidPDF } from './kid.js?v=20261231171503';
-import { aboutBlocks, bigSpecs, creditCovers, shownAbout, shownSpecs, skillLine, timeLine } from './about.js?v=20261231171503';
+import { rainbowPainter } from './rainbow.js?v=20261231203524';
+import { key, color, partNumber } from './ldraw.js?v=20261231203524';
+import { Renderer3D } from './render3d.js?v=20261231203524';
+import { stepPages, cellBoxes, firstLines, sharedFront, readLayout } from './steplayout.js?v=20261231203524';
+import { embedPicture } from './pdfpics.js?v=20261231203524';
+import { commonSwap, findSwaps, showsSwaps, sizeTips, swapLine } from './swaps.js?v=20261231203524';
+import { renderKidPDF } from './kid.js?v=20261231203524';
+import { aboutBlocks, bigSpecs, creditCovers, shownAbout, linkText, linkURL, linkWords, shownSpecs, skillLine, timeLine } from './about.js?v=20261231203524';
+import { drawQR } from './qr.js?v=20261231203524';
 
 const { PDFDocument, rgb } = window.PDFLib;
 
@@ -503,10 +504,18 @@ export async function renderPDF(d, pics, sourcePdfBytes = null) {
   // Finished in the free slot after the last step
   const finishedTile = async (b) => {
     round(b.x, b.y, b.w, b.h, 8, C.white, C.line, 0.7);
-    text('FINISHED', b.x + 12, b.y + 11, b.w - 24, F.display, 22, C.ink); fill(b.x + 12, b.y + 37, 40, 3, C.gold);
-    const th = text(d.finishedTagline || 'Nice work. Time to show it off.', b.x + 12, b.y + 46, b.w > 600 ? 230 : b.w - 24, F.text, 8, C.muted, { maxLines: 2 });
+    const url = linkURL(d), wide = b.w > 600, q = !url ? 0 : wide ? Math.min(96, b.h - 120) : Math.max(44, Math.min(76, b.h * 0.28, (b.w - 24) * 0.42));
+    const tw = wide ? 230 : url ? b.w - 36 - q : b.w - 24; // in a narrow slot the code sits at the top right, beside the words
+    text('FINISHED', b.x + 12, b.y + 11, tw, F.display, tw < 84 ? 15 : 22, C.ink); fill(b.x + 12, b.y + 37, 40, 3, C.gold);
+    const th = text(d.finishedTagline || 'Nice work. Time to show it off.', b.x + 12, b.y + 46, tw, F.text, 8, C.muted, { maxLines: 2 });
+    let top = 54 + th;
+    if (url) {
+      if (wide) drawQR(pdf, page, url, b.x + 12, b.y + top + 6, q, C.ink); else drawQR(pdf, page, url, b.x + b.w - 12 - q, b.y + 12, q, C.ink);
+      top += text(linkWords(d), b.x + 12, b.y + (wide ? top + q + 14 : top - 4), tw, F.bold, 8, C.ink, { maxLines: 2 });
+      top = Math.max(top, q + 22);
+    }
     if (b.w > 600) await picture(d.hero, b.x + 258, b.y + 12, b.w - 270, b.h - 24);
-    else await picture(d.hero, b.x + 12, b.y + 54 + th, b.w - 24, b.h - 66 - th);
+    else await picture(d.hero, b.x + 12, b.y + top, b.w - 24, b.h - 12 - top);
   };
   const layout = stepPages(d);
   for (const pg of layout) {
@@ -524,7 +533,12 @@ export async function renderPDF(d, pics, sourcePdfBytes = null) {
   // finished + back
   if (d.includeFinished && !layout.some((p) => p.finished)) {
     begin(); heading('Finished', d.finishedTagline || 'Nice work. Time to show it off.');
-    await picture(d.hero, 40, 100, 716, 445);
+    await picture(d.hero, 40, 100, linkURL(d) ? 580 : 716, 445);
+    if (linkURL(d)) {
+      drawQR(pdf, page, linkURL(d), 644, 392, 112, C.ink);
+      const th = text(linkWords(d), 630, 514, 140, F.bold, 9.5, C.ink, { align: 'center', maxLines: 2 });
+      if (linkText(d).length <= 36) text(linkText(d), 630, 516 + th, 140, F.text, 6.4, C.muted, { align: 'center', maxLines: 1 });
+    }
     text(`${brand.org}  ·  ${brand.address}  ·  ${brand.tagline.toLowerCase()}`, 40, 557, 716, F.text, 6.4, C.muted, { align: 'center' });
     footer();
   }

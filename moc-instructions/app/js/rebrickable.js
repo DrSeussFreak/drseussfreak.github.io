@@ -1,13 +1,14 @@
 // The Rebrickable upload pack (same shape as the Mac app and the hand-made Rebrickable/v1 folders):
 // plain instructions PDF, Rebrickable CSV, BrickLink wanted list, 5:4 picture, README, model copy.
-import { colorBanner, colorHeading, colorLabel, ideaRGB, isIdea } from './guide.js?v=20261231171503';
-import { pieceCount } from './guide.js?v=20261231171503';
-import { aboutBlocks, creditCovers, creditLine, shownAbout, skillLine, timeLine } from './about.js?v=20261231171503';
-import { stepPages, cellBoxes, firstLines } from './steplayout.js?v=20261231171503';
-import { packModel } from './credit.js?v=20261231171503';
-import { embedPicture } from './pdfpics.js?v=20261231171503';
-import { sizeTips, swapLine } from './swaps.js?v=20261231171503';
-import { kidPages, renderKidPDF } from './kid.js?v=20261231171503';
+import { colorBanner, colorHeading, colorLabel, ideaRGB, isIdea } from './guide.js?v=20261231203524';
+import { pieceCount } from './guide.js?v=20261231203524';
+import { aboutBlocks, creditCovers, creditLine, linkText, linkURL, linkWords, shownAbout, skillLine, timeLine } from './about.js?v=20261231203524';
+import { drawQR } from './qr.js?v=20261231203524';
+import { stepPages, cellBoxes, firstLines } from './steplayout.js?v=20261231203524';
+import { packModel } from './credit.js?v=20261231203524';
+import { embedPicture } from './pdfpics.js?v=20261231203524';
+import { sizeTips, swapLine } from './swaps.js?v=20261231203524';
+import { kidPages, renderKidPDF } from './kid.js?v=20261231203524';
 
 const { PDFDocument, StandardFonts, rgb } = window.PDFLib;
 const W = 792, H = 612;
@@ -167,10 +168,18 @@ export async function renderRebrickablePDF(d, pics, srcBytes) {
   };
   const finishedTile = async (b) => {   // Finished in the free slot after the last step
     box(b.x, b.y, b.w, b.h, 8);
-    text('Finished', b.x + 12, b.y + 12, b.w - 24, B, 18, INK);
-    const th = text(d.finishedTagline || 'Nice work.', b.x + 12, b.y + 36, b.w > 600 ? 230 : b.w - 24, F, 9, MUTED, { max: 2 });
+    const url = linkURL(d), wide = b.w > 600, q = !url ? 0 : wide ? Math.min(96, b.h - 120) : Math.max(44, Math.min(76, b.h * 0.28, (b.w - 24) * 0.42));
+    const tw = wide ? 230 : url ? b.w - 36 - q : b.w - 24; // in a narrow slot the code sits at the top right, beside the words
+    text('Finished', b.x + 12, b.y + 12, tw, B, tw < 84 ? 13 : 18, INK);
+    const th = text(d.finishedTagline || 'Nice work.', b.x + 12, b.y + 36, tw, F, 9, MUTED, { max: 2 });
+    let top = 44 + th;
+    if (url) {
+      if (wide) drawQR(pdf, page, url, b.x + 12, b.y + top + 6, q, INK); else drawQR(pdf, page, url, b.x + b.w - 12 - q, b.y + 12, q, INK);
+      top += text(linkWords(d), b.x + 12, b.y + (wide ? top + q + 14 : top - 4), tw, B, 8, INK, { max: 2 });
+      top = Math.max(top, q + 22);
+    }
     if (b.w > 600) await pic(d.hero, b.x + 258, b.y + 12, b.w - 270, b.h - 24);
-    else await pic(d.hero, b.x + 12, b.y + 44 + th, b.w - 24, b.h - 56 - th);
+    else await pic(d.hero, b.x + 12, b.y + top, b.w - 24, b.h - 12 - top);
   };
   const layout = stepPages(d);
   for (const pg of layout) {
@@ -184,7 +193,14 @@ export async function renderRebrickablePDF(d, pics, srcBytes) {
   }
   const last = d.steps.length ? d.steps[d.steps.length - 1].number : 0;
   for (const p of d.infoPages.filter((x) => x.afterStep > last)) await info(p);
-  if (d.includeFinished && !layout.some((p) => p.finished)) { begin(); text('Finished', 40, 34, 500, B, 20, INK); text(d.finishedTagline || 'Nice work.', 40, 60, 700, F, 9, MUTED); await pic(d.hero, 40, 90, 712, 480); end(); }
+  if (d.includeFinished && !layout.some((p) => p.finished)) { begin(); text('Finished', 40, 34, 500, B, 20, INK); text(d.finishedTagline || 'Nice work.', 40, 60, 700, F, 9, MUTED); await pic(d.hero, 40, 90, linkURL(d) ? 576 : 712, 480);
+    if (linkURL(d)) {
+      const center = (s, y, f, size, c) => text(s, 626 + Math.max(0, (140 - f.widthOfTextAtSize(s, size)) / 2), y, 140, f, size, c, { max: 2 });
+      drawQR(pdf, page, linkURL(d), 640, 400, 112, INK);
+      const th = center(linkWords(d), 522, B, 10, INK);
+      if (linkText(d).length <= 36) center(linkText(d), 525 + th, F, 6.6, MUTED);
+    }
+    end(); }
   return pdf.save();
 }
 
@@ -220,7 +236,7 @@ export async function rebrickablePack(d, pics, srcBytes, modelFile) {
   const stop = new Set(['the', 'a', 'an', 'of', 'and', 'with', 'for', 'cbs']);
   const tags = [...new Set([...(d.title.toLowerCase().match(/[a-z0-9]+/g) || []).filter((t) => t.length > 2 && !stop.has(t)), ...(d.series ? [d.series.toLowerCase()] : []), 'moc'])];
   const wdt = Math.max(...files.map((f) => f[0].length)) + 3;
-  zip.file('README.txt', `${d.title} - v${major(d.version)}\n\nSuggested title: ${d.title}\nPieces: ${pieces}\n${creditLine(d) ? `Credits: ${creditLine(d)}\n` : ''}${skillLine(d) ? `${skillLine(d)}\n` : ''}${timeLine(d) ? `${timeLine(d)}\n` : ''}\nSuggested description:\n${desc || `${d.title}, built from ${pieces} pieces in ${d.steps.length} steps.`}\n\nSuggested tags: ${tags.join(', ')}\n\nFiles\n` +
+  zip.file('README.txt', `${d.title} - v${major(d.version)}\n\nSuggested title: ${d.title}\nPieces: ${pieces}\n${creditLine(d) ? `Credits: ${creditLine(d)}\n` : ''}${skillLine(d) ? `${skillLine(d)}\n` : ''}${timeLine(d) ? `${timeLine(d)}\n` : ''}${linkURL(d) ? `Link: ${linkURL(d)}\n` : ''}\nSuggested description:\n${desc || `${d.title}, built from ${pieces} pieces in ${d.steps.length} steps.`}\n\nSuggested tags: ${tags.join(', ')}\n\nFiles\n` +
     files.map(([n, t]) => `- ${n.padEnd(wdt)}${t}`).join('\n') + '\n\nLEGO(R) is a trademark of the LEGO Group, which does not sponsor, authorize, or endorse this model.\n');
   return { blob: await zip.generateAsync({ type: 'blob', compression: 'DEFLATE' }), name: `${base}-rebrickable.zip` };
 }

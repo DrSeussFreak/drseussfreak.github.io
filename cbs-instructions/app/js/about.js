@@ -1,4 +1,5 @@
 // What the About page says beyond the model's own facts: who the build is by, and the other notes.
+import { QR_LONGEST } from './qr.js?v=20261231203524';
 export const MEMBER_WORDS = 'one of our members', STAFF_WORDS = 'one of our staff';
 export const CREDIT_WORDS = ['Made by', 'Perfected by', 'Modified by'];
 /** Who a credit can be for. Older guides have only member true/false. */
@@ -32,6 +33,19 @@ export const suggestedSkill = (pieces) => SKILL_LEVELS[pieces < 60 ? 0 : pieces 
 export const bigSpecs = (d) => [...creditSpecs(d), ...(shownSkill(d) ? [{ label: 'Skill level', value: shownSkill(d) }] : []), ...(shownTime(d) ? [{ label: 'Build time', value: shownTime(d) }] : [])];
 /** The build time typed for this guide, if any, in the user's words ("15 minutes"). */
 export const shownTime = (d) => String(d.buildTime || '').trim() || null;
+const trimmed = (v) => String(v || '').trim();
+const fullLink = (d) => { const t = trimmed(d.link); return /^https?:\/\//i.test(t) ? t : `https://${t}`; };
+/** What is wrong with the guide's link, in words for the user. Null when it is fine or empty. */
+export function linkProblem(d) {
+  if (!trimmed(d.link)) return null;
+  if (!/^https?:\/\/[^\s/?#:@]+\.[^\s/?#:@]+(:[0-9]+)?([/?#]\S*)?$/i.test(fullLink(d))) return 'Not printed: this is not a web address.';
+  return new TextEncoder().encode(fullLink(d)).length > QR_LONGEST ? 'Not printed: this address is too long for a code that scans well.' : null;
+}
+/** The link typed for this guide with https:// added when it has neither, or null when it can't be printed. */
+export const linkURL = (d) => (trimmed(d.link) && !linkProblem(d) ? fullLink(d) : null);
+/** The link as it is printed: without https://, www. and a last slash. */
+export const linkText = (d) => (linkURL(d) || '').replace(/^https?:\/\/(www\.)?|\/$/gi, '');
+export const linkWords = (d) => trimmed(d.linkWords) || 'Scan for more';
 export const timeLine = (d) => (shownTime(d) ? `Build time: ${shownTime(d)}` : null);
 /** A build time to suggest: about 12 seconds a piece, in steps of 5 minutes. Never printed unless it is typed. */
 export function suggestedTime(pieces) {
