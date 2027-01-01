@@ -14,7 +14,13 @@ const KEY = 'studcraft_steps_per_page';
 /** The words of the instruction apps (instructions/cbs/js/about.js); a test compares them. */
 export const CREDIT_WORDS = ['Made by', 'Perfected by', 'Modified by'], SKILL_LEVELS = ['Beginner', 'Intermediate', 'Advanced', 'Master'];
 export const CREDIT_KINDS = [['member', 'One of our members'], ['staff', 'Staff'], ['custom', 'Custom'], ['other', 'Someone else']];
-const MAX_CREDITS = 7, MAX_TEXT = 60;
+const MAX_CREDITS = 7, MAX_TEXT = 60, MAX_LINK = 400, LONGEST_CODE = 213;
+/** What is wrong with a link, by the rules of the instruction apps (linkProblem in about.js; a test compares them). '' when it is fine or empty. */
+export function linkProblem(link) {
+  const t = link.trim(), full = /^https?:\/\//i.test(t) ? t : `https://${t}`; if (!t) return '';
+  if (!/^https?:\/\/[^\s/?#:@]+\.[^\s/?#:@]+(:[0-9]+)?([/?#]\S*)?$/i.test(full)) return 'Not printed: this is not a web address.';
+  return new TextEncoder().encode(full).length > LONGEST_CODE ? 'Not printed: this address is too long for a code that scans well.' : '';
+}
 
 export function createPacks({ box, el, notify, needResult, saveName, mosaic, title }) {
   // For each app its frame, and how far it is: nothing, { making: 'what it is doing' } or { pages, page, own, perPage, choices }.
@@ -41,8 +47,9 @@ export function createPacks({ box, el, notify, needResult, saveName, mosaic, tit
   const gray = look('gray', 'packGray'), kid = look('kid', 'packKid'), rainbow = look('rainbow', 'packRainbow'), black = look('black', 'packRainbowBlack');
   const way = el('select', { id: 'packRainbowWay', onchange: () => { states[view].way = way.value; call(view, 'rainbowWay', way.value); } });
   const wayLabel = el('label', {}, 'Direction', way), blackLabel = el('label', { class: 'pack-look' }, black, 'Keep black parts black');
-  /** Credits and skill level, for both packs: each mosaic's own, by its title, for as long as the page is open. */
-  const labels = new Map(), card = () => labels.get(title()) ?? { skill: '', credits: [] }, said = () => JSON.stringify(card());
+  /** Credits and details, for both packs: each mosaic's own, by its title, for as long as the page is open. */
+  const labels = new Map(), card = () => labels.get(title()) ?? { skill: '', credits: [], time: '', ticks: false, link: '', linkWords: '' }, said = () => { const l = card(); return JSON.stringify({ ...l, time: l.time.trim(), link: l.link.trim(), linkWords: l.linkWords.trim() }); };
+  const filled = () => { const l = card(); return Boolean(l.skill || l.credits.length || l.time || l.ticks || l.link); };
   const setCard = (l) => { labels.set(title(), l); for (const a of Object.keys(frames)) call(a, 'label', said()); };
   const menu = (all, now, name, onpick) => { const m = el('select', { 'aria-label': name }, ...all.map(([v, text]) => el('option', { value: v }, text))); m.value = now; m.onchange = () => onpick(m.value); return m; };
   const credits = el('div', { class: 'pack-credits', id: 'packCredits' });
@@ -50,8 +57,13 @@ export function createPacks({ box, el, notify, needResult, saveName, mosaic, tit
     const l = card(), set = (i, change) => setCard({ ...card(), credits: card().credits.map((c, n) => (n === i ? { ...c, ...change } : c)) });
     const text = (c, i, k, hint) => { const t = el('input', { type: 'text', maxlength: String(MAX_TEXT), placeholder: hint, 'aria-label': hint }); t.value = c[k]; t.oninput = () => set(i, { [k]: t.value }); t.dataset.credit = k; return t; };
     const skill = menu([['', 'None'], ...SKILL_LEVELS.map((x) => [x, x])], l.skill, 'Skill level', (v) => setCard({ ...card(), skill: v })); skill.id = 'packSkill';
+    const line = (id, k, hint, max, after) => { const t = el('input', { id, type: 'text', maxlength: String(max), placeholder: hint, 'aria-label': hint }); t.value = l[k]; t.oninput = () => { setCard({ ...card(), [k]: t.value }); after?.(); }; return t; };
+    const time = line('packTime', 'time', 'e.g. 45 minutes', MAX_TEXT), ticks = el('input', { id: 'packTicks', type: 'checkbox' }); ticks.checked = l.ticks; ticks.onchange = () => setCard({ ...card(), ticks: ticks.checked });
+    const words = line('packLinkWords', 'linkWords', 'Scan for more', MAX_TEXT), wordsRow = el('label', {}, 'Words by the code', words), linkHint = el('p', { class: 'hint', id: 'packLinkHint', role: 'status' });
+    const check = () => { const now = card().link; linkHint.textContent = linkProblem(now) || 'Printed as a QR code beside the finished model.'; wordsRow.hidden = !now.trim(); };
+    const link = line('packLink', 'link', 'e.g. a video of the build', MAX_LINK, check); check();
     const add = button('Add a credit', () => { setCard({ ...card(), credits: [...card().credits, { word: CREDIT_WORDS[0], who: 'member', role: '', name: '' }] }); drawCard(); credits.querySelector('.pack-credit:last-of-type input')?.focus(); }); add.id = 'packAddCredit'; add.hidden = l.credits.length >= MAX_CREDITS;
-    credits.replaceChildren(el('strong', { text: 'Credits and skill level' }), el('p', { class: 'hint', text: 'Printed on the cover and the About page of both packs, for this mosaic only.' }), el('label', {}, 'Skill level', skill),
+    credits.replaceChildren(el('strong', { text: 'Credits and details' }), el('p', { class: 'hint', text: 'Printed in both packs, for this mosaic only.' }), el('label', {}, 'Skill level', skill), el('label', {}, 'Build time', time), el('label', {}, ticks, 'Boxes to tick off on the parts list'), el('label', {}, 'Link', link), linkHint, wordsRow,
       ...l.credits.map((c, i) => el('div', { class: 'pack-credit' }, menu(CREDIT_WORDS.map((x) => [x, x]), c.word, 'What they did', (v) => set(i, { word: v })), menu(CREDIT_KINDS, c.who, 'Who', (v) => { set(i, { who: v }); drawCard(); }),
         c.who === 'custom' && text(c, i, 'role', 'Their title, e.g. our founder'), text(c, i, 'name', c.who === 'other' ? 'Name' : 'Name (optional)'), button('Remove', () => { setCard({ ...card(), credits: card().credits.filter((_, n) => n !== i) }); drawCard(); }))), add);
   }
@@ -87,7 +99,7 @@ export function createPacks({ box, el, notify, needResult, saveName, mosaic, tit
     wait[app] = setTimeout(() => failed(app, 'Check your connection.'), 60000);
     const hear = (what, ...w) => {
       if (frames[app] !== f) return; const s = states[app];
-      if (what === 'ready') { clearTimeout(wait[app]); level = m.level || ''; call(app, 'level', level); readPerPage(); if (perPage) call(app, 'perPage', perPage); if (m.notes) call(app, 'notes', m.notes); if (card().skill || card().credits.length) call(app, 'label', said()); call(app, 'open', packName(m.title), m.ldraw); }
+      if (what === 'ready') { clearTimeout(wait[app]); level = m.level || ''; call(app, 'level', level); readPerPage(); if (perPage) call(app, 'perPage', perPage); if (m.notes) call(app, 'notes', m.notes); if (filled()) call(app, 'label', said()); call(app, 'open', packName(m.title), m.ldraw); }
       else if (what === 'progress') { if (s.making !== undefined) s.making = w[0]; if (exporting?.app === app) exporting.says = w[0]; }
       else if (what === 'opened') { states[app] = { pages: Number(w[1]), page: 1, own: 'none' }; if (exporting?.app === app) call(app, 'press', PACKS[app].press); }
       else if (what === 'page') Object.assign(s, { page: Number(w[0]), pages: Number(w[1]), own: w[2] });

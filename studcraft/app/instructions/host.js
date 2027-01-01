@@ -30,7 +30,8 @@
     await idle();
   }
 
-  // Who the build is by and how hard it is, as typed in StudCraft: { skill, credits: [{ word, who, role, name }] }. They go into the guide the way
+  // Who the build is by and how hard it is, as typed in StudCraft: { skill, credits: [{ word, who, role, name }] }, and the build time,
+  // boxes to tick off and link with its words: { time, ticks, link, linkWords }. They go into the guide the way
   // the app's own Credits lines and Skill level menu put them there.
   let label = null;
   async function putLabel() {
@@ -38,6 +39,7 @@
     const { setCreditKind } = await import(new URL('js/about.js', document.baseURI));
     const credits = (label.credits || []).map((c) => { const x = { word: c.word, name: c.name, role: c.role }; setCreditKind(x, c.who); return x; });
     if (credits.length) d.credits = credits; else delete d.credits;
+    for (const [k, v] of [['buildTime', label.time], ['partTicks', label.ticks], ['link', label.link], ['linkWords', label.linkWords]]) if (v) d[k] = v; else delete d[k];
     app().renderAll(); const menu = $('[data-f="skill"]'); menu.value = label.skill || ''; menu.dispatchEvent(new Event('input', { bubbles: true }));
   }
 
@@ -173,7 +175,7 @@
     level: (code) => { lvl = LEVELS[code] || null; },
     /** Builder's notes as set in StudCraft: 'size', 'color', 'both' or 'none'. Before open. */
     notes: (code) => { notes = ['size', 'color', 'both', 'none'].includes(code) ? code : null; },
-    /** Credits and skill level, as JSON (see putLabel). Before open, or any time after it. */
+    /** Credits and details, as JSON (see putLabel). Before open, or any time after it. */
     label: (json) => { label = JSON.parse(json); if (made) then(putLabel); },
     /** Makes the pages from a mosaic's LDraw text, once for each time the page starts. [name] is the file's name, and the title on the cover. */
     open: (name, ldraw) => then(() => make(name, ldraw)),
