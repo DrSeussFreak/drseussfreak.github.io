@@ -15,9 +15,9 @@
     document.documentElement.dataset.theme = t === 'auto' ? (dark() ? 'dark' : 'light') : t; B?.setTheme?.(t); };
   m.addEventListener('change', window.applyTheme); window.applyTheme(); })();
 </script>
-<link rel="stylesheet" href="style.css?v=20270101133926">
-<script src="vendor/pdf-lib.min.js?v=20270101133926"></script>
-<script src="vendor/jszip.min.js?v=20270101133926"></script>
+<link rel="stylesheet" href="style.css?v=20270101135125">
+<script src="vendor/pdf-lib.min.js?v=20270101135125"></script>
+<script src="vendor/jszip.min.js?v=20270101135125"></script>
 </head>
 <body class="moc">
 <header>
@@ -41,11 +41,11 @@
       <div id="done"></div>
     </footer>
   </aside>
-  <section id="pages"><div class="drop"><div>📄🧱</div><h2>Drop an instructions PDF or a Stud.io / LDraw model here</h2><p>It's rebuilt as a clean, Rebrickable-ready guide. Files stay on this device. AI is optional and can be added after a run.</p></div></section>
+  <section id="pages"><div class="drop"><div>📄🧱</div><h2>Open an instructions PDF, or a Stud.io or LDraw model</h2><p>It's rebuilt as a clean, Rebrickable-ready guide. Files stay on this device. AI is optional and can be added after a run.</p><div class="dropGo"><button type="button" class="gold" data-go="open">Open a file</button><button type="button" data-go="tour">Show me how it works</button></div></div></section>
 </main>
 <input type="file" id="fileInput" accept=".pdf,.io,.ldr,.mpd" hidden>
 <dialog id="whatsNew" aria-labelledby="wnTitle"></dialog>
 <dialog id="settings"><form method="dialog"></form></dialog>
-<script type="module" src="js/app.js?v=20270101133926"></script>
+<script type="module" src="js/app.js?v=20270101135125"></script>
 </body>
 </html>

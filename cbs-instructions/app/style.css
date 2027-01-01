@@ -101,12 +101,29 @@ body.busy #whatsNew button { opacity: 1; pointer-events: auto; }
 .credit select { flex: 0 0 auto; width: auto; }
 .credit input { flex: 1 1 140px; min-width: 0; }
 /* the guided tutorial */
-#tutorial { position: fixed; inset: 0; z-index: 1000; }
-.tutShade { position: absolute; inset: 0; background: rgba(0, 0, 0, .55); }
-.tutRing { position: absolute; border-radius: 10px; box-shadow: 0 0 0 3px #ffd54a, 0 0 0 9999px rgba(0, 0, 0, .55); pointer-events: none; }
-.tutCard { position: absolute; width: min(360px, calc(100vw - 16px)); background: var(--panel); color: var(--ink); border-radius: 12px; padding: 14px 16px; box-shadow: 0 10px 40px rgba(0, 0, 0, .45); font-size: 14px; }
-.tutCard h2 { margin: 0 0 6px; } .tutCard p { margin: 6px 0 10px; line-height: 1.4; }
-.tutTopic { font-size: 11px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
-.tutRow { display: flex; align-items: center; gap: 6px; } .tutRow .spacer { flex: 1; }
+#tutorial { position: fixed; inset: 0; z-index: 1000; pointer-events: none; }
+.tutShade, .tutPane { position: absolute; background: rgba(0, 0, 0, .6); pointer-events: auto; } .tutShade { inset: 0; }
+.tutRing { position: absolute; border-radius: 10px; box-shadow: 0 0 0 4px #ffd54a; pointer-events: auto; } .tutRing.open { pointer-events: none; }
+.tutCard { position: absolute; width: min(380px, calc(100vw - 16px)); background: var(--panel, #fff); color: var(--ink); border-radius: 14px; padding: 14px 18px 16px; box-shadow: 0 10px 40px rgba(0, 0, 0, .45); font-size: 16px; line-height: 1.4; pointer-events: auto; }
+.tutCard h2 { margin: 4px 0; font: 800 24px/1.15 "Barlow Condensed", sans-serif; } .tutCard p { margin: 4px 0 12px; } .tutWhen { color: var(--muted); }
+.tutTop { display: flex; align-items: center; gap: 4px; color: var(--muted); font-size: 14px; } .tutTop span { flex: 1; } .tutTop button { font-size: 14px; min-height: 40px; padding: 4px 8px; }
+.tutRow { display: grid; grid-template-columns: 1fr 2fr; gap: 10px; } .tutRow button, .tutMenu button { min-height: 44px; font-size: 16px; }
 .tutMenu { left: 50%; top: 50%; transform: translate(-50%, -50%); max-height: calc(100vh - 24px); overflow: auto; }
-.tutMenu button { display: block; width: 100%; margin: 6px 0; text-align: left; } .tutMenu button.gold, .tutMenu button.link { text-align: center; }
+.tutMenu button { display: block; width: 100%; margin: 8px 0; text-align: left; } .tutMenu button.gold, .tutMenu button.link { text-align: center; }
+body.busy #tutorial button:not(:disabled) { opacity: 1; pointer-events: auto; }
+.dropGo { display: grid; gap: 10px; max-width: 320px; margin: 18px auto 0; } .dropGo button { min-height: 48px; font-size: 16px; }
+@media (max-width: 800px) {
+  .tutCard:not(.tutMenu) { left: 0; right: 0; bottom: 0; width: auto; border-radius: 18px 18px 0 0; padding-bottom: max(16px, env(safe-area-inset-bottom)); font-size: 18px; }
+  .tutCard h2 { font-size: 28px; } .tutRow button, .tutMenu button { min-height: 52px; font-size: 18px; } .tutTop, .tutTop button { font-size: 16px; }
+  .tutMenu { width: calc(100vw - 24px); font-size: 18px; }
+  body.touring .bar { position: static; }
+  main:has(.drop) .bar > :not(#status), main:has(.drop) .bar:has(#status:empty) { display: none; }
+  .drop { font-size: 17px; }
+  #side:has(> .empty) { display: none; }
+  /* text and controls large enough to read and tap on a phone */
+  #side, #status, #done { font-size: 16px; } #side .sub, #side label, #side .row, #side .lot { font-size: 15px; }
+  #side input:not([type=checkbox]):not([type=radio]), #side select, #side textarea { font-size: 16px; min-height: 44px; } #side button { font-size: 15px; min-height: 42px; }
+  #side input[type=checkbox], #side input[type=radio] { width: 22px; height: 22px; flex: none; }
+  header button { min-height: 42px; }
+  .bar { bottom: -104px; } /* only the main export stays on screen; the others are at the end of the panel */
+}

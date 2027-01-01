@@ -1,24 +1,24 @@
 // CBS Instructions — web app. Everything runs in this browser; files never leave the device.
-import { showAfterUpdate, showAllUpdates } from './whatsnew.js?v=20270101133926';
-import { PER_PAGE_CHOICES, ARRANGE, perPageLabel, stepsPerPage, KID_CHOICES, kidPerPage, appStepsPerPage, stepPages, setPageSteps, setRoom, roomOf, layoutText, readLayout } from './steplayout.js?v=20270101133926';
-import { loadColors, Library, key } from './ldraw.js?v=20270101133926';
-import { ModelBuild, STYLES } from './model.js?v=20270101133926';
-import { ANY_COLORS, colorLabel, colorLine, Pictures, docFromModel, renderPDF, fileName, piecesLabel, pieceCount } from './guide.js?v=20270101133926';
-import { docFromPDF, pagePNG, loadPDF } from './pdfin.js?v=20270101133926';
-import { RAINBOW_WAYS, bestRainbow, rainbowLabel } from './rainbow.js?v=20270101133926';
-import { saveModel } from './writer.js?v=20270101133926';
-import { sendToBrickLink, sendToRebrickable, rebrickableSignIn, rebrickableSignOut, rebrickableForgetKey, rbState, openExternal, RB_MOCS, brickLinkXML, rebrickableCSV, RB_IMPORT } from './share.js?v=20270101133926';
-import { hasSizeTips } from './swaps.js?v=20270101133926';
-import { fullCheck, loadElements, report as checkReport, whyUnchecked } from './buildcheck.js?v=20270101133926';
+import { showAfterUpdate, showAllUpdates } from './whatsnew.js?v=20270101135125';
+import { PER_PAGE_CHOICES, ARRANGE, perPageLabel, stepsPerPage, KID_CHOICES, kidPerPage, appStepsPerPage, stepPages, setPageSteps, setRoom, roomOf, layoutText, readLayout } from './steplayout.js?v=20270101135125';
+import { loadColors, Library, key } from './ldraw.js?v=20270101135125';
+import { ModelBuild, STYLES } from './model.js?v=20270101135125';
+import { ANY_COLORS, colorLabel, colorLine, Pictures, docFromModel, renderPDF, fileName, piecesLabel, pieceCount } from './guide.js?v=20270101135125';
+import { docFromPDF, pagePNG, loadPDF } from './pdfin.js?v=20270101135125';
+import { RAINBOW_WAYS, bestRainbow, rainbowLabel } from './rainbow.js?v=20270101135125';
+import { saveModel } from './writer.js?v=20270101135125';
+import { sendToBrickLink, sendToRebrickable, rebrickableSignIn, rebrickableSignOut, rebrickableForgetKey, rbState, openExternal, RB_MOCS, brickLinkXML, rebrickableCSV, RB_IMPORT } from './share.js?v=20270101135125';
+import { hasSizeTips } from './swaps.js?v=20270101135125';
+import { fullCheck, loadElements, report as checkReport, whyUnchecked } from './buildcheck.js?v=20270101135125';
 const isPlain = () => !!S.doc?.plain;
 const guidePDF = (d) => (isPlain() ? renderRebrickablePDF(d, S.pics, S.pdfBytes) : renderPDF(d, S.pics, S.pdfBytes));
 const guideName = (d) => (d.kid ? `${rbSlug(d.title)}-v${rbMajor(d.version)}-kids.pdf` : isPlain() ? `${rbSlug(d.title)}-v${rbMajor(d.version)}-instructions.pdf` : fileName(d));
-import { rebrickablePack, renderRebrickablePDF, cbsPackage, slug as rbSlug, major as rbMajor } from './rebrickable.js?v=20270101133926';
-import { createModelCatalog, title as modelTitle } from './modellists.js?v=20270101133926';
-import { KEY_PAGES, bearerGet, cloudKeyToken, createKeyFinder, takeKeyRedirect } from './geminikey.js?v=20270101133926';
-import { createPriceChecker, renderGoogleButton, TrackerAuthError, PRICE_SOURCE, DEFAULT_TRACKER_URL, CBS_WEB_CLIENT_ID } from './pricecheck.js?v=20270101133926';
-import { CREDIT_WORDS, CREDIT_KINDS, SKILL_LEVELS, creditKind, creditWord, linkProblem, linkURL, setCreditKind, shownSkill, shownTime, suggestedSkill, suggestedTime, LINK_WORDS, LINK_KINDS, linkKind, linkWord, rowURL, rowProblem, rowTitle } from './about.js?v=20270101133926';
-import { startTutorial, tutorialSeen } from './tutorial.js?v=20270101133926';
+import { rebrickablePack, renderRebrickablePDF, cbsPackage, slug as rbSlug, major as rbMajor } from './rebrickable.js?v=20270101135125';
+import { createModelCatalog, title as modelTitle } from './modellists.js?v=20270101135125';
+import { KEY_PAGES, bearerGet, cloudKeyToken, createKeyFinder, takeKeyRedirect } from './geminikey.js?v=20270101135125';
+import { createPriceChecker, renderGoogleButton, TrackerAuthError, PRICE_SOURCE, DEFAULT_TRACKER_URL, CBS_WEB_CLIENT_ID } from './pricecheck.js?v=20270101135125';
+import { CREDIT_WORDS, CREDIT_KINDS, SKILL_LEVELS, creditKind, creditWord, linkProblem, linkURL, setCreditKind, shownSkill, shownTime, suggestedSkill, suggestedTime, LINK_WORDS, LINK_KINDS, linkKind, linkWord, rowURL, rowProblem, rowTitle } from './about.js?v=20270101135125';
+import { startTutorial } from './tutorial.js?v=20270101135125';
 
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -186,7 +186,7 @@ async function pickFile() {
 }
 
 // ---------- new project ----------
-const DROP = '<div class="drop"><div>📄🧱</div><h2>Drop an instructions PDF or a Stud.io / LDraw model here</h2><p>' + 'It\u2019s rebuilt in the Central Brick Society style.' + ' Files stay on this device. AI is optional and can be added after a run.</p></div>';
+const DROP = '<div class="drop"><div>📄🧱</div><h2>Open an instructions PDF, or a Stud.io or LDraw model</h2><p>' + 'It\u2019s rebuilt in the Central Brick Society style.' + ' Files stay on this device. AI is optional and can be added after a run.</p><div class="dropGo"><button type="button" class="gold" data-go="open">Open a file</button><button type="button" data-go="tour">Show me how it works</button></div></div>';
 function newProject() {
   if (S.busy) return;
   if (S.dirty && !confirm('Your step changes aren\u2019t saved into the model file yet. Start a new project anyway?')) return;
@@ -892,4 +892,4 @@ $('#tour').onclick = () => startTutorial({
   hasGuide: () => !!S.doc,
   openSample: async () => { const r = await fetch('assets/tutorial-tower.io'); await openFile(new File([await r.blob()], 'tutorial-tower.io')); },
 });
-if (!tutorialSeen() && !S.doc) status('New here? Press ? at the top for a short tutorial.');
+$('#pages').addEventListener('click', (e) => { const go = e.target.closest('[data-go]'); if (go) $(`#${go.dataset.go}`).click(); });

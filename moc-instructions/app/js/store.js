@@ -1,6 +1,6 @@
 // Buying and upgrading a license from inside the app. The store (store/worker.js) takes the payment in the browser
 // and the app picks the key up by itself. After that the key is checked on the device, with no internet.
-import { LICENSE } from './license.js?v=20270101133926';
+import { LICENSE } from './license.js?v=20270101135125';
 
 export const hasStore = (lic = LICENSE) => !!lic.store;
 export const dollars = (cents) => `$${(cents / 100).toFixed(2)}`;
