@@ -79,9 +79,6 @@ ul { margin: 0; padding-left: 18px; }
 .seg { display: flex; gap: 12px; margin-bottom: 6px; } .seg label { display: flex; align-items: center; gap: 6px; color: var(--ink); font-size: 13px; margin: 0; } .seg input { width: auto; }
 button.gold.plain { background: #BF2933; color: #fff; border-color: #9c1f28; }
 .btns.col { display: grid; gap: 6px; } .btns.col button { text-align: left; }
-table.prices { width: 100%; border-collapse: collapse; font-size: 12px; margin: 6px 0; }
-table.prices td { padding: 3px 4px; border-top: 1px solid var(--line); vertical-align: top; }
-table.prices td:nth-child(n+2) { text-align: right; white-space: nowrap; }
 .report { margin: 8px 0; display: grid; gap: 4px; }
 .report .rrow { display: grid; grid-template-columns: 110px 1fr; gap: 6px; font-size: 12px; padding: 4px 6px; border-radius: 6px; background: #f3f6f2; }
 .report .rrow.bad { background: #fff4e5; }

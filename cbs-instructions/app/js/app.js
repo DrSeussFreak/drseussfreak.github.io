@@ -1,24 +1,23 @@
 // CBS Instructions — web app. Everything runs in this browser; files never leave the device.
-import { showAfterUpdate, showAllUpdates } from './whatsnew.js?v=20270101151118';
-import { PER_PAGE_CHOICES, ARRANGE, perPageLabel, stepsPerPage, KID_CHOICES, kidPerPage, appStepsPerPage, stepPages, setPageSteps, setRoom, roomOf, layoutText, readLayout } from './steplayout.js?v=20270101151118';
-import { loadColors, Library, key } from './ldraw.js?v=20270101151118';
-import { ModelBuild, STYLES } from './model.js?v=20270101151118';
-import { ANY_COLORS, colorLabel, colorLine, Pictures, docFromModel, renderPDF, fileName, piecesLabel, pieceCount } from './guide.js?v=20270101151118';
-import { docFromPDF, pagePNG, loadPDF } from './pdfin.js?v=20270101151118';
-import { RAINBOW_WAYS, bestRainbow, rainbowLabel } from './rainbow.js?v=20270101151118';
-import { saveModel } from './writer.js?v=20270101151118';
-import { sendToBrickLink, sendToRebrickable, rebrickableSignIn, rebrickableSignOut, rebrickableForgetKey, rbState, openExternal, RB_MOCS, brickLinkXML, rebrickableCSV, RB_IMPORT } from './share.js?v=20270101151118';
-import { hasSizeTips } from './swaps.js?v=20270101151118';
-import { fullCheck, loadElements, report as checkReport, whyUnchecked } from './buildcheck.js?v=20270101151118';
+import { showAfterUpdate, showAllUpdates } from './whatsnew.js?v=20270101160247';
+import { PER_PAGE_CHOICES, ARRANGE, perPageLabel, stepsPerPage, KID_CHOICES, kidPerPage, appStepsPerPage, stepPages, setPageSteps, setRoom, roomOf, layoutText, readLayout } from './steplayout.js?v=20270101160247';
+import { loadColors, Library, key } from './ldraw.js?v=20270101160247';
+import { ModelBuild, STYLES } from './model.js?v=20270101160247';
+import { ANY_COLORS, colorLabel, colorLine, Pictures, docFromModel, renderPDF, fileName, piecesLabel, pieceCount } from './guide.js?v=20270101160247';
+import { docFromPDF, pagePNG, loadPDF } from './pdfin.js?v=20270101160247';
+import { RAINBOW_WAYS, bestRainbow, rainbowLabel } from './rainbow.js?v=20270101160247';
+import { saveModel } from './writer.js?v=20270101160247';
+import { sendToBrickLink, sendToRebrickable, rebrickableSignIn, rebrickableSignOut, rebrickableForgetKey, rbState, openExternal, RB_MOCS, brickLinkXML, rebrickableCSV, RB_IMPORT } from './share.js?v=20270101160247';
+import { hasSizeTips } from './swaps.js?v=20270101160247';
+import { fullCheck, loadElements, report as checkReport, whyUnchecked } from './buildcheck.js?v=20270101160247';
 const isPlain = () => !!S.doc?.plain;
 const guidePDF = (d) => (isPlain() ? renderRebrickablePDF(d, S.pics, S.pdfBytes) : renderPDF(d, S.pics, S.pdfBytes));
 const guideName = (d) => (d.kid ? `${rbSlug(d.title)}-v${rbMajor(d.version)}-kids.pdf` : isPlain() ? `${rbSlug(d.title)}-v${rbMajor(d.version)}-instructions.pdf` : fileName(d));
-import { rebrickablePack, renderRebrickablePDF, cbsPackage, slug as rbSlug, major as rbMajor } from './rebrickable.js?v=20270101151118';
-import { createModelCatalog, title as modelTitle } from './modellists.js?v=20270101151118';
-import { KEY_PAGES, bearerGet, cloudKeyToken, createKeyFinder, takeKeyRedirect } from './geminikey.js?v=20270101151118';
-import { createPriceChecker, renderGoogleButton, TrackerAuthError, PRICE_SOURCE, DEFAULT_TRACKER_URL, CBS_WEB_CLIENT_ID } from './pricecheck.js?v=20270101151118';
-import { CREDIT_WORDS, CREDIT_KINDS, SKILL_LEVELS, creditKind, creditWord, linkProblem, linkURL, setCreditKind, shownSkill, shownTime, suggestedSkill, suggestedTime, LINK_WORDS, LINK_KINDS, linkKind, linkWord, rowURL, rowProblem, rowTitle } from './about.js?v=20270101151118';
-import { startTutorial } from './tutorial.js?v=20270101151118';
+import { rebrickablePack, renderRebrickablePDF, cbsPackage, slug as rbSlug, major as rbMajor } from './rebrickable.js?v=20270101160247';
+import { createModelCatalog, title as modelTitle } from './modellists.js?v=20270101160247';
+import { KEY_PAGES, bearerGet, cloudKeyToken, createKeyFinder, takeKeyRedirect } from './geminikey.js?v=20270101160247';
+import { CREDIT_WORDS, CREDIT_KINDS, SKILL_LEVELS, creditKind, creditWord, linkProblem, linkURL, setCreditKind, shownSkill, shownTime, suggestedSkill, suggestedTime, LINK_WORDS, LINK_KINDS, linkKind, linkWord, rowURL, rowProblem, rowTitle } from './about.js?v=20270101160247';
+import { startTutorial } from './tutorial.js?v=20270101160247';
 
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -40,45 +39,9 @@ function setView(v, top = false) {
 }
 $('#tabs')?.addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.view) setView(b.dataset.view); else $('#exportBig').click(); });
 
-// ---------- live prices (Brick Checker), CBS edition only ----------
-const checker = createPriceChecker({ storage: localStorage });
-if (!checker.state().url) { try { checker.setUrl(DEFAULT_TRACKER_URL); } catch { /* fine */ } }
-const money = (n) => '$' + n.toFixed(2);
-const priceLots = (d) => [...d.parts, ...d.extraParts].filter((p) => !/not lego/i.test(p.note || ''));
-const priceKey = (p) => (p.blColor != null ? `${p.blNumber || p.number}:${p.blColor}` : null);
 S.kept = new Set(); // the fold-out parts that are open
 document.addEventListener('toggle', (e) => { const k = e.target.dataset?.keep; if (k) e.target.open ? S.kept.add(k) : S.kept.delete(k); }, true);
-S.prices = null; // { prices: {key: usd}, failed: [keys], at }
-
-/** A Google identity token: Android signs in natively (WebViews can't show Google's button); elsewhere Google's button. */
-function googleIdToken(host) {
-  if (window.AndroidBridge?.googleSignIn) {
-    return new Promise((resolve, reject) => {
-      window.__cbsGoogle = (tok, err) => (tok ? resolve(tok) : reject(new Error(err || 'Google sign-in did not finish.')));
-      window.AndroidBridge.googleSignIn(CBS_WEB_CLIENT_ID);
-    });
-  }
-  return renderGoogleButton(host, CBS_WEB_CLIENT_ID);
-}
-
-async function connectChecker(form) {
-  const st = form.querySelector('#pcStatus'), host = form.querySelector('#pcButton');
-  try {
-    checker.setUrl(form.querySelector('#pcUrl').value);
-    st.textContent = 'Checking Brick Checker…';
-    const conf = await checker.config();
-    if (!conf.signIn) throw new Error("This Brick Checker isn't set up for Google sign-in.");
-    st.textContent = window.AndroidBridge?.googleSignIn ? 'Choose your Google account…' : 'Sign in with Google below to finish connecting.';
-    const tok = await googleIdToken(host);
-    host.replaceChildren();
-    await checker.signIn(tok);
-    st.textContent = `Connected${checker.state().email ? ' as ' + checker.state().email : ''}.`;
-    renderAll();
-  } catch (e) {
-    host.replaceChildren();
-    st.textContent = e instanceof TrackerAuthError ? `Brick Checker refused this sign-in (${e.message}).` : e.message;
-  }
-}
+try { for (const k of ['cbs.priceCache', 'cbs.priceChecker']) localStorage.removeItem(k); } catch { /* fine */ } // left by versions before 1.25.7, which showed prices
 
 /** "Check the build": studs and connections, colours, part numbers and steps, with a short report. */
 async function runFullCheck() {
@@ -94,45 +57,6 @@ async function runFullCheck() {
   busy(false); renderAll();
 }
 
-async function checkPrices() {
-  const d = S.doc; if (!d) return;
-  if (!checker.state().connected) { status('Connect Brick Checker in Settings (⚙︎) first.'); openSettings(); return; }
-  const keys = [...new Set(priceLots(d).map(priceKey).filter(Boolean))];
-  if (!keys.length) { status('These parts have no BrickLink colours to price. Prices work for models opened from .io / .ldr files.'); return; }
-  busy(true);
-  try {
-    const r = await checker.prices(keys, (n, t) => status(`Getting live prices… ${n} of ${t}`));
-    S.prices = { ...r, at: Date.now() };
-    const t = priceTotals(d);
-    status(`Parts cost about ${money(t.total)} on BrickLink (${t.priced} of ${t.lots} lots priced). ${PRICE_SOURCE}.`);
-  } catch (e) {
-    status(e instanceof TrackerAuthError ? 'Brick Checker needs you to sign in again (Settings).' : e.message);
-  } finally { busy(false); renderAll(); }
-}
-
-function priceTotals(d) {
-  const P = S.prices?.prices || {}; let total = 0, priced = 0, pieces = 0; const rows = [], missing = [];
-  for (const p of priceLots(d)) {
-    const k = priceKey(p), u = k ? P[k] : undefined;
-    if (u) { total += u * p.qty; priced++; pieces += p.qty; rows.push({ p, u, sum: u * p.qty }); } else missing.push(p);
-  }
-  rows.sort((a, b) => b.sum - a.sum);
-  return { total, priced, pieces, lots: priceLots(d).length, rows, missing };
-}
-
-function priceCard(d) {
-  const st = checker.state();
-  const h = [`<section class="card"><h3>Parts cost</h3>`];
-  if (S.prices) {
-    const t = priceTotals(d);
-    h.push(`<p><b style="font-size:1.4em">${money(t.total)}</b> <span class="sub">on BrickLink, ${t.priced} of ${t.lots} lots</span></p>
-      <details><summary>Price per lot</summary><table class="prices">${t.rows.map((r) => `<tr><td>${r.p.qty}x ${esc(r.p.name)}<div class="sub">${esc(r.p.color || '')}</div></td><td>${money(r.u)}</td><td><b>${money(r.sum)}</b></td></tr>`).join('')}</table>
-      ${t.missing.length ? `<p class="sub">No recent sales (not in the total): ${t.missing.slice(0, 8).map((p) => esc(`${p.blNumber || p.number} ${p.color || ''}`)).join(', ')}${t.missing.length > 8 ? '…' : ''}</p>` : ''}</details>
-      <p class="sub">${PRICE_SOURCE}. Prices are kept for a day.</p>`);
-  } else h.push(`<p class="sub">${st.connected ? `Live BrickLink prices from Brick Checker${st.email ? ` (${esc(st.email)})` : ''}.` : 'Connect Brick Checker in Settings to see what the parts cost.'}</p>`);
-  h.push(`<div class="row"><button data-act="prices">💲 ${S.prices ? 'Check again' : 'Check prices'}</button>${st.connected ? '' : '<button class="link" data-act="settings">Connect…</button>'}</div></section>`);
-  return h.join('');
-}
 function busy(on) { S.busy = on; document.body.classList.toggle('busy', on); }
 const runKey = (f = S.file) => f ? `cbs.run.${f.name}.${f.size}` : null;
 const linkHint = (d) => linkProblem(d) || (!linkURL(d) ? 'Prints a QR code that builders can scan.' : d.includeFinished ? 'Printed as a QR code where the finished model is shown.' : 'Not printed: turn on the Finished page below.');
@@ -151,7 +75,6 @@ function restoreInto(d, old) {
 
 // ---------- opening ----------
 async function openFile(file, handle = null) {
-  S.prices = null;
   // a fresh library per file: shapes missing from the last model must not count against this one
   const folder = S.lib.folder; S.lib = new Library(); S.lib.folder = folder;
   S.file = file; S.handle = handle; S.pics = new Pictures(); S.dirty = false; S.lastExport = null;
@@ -529,7 +452,6 @@ function renderAll() {
   const h = [];
   h.push(`<section class="card"><div class="row"><div><b>${esc(S.file.name)}</b><div class="sub">${S.build ? `Model · ${pieceCount(d)} pieces` : 'PDF'}${d.usedAI ? ' · wording by ' + esc(d.usedAI) : ''}</div></div>
     <button data-act="startover">Start over</button></div></section>`);
-  if (d.parts.length) h.push(priceCard(d));
   if (S.build) {
     const why = whyUnchecked(S.build);
     h.push(`<section class="card"><h3>${why ? '⚠️ Build not checked' : errors.length ? `⚠️ ${errors.length} build problem${errors.length === 1 ? '' : 's'}` : issues.length ? '✅ Buildable, with notes' : '✅ Every part locks onto studs'}</h3>`);
@@ -576,12 +498,12 @@ function renderAll() {
     <div class="chks"><label class="chk"><input type="checkbox" data-b="sizeNote" ${d.sizeNote && tips ? 'checked' : ''} ${tips ? '' : 'disabled'}>Size</label><label class="chk"><input type="checkbox" data-b="colorNote" ${d.colorNote || d.oneColor ? 'checked' : ''} ${d.oneColor ? 'disabled' : ''}>Color</label></div>
     <div class="sub">${tips ? 'Size: tips where two shorter pieces work just as well, and where the full length matters. Color: a bold banner that any colors will do.' : 'Color: a bold banner that any colors will do. ' + (!S.build ? 'Size tips need a Stud.io or LDraw model.' : whyUnchecked(S.build) ? 'No size tips: this model’s connections couldn’t be checked.' : 'This model has no easy size swaps.')}</div>
     <div class="chks col"><label class="chk"><input type="checkbox" id="oneColor" ${d.oneColor ? 'checked' : ''} ${S.build ? '' : 'disabled'}>Gray pictures only (my real colors stay in the parts list)</label></div>
-    <div class="sub">${!S.build ? 'Gray needs a Stud.io or LDraw model: a PDF\u2019s pictures can\u2019t be recolored.' : d.oneColor ? 'The banner is included, and the model\u2019s own colors become ideas. Prices and shopping lists keep the real colors.' : 'Every color keeps its own count. Includes the banner.'}</div>
+    <div class="sub">${!S.build ? 'Gray needs a Stud.io or LDraw model: a PDF\u2019s pictures can\u2019t be recolored.' : d.oneColor ? 'The banner is included, and the model\u2019s own colors become ideas. Shopping lists keep the real colors.' : 'Every color keeps its own count. Includes the banner.'}</div>
     <button class="graybtn" id="allGray" aria-pressed="${!!d.allGray}" ${S.build ? '' : 'disabled'}>${d.allGray ? 'Every part is gray' : 'Make every part gray (pictures and parts list)'}</button>
-    <div class="sub">${d.allGray ? 'One count for each shape. Prices and shopping lists are in light bluish gray too. Press it again to bring your colors back.' : 'Makes every element light bluish gray, so each shape has one total: all the 1x6 bricks, all the 1x6 plates, all the 1x6 tiles.'}</div>
+    <div class="sub">${d.allGray ? 'One count for each shape. Shopping lists are in light bluish gray too. Press it again to bring your colors back.' : 'Makes every element light bluish gray, so each shape has one total: all the 1x6 bricks, all the 1x6 plates, all the 1x6 tiles.'}</div>
     <button class="graybtn rainbowbtn" id="rainbow" aria-pressed="${!!d.rainbow}" ${S.build ? '' : 'disabled'}>${d.rainbow ? 'It\u2019s a rainbow' : 'Make it a rainbow'}</button>
     ${d.rainbow ? `<div class="chks col"><select id="rainbowWay" aria-label="Rainbow direction">${RAINBOW_WAYS.map(([v, l]) => `<option value="${v}" ${d.rainbow === v ? 'selected' : ''}>${l}</option>`).join('')}</select><label class="chk"><input type="checkbox" id="rainbowBlack" ${d.rainbowKeepBlack ? 'checked' : ''}>Keep black parts black</label></div>` : ''}
-    <div class="sub">${d.rainbow ? 'Red, orange, yellow, green, blue and dark purple, by where each part sits. Counts, prices and shopping lists follow. Clear parts stay clear. Press it again to bring your colors back.' : 'Recolors every part red to dark purple by where it sits, like our rainbow builds. Your model file keeps its own colors.'}</div>
+    <div class="sub">${d.rainbow ? 'Red, orange, yellow, green, blue and dark purple, by where each part sits. Counts and shopping lists follow. Clear parts stay clear. Press it again to bring your colors back.' : 'Recolors every part red to dark purple by where it sits, like our rainbow builds. Your model file keeps its own colors.'}</div>
     <label>Steps per page${d.kid ? `<select id="kidPerPage">${KID_CHOICES.map((v) => `<option value="${v}" ${kidPerPage(d) === v ? 'selected' : ''}>${v === 1 ? '1 (biggest pictures)' : v}</option>`).join('')}</select>` : `<select id="stepsPerPage"><option value="" ${d.stepsPerPage == null ? 'selected' : ''}>From Settings: ${perPageLabel(appStepsPerPage())}</option>${PER_PAGE_CHOICES.map(([v, l]) => `<option value="${v}" ${d.stepsPerPage === v ? 'selected' : ''}>${l}</option>`).join('')}</select>`}</label><div class="sub" id="perPageNote" aria-live="polite">${esc(pageNote())}</div></section>`);
   if (d.parts.length) {
     const rbs = rbState();
@@ -694,10 +616,7 @@ document.addEventListener('click', (e) => {
     rebrickableSignIn(key, u, pw).then(() => { f.querySelector('#rbPass').value = ''; f.querySelector('#rbStatus').textContent = `Signed in as ${u}.`; renderAll(); }).catch((e) => { f.querySelector('#rbStatus').textContent = e.message; });
   }
   if (a === 'rbSignOut' || a === 'rbForgetKey') { if (a === 'rbForgetKey') b.closest('form').querySelector('[name="rb.key"]').value = ''; (a === 'rbSignOut' ? rebrickableSignOut : rebrickableForgetKey)(); $('#settings').close(); openSettings(); $('#rbStatus').textContent = a === 'rbSignOut' ? 'Signed out of Rebrickable.' : 'API key removed from this device.'; renderAll(); }
-  if (a === 'prices') checkPrices();
   if (a === 'fullcheck') runFullCheck();
-  if (a === 'pcConnect') connectChecker(b.closest('form'));
-  if (a === 'pcForget') { checker.forget(); S.prices = null; b.closest('form').querySelector('#pcStatus').textContent = 'Disconnected on this device.'; renderAll(); }
   if (a === 'startover' && S.file) { localStorage.removeItem(runKey()); openFile(S.file, S.handle); }
 });
 
@@ -755,9 +674,6 @@ function openSettings(cloud = null) {
     ${localStorage.getItem('rb.token') ? `<p class="sub" id="rbStatus">Signed in as ${esc(get('rb.user'))}.</p><button type="button" data-act="rbSignOut">Sign out of Rebrickable</button>` :
       `<input id="rbUser" placeholder="Rebrickable username or email" autocomplete="username" value="${esc(get('rb.user'))}"><input id="rbPass" type="password" placeholder="Password (not stored)" autocomplete="current-password" style="margin-top:6px"><button type="button" data-act="rbSignIn">Sign in to Rebrickable</button><p class="sub" id="rbStatus">Only Rebrickable's login token is kept, on this device.</p>`}
     ${get('rb.key') ? '<button type="button" class="link" data-act="rbForgetKey">Forget API key</button>' : ''}
-    ${(() => { const st = checker.state(); return `<h3>Prices (Brick Checker)</h3><label>Brick Checker web app URL<input id="pcUrl" value="${esc(st.url)}"></label>
-      <p class="sub" id="pcStatus">${st.connected ? `Connected${st.email ? ' as ' + esc(st.email) : ''}.` : 'Not connected. Sign in with Google to use your Brick Checker.'}</p><div id="pcButton"></div>
-      <div class="row"><button type="button" data-act="pcConnect">${st.connected ? 'Reconnect' : 'Connect with Google'}</button>${st.url ? '<button type="button" class="link" data-act="pcForget">Disconnect</button>' : ''}</div>`; })()}
     ${`<h3>Branding</h3><label>Tagline<input name="brand.tagline" value="${esc(get('brand.tagline', 'Where all builders belong'))}"></label><label>Address<input name="brand.address" value="${esc(get('brand.address', '461 Central Ave, Highland Park, IL'))}"></label><label>Website<input name="brand.website" value="${esc(get('brand.website', 'centralbricksociety.com'))}"></label>`}
     <div class="row">${window.AndroidBridge ? '<button type="button" class="link" id="wnOpen">What\u2019s new</button>' : '<span></span>'}<button value="ok" class="gold">Done</button></div>`;
   const wn = dlg.querySelector('#wnOpen'); if (wn) wn.onclick = showAllUpdates;

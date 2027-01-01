@@ -1,5 +1,5 @@
 // What the About page says beyond the model's own facts: who the build is by, and the other notes.
-import { QR_LONGEST } from './qr.js?v=20270101151118';
+import { QR_LONGEST } from './qr.js?v=20270101160247';
 export const MEMBER_WORDS = 'one of our members', STAFF_WORDS = 'one of our staff';
 export const CREDIT_WORDS = ['Made by', 'Perfected by', 'Modified by'];
 /** Who a credit can be for. Older guides have only member true/false. */
