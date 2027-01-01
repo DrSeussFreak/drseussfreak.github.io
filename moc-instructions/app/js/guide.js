@@ -1,9 +1,10 @@
 // Builds the guide (doc) from a model. rebrickable.js draws it.
-import { rainbowPainter } from './rainbow.js?v=20270101142724';
-import { commonSwap, findSwaps, showsSwaps } from './swaps.js?v=20270101142724';
-import { readLayout } from './steplayout.js?v=20270101142724';
-import { key, color, partNumber } from './ldraw.js?v=20270101142724';
-import { Renderer3D } from './render3d.js?v=20270101142724';
+import { pngBytes } from './pdfpics.js?v=20270101145005';
+import { rainbowPainter } from './rainbow.js?v=20270101145005';
+import { commonSwap, findSwaps, showsSwaps } from './swaps.js?v=20270101145005';
+import { readLayout } from './steplayout.js?v=20270101145005';
+import { key, color, partNumber } from './ldraw.js?v=20270101145005';
+import { Renderer3D } from './render3d.js?v=20270101145005';
 
 export const today = () => new Date().toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
 
@@ -24,14 +25,14 @@ export class Pictures {
   constructor() { this.map = new Map(); this.n = 0; }
   /** Trims white space off a canvas and stores it. */
   add(canvas, pad = 8) {
-    const t = trim(canvas, pad);
+    const t = canvas.ready ? canvas : trim(canvas, pad);
     const id = 'img' + (++this.n);
     this.map.set(id, { canvas: t });
     return { kind: 'img', id };
   }
   async png(id) {
     const e = this.map.get(id); if (!e) return null;
-    if (!e.png) e.png = new Uint8Array(await (await new Promise((r) => e.canvas.toBlob(r, 'image/png'))).arrayBuffer());
+    if (!e.png) e.png = e.canvas.png ||= pngBytes(e.canvas);
     return e.png;
   }
   url(id) { const e = this.map.get(id); return e ? e.canvas.toDataURL('image/png') : ''; }
@@ -48,7 +49,7 @@ export function trim(c, pad = 8) {
   if (x1 < 0) return c;
   x0 = Math.max(0, x0 - pad); y0 = Math.max(0, y0 - pad); x1 = Math.min(w - 1, x1 + pad); y1 = Math.min(h - 1, y1 + pad);
   const o = document.createElement('canvas'); o.width = x1 - x0 + 1; o.height = y1 - y0 + 1;
-  o.getContext('2d').drawImage(c, x0, y0, o.width, o.height, 0, 0, o.width, o.height);
+  o.getContext('2d', { willReadFrequently: true }).drawImage(c, x0, y0, o.width, o.height, 0, 0, o.width, o.height);
   return o;
 }
 
@@ -134,12 +135,28 @@ function stepTitle(b, s, index) {
   return 'Build up';
 }
 
+/** Pictures already drawn for a model, newest last: a choice that is undone, or that changes no drawing, costs nothing. */
+const drawn = new WeakMap(), KEEP = 120e6; // bytes
+function keeper(r, lib) {
+  if (!drawn.has(lib)) drawn.set(lib, { map: new Map(), bytes: 0 });
+  const c = drawn.get(lib);
+  return (items, frame, w, h, outline = false, bold = false) => {
+    const { lo, hi } = r.sceneBounds(frame);
+    const k = [w, h, outline, bold, lo, hi, ...items.map((i) => `${i.part.file}|${i.part.color}|${i.faded ? 1 : 0}${i.highlight ? 1 : 0}|${i.part.m}`)].join(';');
+    let pic = c.map.get(k);
+    if (pic) c.map.delete(k); else { pic = trim(r.render(items, frame, w, h, outline, bold)); pic.ready = true; c.bytes += pic.width * pic.height * 4; }
+    c.map.set(k, pic);
+    for (const [old, p] of c.map) { if (c.bytes < KEEP || p === pic) break; c.map.delete(old); c.bytes -= p.width * p.height * 4; }
+    return pic;
+  };
+}
+
 /** Draws every picture and assembles the guide for a model build. */
 export async function docFromModel(b, pics, progress = () => {}, { oneColor = false, gray = false, rainbow = null, keepBlack = false, kid = false } = {}) {
   const paint = rainbow ? rainbowPainter(b, rainbow, keepBlack) : null; // a rainbow goes the same way as gray: the drawings and the lists change, the model stays as it is
   if (paint) oneColor = gray = false;
   if (gray) oneColor = false;
-  const r = new Renderer3D(b);
+  const r = new Renderer3D(b), draw = keeper(r, b.lib);
   const d = newDoc();
   d.fromModel = true;
   d.title = prettyName(b.title);
@@ -153,13 +170,13 @@ export async function docFromModel(b, pics, progress = () => {}, { oneColor = fa
   if (kid) d.kid = true;
   const all = shade(b.allParts);
   progress('Drawing the finished model…'); await tick();
-  d.hero = pics.add(r.render(all.map((p) => ({ part: p, faded: false, highlight: false })), all, 1300, 1300));
+  d.hero = pics.add(draw(all.map((p) => ({ part: p, faded: false, highlight: false })), all, 1300, 1300));
   const iconCache = new Map();
   const icon = (p) => {
     const k = `${p.file.toLowerCase()}|${p.color}`;
     if (!iconCache.has(k)) {
       const q = { ...shade([p])[0], id: 'icon:' + k, m: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1] };
-      iconCache.set(k, pics.add(r.render([{ part: q, faded: false, highlight: false }], [q], 300, 300)));
+      iconCache.set(k, pics.add(draw([{ part: q, faded: false, highlight: false }], [q], 300, 300)));
     }
     return iconCache.get(k);
   };
@@ -178,12 +195,12 @@ export async function docFromModel(b, pics, progress = () => {}, { oneColor = fa
     const frame = isMain ? all : (b.subParts.get(ok) || [...before, ...nw]);
     const R = b.rotation(s.owner);
     const up = (ps) => ps.map((p) => ({ ...p, id: p.id + ':u', m: mul(R, p.m) }));
-    const img = r.render([...up(before).map((p) => ({ part: p, faded: true, highlight: false })), ...up(nw).map((p) => ({ part: p, faded: false, highlight: true }))], up(frame), 1200, 1200, true, kid);
+    const img = draw([...up(before).map((p) => ({ part: p, faded: true, highlight: false })), ...up(nw).map((p) => ({ part: p, faded: false, highlight: true }))], up(frame), 1200, 1200, true, kid);
     built.set(ok, [...before, ...nw]);
     const card = count(counted(s.parts)).map(([p, q]) => ({ ...lot(p, q), ...commonSwap(counted(s.parts).filter((x) => low(x) === low(p) && x.color === p.color).map((x) => tips.get(x.id))) }));
     for (const x of s.addsSub) {
       const k = key(x.name);
-      if (!subIcon.has(k) && b.subParts.get(k)) { const ps = b.subParts.get(k).map((p) => ({ ...p, color: paint ? paint(p) : oneColor || gray || p.color === 16 ? 71 : p.color })); subIcon.set(k, pics.add(r.render(ps.map((p) => ({ part: p, faded: false, highlight: false })), ps, 400, 400))); }
+      if (!subIcon.has(k) && b.subParts.get(k)) { const ps = b.subParts.get(k).map((p) => ({ ...p, color: paint ? paint(p) : oneColor || gray || p.color === 16 ? 71 : p.color })); subIcon.set(k, pics.add(draw(ps.map((p) => ({ part: p, faded: false, highlight: false })), ps, 400, 400))); }
       card.push({ qty: x.count, name: prettyName(x.name), color: 'Sub-assembly', number: '', pic: subIcon.get(k) || null, note: '' });
     }
     const autoTitle = stepTitle(b, s, n), autoText = kid ? kidText(s.parts.length, s.addsSub.reduce((a, x) => a + x.count, 0), !before.length) : stepText(card, !isMain, s.subCount, oneColor);

@@ -1,24 +1,24 @@
 // CBS Instructions — web app. Everything runs in this browser; files never leave the device.
-import { showAfterUpdate, showAllUpdates } from './whatsnew.js?v=20270101142724';
-import { PER_PAGE_CHOICES, ARRANGE, perPageLabel, stepsPerPage, KID_CHOICES, kidPerPage, appStepsPerPage, stepPages, setPageSteps, setRoom, roomOf, layoutText, readLayout } from './steplayout.js?v=20270101142724';
-import { loadColors, Library, key } from './ldraw.js?v=20270101142724';
-import { ModelBuild, STYLES } from './model.js?v=20270101142724';
-import { ANY_COLORS, colorLabel, colorLine, Pictures, docFromModel, renderPDF, fileName, piecesLabel, pieceCount } from './guide.js?v=20270101142724';
-import { docFromPDF, pagePNG, loadPDF } from './pdfin.js?v=20270101142724';
-import { RAINBOW_WAYS, bestRainbow, rainbowLabel } from './rainbow.js?v=20270101142724';
-import { saveModel } from './writer.js?v=20270101142724';
-import { sendToBrickLink, sendToRebrickable, rebrickableSignIn, rebrickableSignOut, rebrickableForgetKey, rbState, openExternal, RB_MOCS, brickLinkXML, rebrickableCSV, RB_IMPORT } from './share.js?v=20270101142724';
-import { hasSizeTips } from './swaps.js?v=20270101142724';
-import { fullCheck, loadElements, report as checkReport, whyUnchecked } from './buildcheck.js?v=20270101142724';
+import { showAfterUpdate, showAllUpdates } from './whatsnew.js?v=20270101145005';
+import { PER_PAGE_CHOICES, ARRANGE, perPageLabel, stepsPerPage, KID_CHOICES, kidPerPage, appStepsPerPage, stepPages, setPageSteps, setRoom, roomOf, layoutText, readLayout } from './steplayout.js?v=20270101145005';
+import { loadColors, Library, key } from './ldraw.js?v=20270101145005';
+import { ModelBuild, STYLES } from './model.js?v=20270101145005';
+import { ANY_COLORS, colorLabel, colorLine, Pictures, docFromModel, renderPDF, fileName, piecesLabel, pieceCount } from './guide.js?v=20270101145005';
+import { docFromPDF, pagePNG, loadPDF } from './pdfin.js?v=20270101145005';
+import { RAINBOW_WAYS, bestRainbow, rainbowLabel } from './rainbow.js?v=20270101145005';
+import { saveModel } from './writer.js?v=20270101145005';
+import { sendToBrickLink, sendToRebrickable, rebrickableSignIn, rebrickableSignOut, rebrickableForgetKey, rbState, openExternal, RB_MOCS, brickLinkXML, rebrickableCSV, RB_IMPORT } from './share.js?v=20270101145005';
+import { hasSizeTips } from './swaps.js?v=20270101145005';
+import { fullCheck, loadElements, report as checkReport, whyUnchecked } from './buildcheck.js?v=20270101145005';
 const isPlain = () => !!S.doc?.plain;
 const guidePDF = (d) => (isPlain() ? renderRebrickablePDF(d, S.pics, S.pdfBytes) : renderPDF(d, S.pics, S.pdfBytes));
 const guideName = (d) => (d.kid ? `${rbSlug(d.title)}-v${rbMajor(d.version)}-kids.pdf` : isPlain() ? `${rbSlug(d.title)}-v${rbMajor(d.version)}-instructions.pdf` : fileName(d));
-import { rebrickablePack, renderRebrickablePDF, cbsPackage, slug as rbSlug, major as rbMajor } from './rebrickable.js?v=20270101142724';
-import { createModelCatalog, title as modelTitle } from './modellists.js?v=20270101142724';
-import { KEY_PAGES, bearerGet, cloudKeyToken, createKeyFinder, takeKeyRedirect } from './geminikey.js?v=20270101142724';
-import { createPriceChecker, renderGoogleButton, TrackerAuthError, PRICE_SOURCE, DEFAULT_TRACKER_URL, CBS_WEB_CLIENT_ID } from './pricecheck.js?v=20270101142724';
-import { CREDIT_WORDS, CREDIT_KINDS, SKILL_LEVELS, creditKind, creditWord, linkProblem, linkURL, setCreditKind, shownSkill, shownTime, suggestedSkill, suggestedTime, LINK_WORDS, LINK_KINDS, linkKind, linkWord, rowURL, rowProblem, rowTitle } from './about.js?v=20270101142724';
-import { startTutorial } from './tutorial.js?v=20270101142724';
+import { rebrickablePack, renderRebrickablePDF, cbsPackage, slug as rbSlug, major as rbMajor } from './rebrickable.js?v=20270101145005';
+import { createModelCatalog, title as modelTitle } from './modellists.js?v=20270101145005';
+import { KEY_PAGES, bearerGet, cloudKeyToken, createKeyFinder, takeKeyRedirect } from './geminikey.js?v=20270101145005';
+import { createPriceChecker, renderGoogleButton, TrackerAuthError, PRICE_SOURCE, DEFAULT_TRACKER_URL, CBS_WEB_CLIENT_ID } from './pricecheck.js?v=20270101145005';
+import { CREDIT_WORDS, CREDIT_KINDS, SKILL_LEVELS, creditKind, creditWord, linkProblem, linkURL, setCreditKind, shownSkill, shownTime, suggestedSkill, suggestedTime, LINK_WORDS, LINK_KINDS, linkKind, linkWord, rowURL, rowProblem, rowTitle } from './about.js?v=20270101145005';
+import { startTutorial } from './tutorial.js?v=20270101145005';
 
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -132,7 +132,7 @@ function priceCard(d) {
   return h.join('');
 }
 function busy(on) { S.busy = on; document.body.classList.toggle('busy', on); }
-const runKey = () => S.file ? `cbs.run.${S.file.name}.${S.file.size}` : null;
+const runKey = (f = S.file) => f ? `cbs.run.${f.name}.${f.size}` : null;
 const linkHint = (d) => linkProblem(d) || (!linkURL(d) ? 'Prints a QR code that builders can scan.' : d.includeFinished ? 'Printed as a QR code where the finished model is shown.' : 'Not printed: turn on the Finished page below.');
 function saveRun() {
   if (!S.doc || !runKey()) return;
@@ -201,7 +201,7 @@ async function pickFile() {
 }
 
 // ---------- new project ----------
-const DROP = '<div class="drop"><div>📄🧱</div><h2>Open an instructions PDF, or a Stud.io or LDraw model</h2><p>' + 'It\u2019s rebuilt in the Central Brick Society style.' + ' Files stay on this device. AI is optional and can be added after a run.</p><div class="dropGo"><button type="button" class="gold" data-go="open">Open a file</button><button type="button" data-go="tour">Show me how it works</button></div></div>';
+const DROP = '<div class="drop"><div>📄🧱</div><h2>Open an instructions PDF, or a Stud.io or LDraw model</h2><p>' + 'It\u2019s rebuilt in the Central Brick Society style.' + ' Files stay on this device. AI is optional and can be added after a run.</p><div class="dropGo"><button type="button" class="gold" data-go="open">Open my file</button><button type="button" data-go="sample">Open a sample file</button><button type="button" data-go="tour">Show me how it works</button></div></div>';
 function newProject() {
   if (S.busy) return;
   if (S.dirty && !confirm('Your step changes aren\u2019t saved into the model file yet. Start a new project anyway?')) return;
@@ -434,10 +434,11 @@ async function preview() {
   if (stale()) return;
   const count = pdf.numPages, box = $('#pages');
   S.pageCount = count; showPageNote();
+  // 'print' draws straight away; the normal way waits for the screen before every piece, which stalls on some phones
   const draw = async (i) => {
     const page = await pdf.getPage(i); const vp = page.getViewport({ scale: Math.min(2, ((box.clientWidth || innerWidth) - 40) / 792) * (window.devicePixelRatio || 1) });
     const c = document.createElement('canvas'); c.width = vp.width; c.height = vp.height; c.className = 'page';
-    await page.render({ canvasContext: c.getContext('2d'), viewport: vp }).promise; return c;
+    await page.render({ canvasContext: c.getContext('2d'), viewport: vp, intent: 'print' }).promise; return c;
   };
   // the pages in view first (or the one to jump to), then the rest, nearest first
   let jump = null;
@@ -455,7 +456,8 @@ async function preview() {
   if (jump) S.changedPage = box.clientWidth ? null : jump; // hidden behind the panel on a phone: Preview opens on it
   if (jump && slots[jump - 1]) slots[jump - 1].scrollIntoView({ behavior: 'smooth', block: 'start' });
   rest.sort((a, b) => Math.abs(a - first[0]) - Math.abs(b - first[0]));
-  for (const i of rest) { const c = await draw(i); if (stale()) return; slots[i - 1].replaceWith(c); slots[i - 1] = c; }
+  // The page in view is ready, so the app is too: the others fill in behind it, with room for taps in between.
+  (async () => { for (const i of rest) { await new Promise((r) => setTimeout(r)); if (stale()) return; const c = await draw(i); if (stale()) return; slots[i - 1].replaceWith(c); slots[i - 1] = c; } })().catch((e) => console.error(e));
 }
 
 function download(blob, name) {
@@ -723,10 +725,11 @@ function renderModels(p) {
 }
 models.onChange(renderModels);
 
+let leaveSettings = () => {};
 function openSettings(cloud = null) {
   const dlg = $('#settings');
   const get = (k, d = '') => localStorage.getItem(k) || d;
-  dlg.querySelector('form').innerHTML = `<h2>Settings</h2>
+  dlg.querySelector('form').innerHTML = `<div class="setTop"><button value="ok" class="setBack">← Back</button><h2>Settings</h2></div><p class="sub">Everything you change here is saved for you.</p>
     <h3>Steps per page</h3><select name="steps.perPage">${PER_PAGE_CHOICES.map(([v, l]) => `<option value="${v}" ${appStepsPerPage() === v ? 'selected' : ''}>${v ? l : 'Auto: up to 4 a page, spread evenly (default)'}</option>`).join('')}</select>
     ${S.doc && S.doc.stepsPerPage != null ? `<p class="sub"><b>The open guide has its own number (${esc(perPageLabel(stepsPerPage(S.doc)))}), so this won't change it.</b> To use this setting, choose From Settings under Steps per page in the guide.</p>` : ''}
     <p class="sub">Every guide uses this unless you pick a number for that guide (Guide → Steps per page). In Auto, a step with callouts or more than 8 kinds of parts gets a page of its own. About and a short parts list share a page, and Finished fills a free space after the last step. Pick 1 to keep every page separate.</p>
@@ -808,8 +811,12 @@ function openSettings(cloud = null) {
     localStorage.setItem(e.target.name, e.target.value);
     if (S.doc && S.doc.stepsPerPage == null) redrawNow();
   });
-  dlg.onclose = () => { for (const el of dlg.querySelectorAll('[name]')) localStorage.setItem(el.name, el.type === 'password' ? el.value.trim() : el.value); if (S.doc) { renderAll(); schedulePreview(); if (stepsPerPage(S.doc) !== perPageBefore) perPageStatus(); } models.refreshStale(); };
-  dlg.showModal();
+  // Saves as soon as Settings is left. The browser's own close event can come late, so it is only the last resort.
+  let left = false;
+  leaveSettings = () => { if (left) return; left = true; if (history.state?.settings) history.back(); for (const el of dlg.querySelectorAll('[name]')) localStorage.setItem(el.name, el.type === 'password' ? el.value.trim() : el.value); if (S.doc) { renderAll(); schedulePreview(); if (stepsPerPage(S.doc) !== perPageBefore) perPageStatus(); } models.refreshStale(); };
+  dlg.querySelector('form').onsubmit = () => leaveSettings(); dlg.onclose = () => { if (!dlg.open) leaveSettings(); };
+  if (!history.state?.settings && !document.body.classList.contains('touring')) history.pushState({ settings: true }, ''); // the phone's Back button closes Settings, not the app
+  dlg.showModal(); dlg.scrollTop = 0;
   // back from Google's page: carry on finding keys (or say why not)
   if (cloud?.token) findWith(null, Promise.resolve(cloud.token));
   else if (cloud?.error) cloudNote(cloud.error);
@@ -853,7 +860,13 @@ async function exportRebrickable() {
 }
 $('#exportRB').onclick = () => { if (S.doc && !S.busy && okToExport('Rebrickable pack')) exportRebrickable(); };
 $('#saveModel').onclick = () => saveToModel(false);
-$('#gear').onclick = openSettings;
+$('#gear').onclick = () => openSettings();
+// Ways out of Settings besides its buttons: the phone's Back button, and a tap outside it.
+addEventListener('popstate', () => { const d = $('#settings'); if (d.open && !history.state?.settings && !document.body.classList.contains('touring')) { leaveSettings(); d.close(); } });
+$('#settings').addEventListener('pointerdown', (e) => {
+  const d = e.currentTarget, r = d.getBoundingClientRect(); if (e.target !== d) return;
+  if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) { e.preventDefault(); leaveSettings(); d.close(); }
+});
 for (const ev of ['dragover', 'drop']) document.addEventListener(ev, async (e) => {
   e.preventDefault(); if (ev !== 'drop') return;
   const it = e.dataTransfer.items?.[0];
@@ -904,10 +917,13 @@ document.addEventListener('click', (e) => {
 });
 
 // the guided tutorial: the ? button; a first-time visitor gets a one-line pointer to it
-$('#tour').onclick = () => startTutorial({
+const tourApp = {
   hasGuide: () => !!S.doc,
   guide: () => S.file, // changes when another file is opened
   reveal: (el) => { if (el && innerWidth <= 800) { if (el.closest('#pages')) setView('preview'); else if (el.closest('aside')) setView('change'); } },
-  openSample: async () => { const r = await fetch('assets/tutorial-tower.io'); await openFile(new File([await r.blob()], 'tutorial-tower.io')); },
-});
-$('#pages').addEventListener('click', (e) => { const go = e.target.closest('[data-go]'); if (go) $(`#${go.dataset.go}`).click(); });
+  pickFile: () => pickFile(),
+  openSample: async () => { const r = await fetch('assets/tutorial-tower.io'); const f = new File([await r.blob()], 'Sample Tower.io'); localStorage.removeItem(runKey(f)); await openFile(f); } // always starts fresh, without the choices of the last lesson,
+};
+$('#tour').onclick = () => startTutorial(tourApp);
+$('#pages').addEventListener('click', (e) => { const go = e.target.closest('[data-go]'); if (!go) return; if (go.dataset.go !== 'sample') return $(`#${go.dataset.go}`).click();
+  if (S.busy) return; go.disabled = true; go.textContent = 'Opening it\u2026'; tourApp.openSample().catch((err) => { go.disabled = false; go.textContent = 'Open a sample file'; status(err.message); }); });

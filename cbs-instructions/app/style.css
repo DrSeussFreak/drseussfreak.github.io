@@ -55,6 +55,8 @@ input, textarea, select { width: 100%; font: 14px Barlow, sans-serif; padding: 6
 .lot { display: flex; align-items: center; gap: 8px; font-size: 12px; margin: 4px 0; } .lot span { flex: 1; } .lot select { width: 130px; font-size: 12px; }
 #restep { width: auto; }
 dialog { border: none; border-radius: 12px; max-width: 520px; width: 92vw; padding: 18px; } dialog h2 { margin-top: 0; } dialog h3 { font-size: 13px; margin: 14px 0 4px; }
+.setTop { position: sticky; top: -18px; z-index: 2; display: flex; align-items: center; gap: 12px; margin: -18px -18px 8px; padding: 10px 18px; background: var(--panel, #fff); border-bottom: 1px solid var(--line, #ddd); }
+.setTop h2 { margin: 0; } .setBack { min-height: 44px; padding: 8px 18px; font-weight: 700; font-size: 16px; }
 dialog label { display: block; font-size: 12px; color: var(--muted); margin: 6px 0; }
 ul { margin: 0; padding-left: 18px; }
 #newProject { background: #2c3442; }
@@ -117,6 +119,7 @@ body.busy #whatsNew button { opacity: 1; pointer-events: auto; }
 .tutMenu { left: 50%; top: 50%; transform: translate(-50%, -50%); max-height: calc(100vh - 24px); overflow: auto; }
 .tutMenu button { display: block; width: 100%; margin: 8px 0; text-align: left; } .tutMenu button.gold, .tutMenu button.link { text-align: center; }
 .tutDo { font-weight: 600; padding: 10px 12px; border-radius: 10px; background: rgba(255, 213, 74, .3); } .tutDo::before { content: '👉 '; } .tutDo.good { background: rgba(60, 170, 100, .25); } .tutDo.good::before { content: '✅ '; }
+.tutSample { width: 100%; min-height: 48px; margin: 0 0 10px; font-size: 17px; font-weight: 600; }
 .tutDo.nudge { animation: tut-nudge .45s; } .tutPulse { box-shadow: 0 0 0 4px #ffd54a; } @keyframes tut-nudge { 25%, 75% { transform: translateX(-8px); } 50% { transform: translateX(8px); } }
 body.busy #tutorial button:not(:disabled) { opacity: 1; pointer-events: auto; }
 .dropGo { display: grid; gap: 10px; max-width: 320px; margin: 18px auto 0; } .dropGo button { min-height: 48px; font-size: 16px; }

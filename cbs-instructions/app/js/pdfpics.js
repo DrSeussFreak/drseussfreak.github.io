@@ -28,3 +28,10 @@ export async function embedPicture(pdf, bytes) {
   pdf.images.push(im);
   return im;
 }
+
+/** A canvas as PNG bytes, straight away. Never use canvas.toBlob here: Android does that only when it is idle, up to 4 seconds later for every picture. */
+export function pngBytes(canvas) {
+  const text = atob(canvas.toDataURL('image/png').split(',')[1]), out = new Uint8Array(text.length);
+  for (let i = 0; i < text.length; i++) out[i] = text.charCodeAt(i);
+  return out;
+}

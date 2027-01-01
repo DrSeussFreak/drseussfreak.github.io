@@ -1,15 +1,15 @@
 // The Rebrickable upload pack (same shape as the Mac app and the hand-made Rebrickable/v1 folders):
 // plain instructions PDF, Rebrickable CSV, BrickLink wanted list, 5:4 picture, README, model copy.
-import { colorBanner, colorHeading, colorLabel, ideaRGB, isIdea } from './guide.js?v=20270101142724';
-import { pieceCount } from './guide.js?v=20270101142724';
-import { aboutBlocks, creditCovers, creditLine, linkText, linkURL, linkWords, printedURL, shownAbout, skillLine, timeLine } from './about.js?v=20270101142724';
-import { drawQR, linkSpot } from './qr.js?v=20270101142724';
-import { stepPages, cellBoxes, firstLines } from './steplayout.js?v=20270101142724';
-import { packModel } from './credit.js?v=20270101142724';
-import { embedPicture } from './pdfpics.js?v=20270101142724';
-import { sizeTips, swapLine } from './swaps.js?v=20270101142724';
-import { kidPages, renderKidPDF } from './kid.js?v=20270101142724';
-import { stampPages } from './edition.js?v=20270101142724';
+import { colorBanner, colorHeading, colorLabel, ideaRGB, isIdea } from './guide.js?v=20270101145005';
+import { pieceCount } from './guide.js?v=20270101145005';
+import { aboutBlocks, creditCovers, creditLine, linkText, linkURL, linkWords, printedURL, shownAbout, skillLine, timeLine } from './about.js?v=20270101145005';
+import { drawQR, linkSpot } from './qr.js?v=20270101145005';
+import { stepPages, cellBoxes, firstLines } from './steplayout.js?v=20270101145005';
+import { packModel } from './credit.js?v=20270101145005';
+import { embedPicture, pngBytes } from './pdfpics.js?v=20270101145005';
+import { sizeTips, swapLine } from './swaps.js?v=20270101145005';
+import { kidPages, renderKidPDF } from './kid.js?v=20270101145005';
+import { stampPages } from './edition.js?v=20270101145005';
 
 const { PDFDocument, StandardFonts, rgb } = window.PDFLib;
 const W = 792, H = 612;
@@ -230,7 +230,7 @@ export async function rebrickablePack(d, pics, srcBytes, modelFile) {
       const c = document.createElement('canvas'); c.width = 1350; c.height = 1080; const x = c.getContext('2d');
       x.fillStyle = '#fff'; x.fillRect(0, 0, 1350, 1080);
       const s = Math.min(1230 / src.width, 960 / src.height); x.drawImage(src, (1350 - src.width * s) / 2, (1080 - src.height * s) / 2, src.width * s, src.height * s);
-      zip.file(`${base}-screenshot-5x4.png`, await new Promise((r) => c.toBlob(r, 'image/png')));
+      zip.file(`${base}-screenshot-5x4.png`, pngBytes(c));
       files.push([`${base}-screenshot-5x4.png`, 'Main image (1350 x 1080, 5:4)']);
     }
   }

@@ -1,4 +1,5 @@
 [
+  {"android": "1.23.5", "date": "2027-01-01", "items": ["Much faster: models open in a second or two and no longer seem to freeze", "No file? Open our sample from the first screen or the tutorial", "Settings has a Back button that is always in view. Your phone’s Back button and a tap outside close it too", "Clearer words on every tutorial step"]},
   {"android": "1.23.4", "date": "2027-01-01", "items": ["The tutorial tells you exactly what to do on every step, and tapping the yellow box always works", "A fifth skill level: Expert, between Advanced and Master"]},
   {"android": "1.23.3", "date": "2027-01-01", "items": ["Three buttons at the bottom: Change, Preview and Save PDF", "Preview shows your guide with one tap, and opens on the page you just changed", "Change takes you back to the spot you left"]},
   {"mac": "1.24.1", "android": "1.23.2", "date": "2027-01-01", "items": ["More room to type: each box of a link or credit has its own full-width line"]},

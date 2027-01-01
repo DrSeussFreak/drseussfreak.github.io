@@ -30,7 +30,7 @@ export const TOPICS = [
   { id: 'about', title: 'Name, credits, links and notes', guide: true, steps: [
     { at: '[data-f="title"]', name: 'Name', act: 'type', say: 'Type the name of your build. It goes on the cover.' },
     { at: '#addCredit', name: 'Who made it', act: 'press', say: 'Adds a line that says who made the build. You can add more than one.' },
-    { at: '#addLink', name: 'Link to a set or MOC', act: 'press', say: 'Type a LEGO set number or a Rebrickable MOC number. A web page works too.' },
+    { at: '#addLink', name: 'Link to a set or MOC', act: 'press', say: 'Links your guide to a LEGO set, a Rebrickable MOC or a web page.' },
     { at: '[data-f="link"]', name: 'Code to scan', act: 'type', say: 'Paste a web address, such as a video. Builders scan the code to open it.' },
     { at: '[data-f="notes"]', name: 'Notes', act: 'type', say: 'Write anything else builders should know. It goes on the About page.' }] },
   { id: 'export', title: 'Export the guide', guide: true, steps: [
@@ -40,14 +40,14 @@ export const TOPICS = [
 
 /** What to do on a step, by its `act`. A tap on the yellow box always does something sensible: it works the control, or goes on. */
 export const DO = {
-  open: 'Tap the yellow button to pick your file. No file? Tap Next.',
+  open: 'Tap the yellow button to pick your file. Or tap Next.',
   settings: 'Tap the yellow button to look inside. Or tap Next.',
-  look: 'Just look at this one. Then tap Next.',
-  safe: 'Tap it to go on. In this lesson it won\u2019t save or erase anything.',
+  look: 'Nothing to do here. Just look, then tap Next.',
+  safe: 'This is just to show you the button. Tap Next. Nothing is saved or erased.',
   pick: 'Tap the yellow box and pick one. Then tap Next.',
   flip: 'Tap it to turn it on. Tap it again to undo. Then tap Next.',
   type: 'Tap the yellow box and type. Then tap Next.',
-  press: 'Tap it to try. Then tap Next.',
+  press: 'Tap it. A new line opens for you to fill in. Then tap Next.',
 };
 const LIVE = ['open', 'settings', 'pick', 'flip', 'type', 'press']; // these work the real control
 const busy = () => document.body.classList.contains('busy');
@@ -102,13 +102,14 @@ function menu(app) {
 /** Most topics point at a guide's controls, so they need a guide: the user's own, or the small sample. */
 async function ready(app, list) {
   if (!list.some((t) => t.guide) || app.hasGuide()) return run(app, list);
-  layer.innerHTML = `<div class="tutShade"></div><div class="tutCard tutMenu" role="dialog" aria-label="Tutorial"><h2>Practice on a small model</h2>
-    <p>This part needs a model. Use our little tower to practice.</p>
-    <button type="button" class="gold" data-sample>Use the little tower</button><button type="button" data-back>Back</button><button type="button" class="link" data-exit>Close</button></div>`;
+  layer.innerHTML = `<div class="tutShade"></div><div class="tutCard tutMenu" role="dialog" aria-label="Tutorial"><h2>What do you want to practice on?</h2>
+    <p>No file? Use our sample. It\u2019s a little tower.</p>
+    <button type="button" class="gold" data-sample>Open a sample file</button><button type="button" data-own>Open my file</button><button type="button" data-back>Back</button><button type="button" class="link" data-exit>Close</button></div>`;
   layer.onclick = async (e) => {
     const b = e.target.closest('button'); if (!b) return;
     if (b.dataset.exit !== undefined) return exitTutorial();
     if (b.dataset.back !== undefined) return menu(app);
+    if (b.dataset.own !== undefined) { clearInterval(timer); timer = setInterval(() => { if (layer && app.hasGuide() && !busy()) run(app, list); }, 200); return app.pickFile(); } // goes on once their file is open
     b.disabled = true; b.textContent = 'Opening it\u2026';
     try { await app.openSample(); } catch { /* the step cards still explain each control */ }
     if (layer) run(app, list);
@@ -122,7 +123,7 @@ function run(app, list) {
   const steps = list.flatMap((t) => t.steps.map((s) => ({ ...s, topic: t.title })));
   let i = 0, last = '';
   document.body.classList.add('touring');
-  const find = () => { const el = document.querySelector(steps[i]?.at || 'none'); return shown(el) ? el : null; };
+  const find = () => { const el = document.querySelector(steps[i]?.at || 'none'); if (!shown(el)) return null; return (el.type === 'checkbox' && el.closest('label')) || el; }; // a tick box is lit up with its name
   /** Brings the control into the part of the screen that the card leaves free. */
   const bring = (el) => {
     const card = layer.querySelector('.tutCard'); room(small() ? `${card.offsetHeight + 20}px` : '');
@@ -157,15 +158,15 @@ function run(app, list) {
   /** On or off: say what a tap will do now, from how the control really is. */
   const flip = () => {
     const el = find(); if (!el) return;
-    const on = el.checked === true || el.getAttribute('aria-pressed') === 'true';
+    const box = el.querySelector?.('input[type=checkbox]') || el, on = box.checked === true || el.getAttribute('aria-pressed') === 'true';
     const text = on ? (used ? 'It\u2019s on! Tap it again to undo. Or tap Next.' : 'This is already on. Tap it to turn it off. Or tap Next.') : (used ? 'It\u2019s off now. Tap Next.' : DO.flip);
     if (layer.querySelector('.tutDo').textContent !== text) say(text, used ? 'good' : '');
   };
   const draw = () => {
-    const s = steps[i]; last = ''; used = inside = false; guide = app.guide?.();
+    const s = steps[i], sample = s.act === 'open' && !app.hasGuide(); last = ''; used = inside = false; guide = app.guide?.();
     layer.innerHTML = `<div class="tutPane tT"></div><div class="tutPane tB"></div><div class="tutPane tL"></div><div class="tutPane tR"></div><div class="tutRing${LIVE.includes(s.act) ? ' open' : ''}"></div>
       <div class="tutCard" role="dialog" aria-label="Tutorial"><div class="tutTop"><span>${i + 1} of ${steps.length}</span><button type="button" class="link" data-list>All topics</button><button type="button" class="link" data-exit>Close</button></div>
-      <h2>${s.name}</h2><p>${(!app.hasGuide() && s.empty) || s.say}</p><p class="tutDo">${DO[s.act]}</p>
+      <h2>${s.name}</h2><p>${(!app.hasGuide() && s.empty) || s.say}</p><p class="tutDo">${sample ? 'Tap the yellow button to pick your file. No file? Open our sample.' : s.act === 'open' ? 'A file is open already, so just tap Next. Later, use this button to open another one.' : DO[s.act]}</p>${sample ? '<button type="button" class="tutSample" data-sample>Open a sample file</button>' : ''}
       <div class="tutRow"><button type="button" data-back ${i ? '' : 'disabled'}>Back</button><button type="button" class="gold" data-next>${i === steps.length - 1 ? 'Done' : 'Next'}</button></div></div>`;
     const el = find(); if (el) bring(el);
     place(); layer.querySelector('[data-next]').focus({ preventScroll: true });
@@ -202,6 +203,7 @@ function run(app, list) {
     const b = e.target.closest('button'); if (!b) return;
     if (b.dataset.exit !== undefined) return exitTutorial();
     if (b.dataset.list !== undefined) return menu(app);
+    if (b.dataset.sample !== undefined) { b.disabled = true; b.textContent = 'Opening it\u2026'; app.openSample().catch(() => { b.disabled = false; b.textContent = 'Open a sample file'; }); return; } // watch() goes on once it is open
     go(b.dataset.back !== undefined ? -1 : 1);
   };
   clearInterval(timer); timer = setInterval(watch, 150); // the app redraws its controls after a choice, so keep the frame on them
