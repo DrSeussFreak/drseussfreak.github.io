@@ -13,8 +13,10 @@ import { fullCheck, loadElements, report as checkReport, whyUnchecked } from './
 import { rebrickablePack, renderRebrickablePDF, slug as rbSlug, major as rbMajor } from './rebrickable.js';
 import { createModelCatalog, title as modelTitle, PROVIDERS } from './modellists.js';
 import { KEY_PAGES, bearerGet, cloudKeyToken, createKeyFinder, takeKeyRedirect } from './geminikey.js';
+import { exportNote, loadEdition, editionSettings } from './edition.js';
+import { startTutorial, tutorialSeen } from './tutorial.js';
 import { createPriceChecker, renderGoogleButton, TrackerAuthError, PRICE_SOURCE, DEFAULT_TRACKER_URL, WEB_CLIENT_ID } from './pricecheck.js';
-import { CREDIT_WORDS, CREDIT_KINDS, SKILL_LEVELS, creditKind, creditWord, linkProblem, linkURL, setCreditKind, shownSkill, shownTime, suggestedSkill, suggestedTime } from './about.js';
+import { CREDIT_WORDS, CREDIT_KINDS, SKILL_LEVELS, creditKind, creditWord, linkProblem, linkURL, setCreditKind, shownSkill, shownTime, suggestedSkill, suggestedTime, LINK_WORDS, LINK_KINDS, linkKind, linkWord, rowURL, rowProblem, rowTitle } from './about.js';
 
 const guidePDF = (d) => renderRebrickablePDF(d, S.pics, S.pdfBytes);
 const guideName = (d) => `${rbSlug(d.title)}-v${rbMajor(d.version)}-${d.kid ? 'kids' : 'instructions'}.pdf`;
@@ -23,6 +25,7 @@ const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<
 const S = { file: null, handle: null, kind: null, pdfBytes: null, build: null, doc: null, pics: new Pictures(), lib: new Library(), busy: false, dirty: false, notes: [], lastExport: null };
 
 function status(t) { $('#status').textContent = t; }
+const page = { $, esc: (t) => esc(t), status, openExternal, redraw: () => { if (S.doc) schedulePreview(); } }; // what edition.js may use
 
 // ---------- live prices (Brick Checker) ----------
 const checker = createPriceChecker({ storage: localStorage });
@@ -130,7 +133,7 @@ function loadRun() {
 }
 function restoreInto(d, old) {
   if (!old) return;
-  for (const k of ['title', 'series', 'version', 'date', 'about', 'finishedTagline', 'includeAbout', 'includeParts', 'includeFinished', 'usedAI', 'ignoredIssues', 'buildAnyway', 'changes', 'showChanges', 'plain', 'stepsPerPage', 'kidPerPage', 'colorNote', 'sizeNote', 'credits', 'notes', 'skill', 'buildTime', 'partTicks', 'link', 'linkWords', 'kid', 'ownSteps']) if (old[k] !== undefined) d[k] = old[k];
+  for (const k of ['title', 'series', 'version', 'date', 'about', 'finishedTagline', 'includeAbout', 'includeParts', 'includeFinished', 'usedAI', 'ignoredIssues', 'buildAnyway', 'changes', 'showChanges', 'plain', 'stepsPerPage', 'kidPerPage', 'colorNote', 'sizeNote', 'credits', 'links', 'notes', 'skill', 'buildTime', 'partTicks', 'link', 'linkWords', 'kid', 'ownSteps']) if (old[k] !== undefined) d[k] = old[k];
   const laid = (old.steps || []).some((s) => s.layout); // pages set by hand: this run's, or else the file's own
   if (old.steps && old.steps.length === d.steps.length) d.steps.forEach((s, i) => { if (laid) { for (const k of ['pageSteps', 'room', 'arrange']) delete s[k]; Object.assign(s, readLayout(old.steps[i].layout)); } Object.assign(s, { title: old.steps[i].title, text: old.steps[i].text, badge: old.steps[i].badge, aiFixed: old.steps[i].aiFixed }); });
 }
@@ -237,7 +240,7 @@ async function redraw(msg, edited = true) {
   const old = S.doc;
   S.pics = new Pictures();
   S.doc = await docFromModel(b, S.pics, status, { oneColor: !!old.oneColor, gray: !!old.allGray, rainbow: old.rainbow || null, keepBlack: !!old.rainbowKeepBlack, kid: !!old.kid });
-  for (const k of ['title', 'series', 'version', 'date', 'about', 'finishedTagline', 'includeAbout', 'includeParts', 'includeFinished', 'usedAI', 'ignoredIssues', 'buildAnyway', 'specs', 'changes', 'showChanges', 'plain', 'stepsPerPage', 'kidPerPage', 'colorNote', 'sizeNote', 'credits', 'notes', 'skill', 'buildTime', 'partTicks', 'link', 'linkWords', 'kid', 'ownSteps']) if (old[k] !== undefined) S.doc[k] = old[k];
+  for (const k of ['title', 'series', 'version', 'date', 'about', 'finishedTagline', 'includeAbout', 'includeParts', 'includeFinished', 'usedAI', 'ignoredIssues', 'buildAnyway', 'specs', 'changes', 'showChanges', 'plain', 'stepsPerPage', 'kidPerPage', 'colorNote', 'sizeNote', 'credits', 'links', 'notes', 'skill', 'buildTime', 'partTicks', 'link', 'linkWords', 'kid', 'ownSteps']) if (old[k] !== undefined) S.doc[k] = old[k];
   // the Colours line follows the guide unless the user wrote their own
   const cl = S.doc.specs.find((s) => s.label === 'Colours');
   if (cl && [ANY_COLORS, colorLine(S.doc.parts), colorLine(S.doc.parts, true), colorLine(old.parts), colorLine(old.parts, true)].includes(cl.value)) cl.value = colorLine(S.doc.parts, !!S.doc.oneColor);
@@ -469,7 +472,7 @@ async function exportPDF(force = false) {
   busy(true); status('Making the PDF…');
   const bytes = await guidePDF(S.doc);
   download(new Blob([bytes], { type: 'application/pdf' }), guideName(S.doc));
-  S.lastExport = guideName(S.doc); status(`Exported ${S.lastExport}.`); busy(false); renderAll();
+  S.lastExport = guideName(S.doc); status(`Exported ${S.lastExport}.${exportNote()}`); busy(false); renderAll();
 }
 async function saveToModel(asNew = false) {
   if (!S.build) return;
@@ -544,6 +547,9 @@ function renderAll() {
     <label>Credits</label>
     ${(d.credits || []).map((c, i) => `<div class="row credit"><select data-credit="${i}" data-k="word" aria-label="What they did">${CREDIT_WORDS.map((w) => `<option ${creditWord(c) === w ? 'selected' : ''}>${w}</option>`).join('')}</select><select data-credit="${i}" data-k="kind" aria-label="Who">${CREDIT_KINDS.map(([v, l]) => `<option value="${v}" ${creditKind(c) === v ? 'selected' : ''}>${l}</option>`).join('')}</select>${creditKind(c) === 'custom' ? `<input data-credit="${i}" data-k="role" value="${esc(c.role || '')}" placeholder="Their title, e.g. our founder">` : ''}<input data-credit="${i}" data-k="name" value="${esc(c.name || '')}" placeholder="${creditKind(c) === 'other' ? 'Who, e.g. Our Studio Associate Chad' : 'Name (optional)'}"><button class="link" data-creditdel="${i}" title="Remove this credit" aria-label="Remove this credit">\u2715</button></div>`).join('')}
     <button class="link" id="addCredit">\uff0b Add a credit</button>
+    <label>Links to a set or MOC</label>
+    ${(d.links || []).map((l, i) => `<div class="row credit"><select data-link="${i}" data-k="word" aria-label="How it is related">${LINK_WORDS.map((w) => `<option ${linkWord(l) === w ? 'selected' : ''}>${w}</option>`).join('')}</select><select data-link="${i}" data-k="kind" aria-label="What it links to">${LINK_KINDS.map(([v, t]) => `<option value="${v}" ${linkKind(l) === v ? 'selected' : ''}>${t}</option>`).join('')}</select><input data-link="${i}" data-k="number" value="${esc(l.number || '')}" aria-label="${linkKind(l) === 'set' ? 'Set number' : linkKind(l) === 'moc' ? 'MOC number' : 'Web address'}" placeholder="${linkKind(l) === 'set' ? 'Set number, e.g. 10294' : linkKind(l) === 'moc' ? 'MOC number, e.g. 12345' : 'Web address'}"><input data-link="${i}" data-k="name" value="${esc(l.name || '')}" placeholder="Name (optional)">${linkKind(l) === 'set' ? '' : `<input data-link="${i}" data-k="author" value="${esc(l.author || '')}" placeholder="Author or authors (optional)">`}<button class="link" data-linkqr="${i}" title="Print this link as the QR code" ${rowURL(l) ? '' : 'disabled'}>QR</button><button class="link" data-linkdel="${i}" aria-label="Remove this link">\u2715</button></div><div class="sub" data-linksub="${i}">${esc(linkRowHint(l))}</div>`).join('')}
+    <button class="link" id="addLink">\uff0b Add a link</button>
     <label>Other notes<textarea data-f="notes" rows="5" placeholder="Anything else builders should know. Shown on the About page.">${esc(d.notes || '')}</textarea></label>
     <div class="chks"><label class="chk"><input type="checkbox" data-b="includeAbout" ${d.includeAbout ? 'checked' : ''}>About page</label><label class="chk"><input type="checkbox" data-b="includeParts" ${d.includeParts ? 'checked' : ''}>Parts list</label><label class="chk"><input type="checkbox" data-b="includeFinished" ${d.includeFinished ? 'checked' : ''}>Finished page</label></div>
     <label class="chk"><input type="checkbox" data-b="partTicks" ${d.partTicks ? 'checked' : ''}>Boxes to tick off on the parts list</label>
@@ -705,6 +711,9 @@ function openSettings(cloud = null) {
   const dlg = $('#settings');
   const get = (k, d = '') => localStorage.getItem(k) || d;
   dlg.querySelector('form').innerHTML = `<h2>Settings</h2>
+    <h3>Appearance</h3><select name="theme">${[['auto', 'Same as this device'], ['light', 'Light'], ['dark', 'Dark']].map(([k, l]) => `<option value="${k}" ${get('theme', 'auto') === k ? 'selected' : ''}>${l}</option>`).join('')}</select>
+    <p class="sub">Guide pages stay white: they show what prints.</p>
+    <div id="edition" hidden></div>
     <h3>Steps per page</h3><select name="steps.perPage">${PER_PAGE_CHOICES.map(([v, l]) => `<option value="${v}" ${appStepsPerPage() === v ? 'selected' : ''}>${v ? l : 'Auto: up to 4 a page, spread evenly (default)'}</option>`).join('')}</select>
     ${S.doc && S.doc.stepsPerPage != null ? `<p class="sub"><b>The open guide has its own number (${esc(perPageLabel(stepsPerPage(S.doc)))}), so this won't change it.</b> To use this setting, choose From Settings under Steps per page in the guide.</p>` : ''}
     <p class="sub">Every guide uses this unless you pick a number for that guide (Guide → Steps per page). In Auto, a step with callouts or more than 8 kinds of parts gets a page of its own. Finished fills a free space after the last step. Pick 1 to keep every page separate.</p>
@@ -724,7 +733,8 @@ function openSettings(cloud = null) {
       <div class="row"><button type="button" data-act="pcConnect">${st.connected ? 'Reconnect' : 'Connect with Google'}</button>${st.url ? '<button type="button" class="link" data-act="pcForget">Disconnect</button>' : ''}</div>`; })()}
     <div class="row">${window.AndroidBridge ? '<button type="button" class="link" id="wnOpen">What\u2019s new</button>' : '<span></span>'}<button value="ok" class="gold">Done</button></div>`;
   const wn = dlg.querySelector('#wnOpen'); if (wn) wn.onclick = showAllUpdates;
-  renderAIOrder();
+  renderAIOrder(); editionSettings(page);
+  dlg.querySelector('select[name="theme"]').onchange = (e) => { localStorage.setItem('theme', e.target.value); window.applyTheme?.(); };
   dlg.querySelector('#ldrawFolder').onchange = (e) => { S.lib.addFolder(e.target.files); status(`LDraw library: ${S.lib.folder.size} files ready. Reopen the .ldr to use it.`); };
   for (const p of PROVIDERS) {
     renderModels(p);
@@ -816,11 +826,29 @@ window.MOC = { openFile, state: S, renderAll };   // handy for testing from the 
 models.refreshStale();
 setInterval(() => models.refreshStale(), 3600000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) models.refreshStale(); });
-await loadColors();
+await Promise.all([loadColors(), loadEdition().catch(() => null)]);
 renderAll();
 status('Open an instructions PDF or a Stud.io / LDraw model to start.');
 showAfterUpdate();
 
+// links to a set, a MOC or a web page: as many as wanted
+const linkRowHint = (l) => rowProblem(l) || (rowURL(l) ? `${linkWord(l)} ${rowTitle(l)}` : '');
+document.addEventListener('input', (e) => {
+  const t = e.target, i = t.dataset && t.dataset.link; if (i === undefined || !S.doc || !(S.doc.links || [])[i]) return;
+  const l = S.doc.links[i], k = t.dataset.k; l[k] = t.value;
+  if (k === 'kind') { if (t.value === 'set') delete l.author; renderAll(); }
+  else { const sub = document.querySelector(`[data-linksub="${i}"]`), qr = document.querySelector(`[data-linkqr="${i}"]`); if (sub) sub.textContent = linkRowHint(l); if (qr) qr.disabled = !rowURL(l); }
+  saveRun(); schedulePreview();
+});
+document.addEventListener('click', (e) => {
+  const b = e.target.closest && e.target.closest('#addLink, [data-linkdel], [data-linkqr]'); if (!b || !S.doc) return;
+  const l = S.doc.links || [];
+  if (b.id === 'addLink') l.push({ word: LINK_WORDS[0], kind: 'set', number: '', name: '' });
+  else if (b.dataset.linkqr !== undefined) { const u = rowURL(l[Number(b.dataset.linkqr)]); if (u) { S.doc.link = u; status('That link is now the QR code. It prints on the Finished page.'); } }
+  else l.splice(Number(b.dataset.linkdel), 1);
+  if (l.length) S.doc.links = l; else delete S.doc.links;
+  renderAll(); saveRun(); schedulePreview();
+});
 // credits: as many lines as wanted, each with what they did, who, and a name
 document.addEventListener('input', (e) => {
   const t = e.target, i = t.dataset && t.dataset.credit; if (i === undefined || !S.doc || !(S.doc.credits || [])[i]) return;
@@ -835,3 +863,10 @@ document.addEventListener('click', (e) => {
   if (l.length) S.doc.credits = l; else delete S.doc.credits;
   renderAll(); saveRun(); schedulePreview();
 });
+
+// the guided tutorial: the ? button; a first-time visitor gets a one-line pointer to it
+$('#tour').onclick = () => startTutorial({
+  hasGuide: () => !!S.doc,
+  openSample: async () => { const r = await fetch('assets/tutorial-tower.io'); await openFile(new File([await r.blob()], 'tutorial-tower.io')); },
+});
+if (!tutorialSeen() && !S.doc) status('New here? Press ? at the top for a short tutorial.');

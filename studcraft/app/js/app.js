@@ -723,7 +723,7 @@ function setupFrameMaker() {
   for (const id of ['fmW', 'fmH', 'fmCourses', 'fmCap', 'fmHang']) $(id).addEventListener('input', renderFrameMaker);
   $('fmCopyXml').addEventListener('click', async () => {
     if (!frameMaker.kit) return;
-    const condition = await askCondition();
+    const condition = await askCondition(false);
     if (!condition) return;
     const xml = condition === 'NEW' ? frameMaker.kit.xml : frameMaker.kit[`xml${condition}`];
     copy(xml, `BrickLink wanted list (${condition === 'MIXED' ? 'new or used' : condition.toLowerCase()}) copied. On BrickLink: Want > Upload, then paste.`);
@@ -853,7 +853,7 @@ function renderExports() {
       if (!needResult()) return;
       const condition = asksCondition(f.id) ? await askCondition() : 'NEW';
       if (!condition) return;
-      const out = await callWorker('csv', { format: f.id, condition });
+      const out = await callWorker('csv', { format: f.id, condition, spares: wantsSpares(f.id) });
       download(out.text, out.name, 'text/csv;charset=utf-8');
     } })))));
   const quotes = new Map((state.result?.quotes ?? []).map((q) => [q.id, q]));
@@ -868,14 +868,14 @@ function renderExports() {
           if (!needResult()) return;
           const condition = asksCondition(m.id) ? await askCondition() : 'NEW';
           if (!condition) return;
-          const out = await callWorker('cart', { marketplace: m.id, condition });
+          const out = await callWorker('cart', { marketplace: m.id, condition, spares: wantsSpares(m.id) });
           download(out.text, out.name, out.name.endsWith('.xml') ? 'application/xml' : 'text/csv;charset=utf-8');
         } }),
         el('button', { class: 'btn ghost', type: 'button', text: 'Copy', onclick: async () => {
           if (!needResult()) return;
           const condition = asksCondition(m.id) ? await askCondition() : 'NEW';
           if (!condition) return;
-          const out = await callWorker('cart', { marketplace: m.id, condition });
+          const out = await callWorker('cart', { marketplace: m.id, condition, spares: wantsSpares(m.id) });
           copy(out.text, 'Copied.');
         } }),
         link));
@@ -883,8 +883,9 @@ function renderExports() {
 }
 
 /** Asks "New, used or mixed?" before a BrickLink or BrickOwl list. Resolves to NEW, USED, MIXED, or null for Cancel. */
-function askCondition() {
+function askCondition(offerSpares = true) {
   const d = $('conditionDialog');
+  $('conditionSpares').checked = false; $('conditionSparesRow').hidden = !offerSpares;
   return new Promise((resolve) => {
     const done = (value) => { d.removeEventListener('close', onClose); for (const b of buttons) b.onclick = null; if (d.open) d.close(); resolve(value); };
     const onClose = () => done(null);
@@ -895,6 +896,7 @@ function askCondition() {
   });
 }
 const asksCondition = (id) => ['BRICKLINK_BRICKOWL', 'BRICKLINK', 'BRICKOWL'].includes(id);
+const wantsSpares = (id) => asksCondition(id) && $('conditionSpares').checked;
 
 /* ---------- stud editor ---------- */
 let editor = null;

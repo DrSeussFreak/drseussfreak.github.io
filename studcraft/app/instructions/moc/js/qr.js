@@ -117,8 +117,12 @@ export function drawQR(pdf, page, text, x, y, size, color) {
   const m = qrMatrix(text); if (!m) return false;
   const H = page.getHeight();
   page.drawSvgPath(qrPath(m, size), { x, y: H - y, color });
-  const { PDFString } = window.PDFLib;
-  page.node.addAnnot(pdf.context.register(pdf.context.obj({ Type: 'Annot', Subtype: 'Link', Rect: [x, H - y - size, x + size, H - y], Border: [0, 0, 0], A: { Type: 'Action', S: 'URI', URI: PDFString.of(encodeURI(decodeSafe(text))) } })));
+  linkSpot(pdf, page, text, x, y, size, size);
   return true;
 }
 const decodeSafe = (s) => { try { return decodeURI(s); } catch { return s; } };
+/** Makes a spot on a pdf-lib page open a web page when it is clicked. x, y from the top left. */
+export function linkSpot(pdf, page, url, x, y, w, h) {
+  const H = page.getHeight(), { PDFString } = window.PDFLib;
+  page.node.addAnnot(pdf.context.register(pdf.context.obj({ Type: 'Annot', Subtype: 'Link', Rect: [x, H - y - h, x + w, H - y], Border: [0, 0, 0], A: { Type: 'Action', S: 'URI', URI: PDFString.of(encodeURI(decodeSafe(url))) } })));
+}

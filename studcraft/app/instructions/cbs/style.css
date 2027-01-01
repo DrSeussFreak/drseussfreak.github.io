@@ -100,3 +100,13 @@ body.busy #whatsNew button { opacity: 1; pointer-events: auto; }
 .credit { flex-wrap: wrap; gap: 6px; align-items: center; }
 .credit select { flex: 0 0 auto; width: auto; }
 .credit input { flex: 1 1 140px; min-width: 0; }
+/* the guided tutorial */
+#tutorial { position: fixed; inset: 0; z-index: 1000; }
+.tutShade { position: absolute; inset: 0; background: rgba(0, 0, 0, .55); }
+.tutRing { position: absolute; border-radius: 10px; box-shadow: 0 0 0 3px #ffd54a, 0 0 0 9999px rgba(0, 0, 0, .55); pointer-events: none; }
+.tutCard { position: absolute; width: min(360px, calc(100vw - 16px)); background: var(--panel); color: var(--ink); border-radius: 12px; padding: 14px 16px; box-shadow: 0 10px 40px rgba(0, 0, 0, .45); font-size: 14px; }
+.tutCard h2 { margin: 0 0 6px; } .tutCard p { margin: 6px 0 10px; line-height: 1.4; }
+.tutTopic { font-size: 11px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
+.tutRow { display: flex; align-items: center; gap: 6px; } .tutRow .spacer { flex: 1; }
+.tutMenu { left: 50%; top: 50%; transform: translate(-50%, -50%); max-height: calc(100vh - 24px); overflow: auto; }
+.tutMenu button { display: block; width: 100%; margin: 6px 0; text-align: left; } .tutMenu button.gold, .tutMenu button.link { text-align: center; }

@@ -6,6 +6,7 @@ import { embedPicture } from './pdfpics.js';
 import { creditLine, creditSpecs, linkURL, linkWords, noteParas, skillLine, timeLine } from './about.js';
 import { drawQR } from './qr.js';
 import { kidGroups } from './steplayout.js';
+import { stampPages } from './edition.js';
 const { PDFDocument, rgb } = window.PDFLib;
 
 const W = 792, H = 612, PARTS = 12;
@@ -219,5 +220,6 @@ export async function renderKidPDF(d, pics, srcBytes, theme) {
     if (theme.smallPrint) text(theme.smallPrint, 96, 556, 600, 5.6, MUTED, { center: true });
     bricks();
   }
+  stampPages(pdf, F, rgb);
   return pdf.save();
 }
