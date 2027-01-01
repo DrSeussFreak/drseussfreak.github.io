@@ -65,7 +65,7 @@ ul { margin: 0; padding-left: 18px; }
   aside { width: 100%; border-right: none; }
   #side { max-height: none; }
   #pages { padding: 10px; }
-  header .brand, header #export { display: none; }
+  header .brand { display: none; }
   header { gap: 6px; padding-left: 10px; padding-right: 10px; }
   header button { padding: 7px 9px; font-size: 12px; line-height: 1.15; }
   .bar { position: sticky; bottom: 0; }
@@ -144,3 +144,6 @@ body.busy #tutorial button:not(:disabled) { opacity: 1; pointer-events: auto; }
   main:not(:has(.drop)) { padding-bottom: 130px; } body:not(:has(.drop)) #status { display: none; }
   body[data-view=change]:not(:has(.drop)) #pages, body[data-view=preview]:not(:has(.drop)) aside { display: none; }
 }
+
+details.more { margin: 8px 0; }
+details.more > summary { cursor: pointer; font-weight: 600; padding: 8px 0; }
