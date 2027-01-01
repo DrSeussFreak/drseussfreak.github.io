@@ -391,6 +391,8 @@ function renderFrame() {
   $('frameSwatches').hidden = color === null || !supported;
   $('frameHangerRow').hidden = color === null || !supported || wall;
   $('frameHanger').checked = extras.hanger();
+  $('joinRow').hidden = color !== null || wall || backing !== 'PLATES_16X16' || !(Number($('gridW').value) > 16 || Number($('gridH').value) > 16);
+  $('joinPlates').checked = extras.join();
   $('frameSwatches').replaceChildren(...choices.map((id) => el('button', {
     type: 'button', class: 'plate-swatch', role: 'radio', title: `${name(id)} frame`, 'aria-label': `${name(id)} frame`,
     'aria-checked': String(color === id), onclick: () => extras.setFrame(id),
@@ -2115,6 +2117,7 @@ function wire() {
   $('plateMixOn').addEventListener('change', (e) => { plateMix.open = e.target.checked; plateMix.pick = -1; if (!e.target.checked) extras?.setMix([]); renderPlate(); });
   $('plateMixReset').addEventListener('click', () => { plateMix.pick = -1; extras?.setMix([]); });
   $('frameOn').addEventListener('change', (e) => extras?.setFrame(e.target.checked ? (state.catalog?.frameColors?.[0] ?? 11) : null));
+  $('joinPlates').addEventListener('change', (e) => extras?.setJoin(e.target.checked));
   $('frameHanger').addEventListener('change', (e) => extras?.setHanger(e.target.checked));
   for (const id of ['tolerance', 'brightness', 'contrast', 'saturation']) $(id).addEventListener('input', () => scheduleConvert());
   for (const id of ['gridW', 'gridH']) {

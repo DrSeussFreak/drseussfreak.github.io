@@ -24,6 +24,7 @@ export function encodeExtras(x) {
   if (x.part) out.push(`u=${x.part}`);
   if (x.frame !== null && x.frame !== undefined) out.push(`f=${x.frame}`);
   if (x.frame !== null && x.frame !== undefined && x.hanger !== true) out.push('g=0');
+  if (x.join === false) out.push('j=0');
   if (x.level) out.push(`l=${x.level}`);
   return out.join(';');
 }
@@ -48,6 +49,7 @@ export function decodeExtras(text) {
     else if (part[0] === 'u' && /^[A-Za-z0-9.-]{1,40}$/.test(value)) x.part = value;
     else if (part[0] === 'f' && /^[0-9]{1,4}$/.test(value)) x.frame = +value;
     else if (part[0] === 'g' && value === '0') x.hanger = false;
+    else if (part[0] === 'j' && value === '0') x.join = false;
     else if (part[0] === 'l' && /^[1-5]$/.test(value)) x.level = +value;
   }
   // A frame saved before the hanger was a choice has no 'g': it keeps the hanger it was made with.
@@ -328,6 +330,9 @@ export function createExtras({ el, engine, store, colors, catalog, getSize, getS
     setFrame(id) { if ((x.frame ?? null) === (id ?? null)) return; x.frame = id ?? null; commit(0); },
     /** Whether the frame gets a wall hanger on the back. Off unless asked for. */
     hanger: () => x.hanger === true,
+    /** Plates across the seams on the back when there is no frame. On unless turned off. */
+    join: () => x.join !== false,
+    setJoin(on) { if ((x.join !== false) === on) return; x.join = on; commit(0); },
     setHanger(on) { if ((x.hanger === true) === on) return; x.hanger = on; commit(0); },
     /** A Rebrickable 1x1 element for every stud (Rebrickable part number), or null for the style's own part. */
     studPart: () => x.part,

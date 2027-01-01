@@ -3,7 +3,8 @@
 import { kidWords, swapLine } from './swaps.js';
 import { colorBanner, colorHeading, colorLabel, ideaRGB, isIdea } from './guide.js';
 import { embedPicture } from './pdfpics.js';
-import { creditLine, creditSpecs, noteParas, skillLine } from './about.js';
+import { creditLine, creditSpecs, linkURL, linkWords, noteParas, skillLine, timeLine } from './about.js';
+import { drawQR } from './qr.js';
 import { kidGroups } from './steplayout.js';
 const { PDFDocument, rgb } = window.PDFLib;
 
@@ -83,7 +84,7 @@ export async function renderKidPDF(d, pics, srcBytes, theme) {
   begin(tint(COLORS[3]));
   if (logo) { circle(72, 66, 42, rgb(0.98, 0.98, 0.98)); const lh = 84 * logo.height / logo.width; page.drawImage(logo, { x: 30, y: H - 66 - lh / 2, width: 84, height: lh }); }
   const tx0 = logo ? 126 : 40; title(d.title, tx0, 26, W - 2 * tx0, 56);
-  const sub = [creditLine(d) || 'Let\u2019s build it!', skillLine(d)].filter(Boolean).join('  \u00b7  ');
+  const sub = [creditLine(d) || 'Let\u2019s build it!', skillLine(d), timeLine(d)].filter(Boolean).join('  \u00b7  ');
   text(sub, 126, 96, 540, creditSpecs(d).length > 1 || sub.length > 44 ? 13 : 20, C[3], { center: true, maxH: 34 });
   box(140, 134, 512, note ? 324 : 366, 22, WHITE, C[3], 3); await pic(d.hero, 158, 148, 476, note ? 296 : 338);
   if (note) { box(170, 470, 452, 38, 19, YELLOW); title(colorHeading(d) + '!', 186, 475, 420, 23); }
@@ -209,7 +210,11 @@ export async function renderKidPDF(d, pics, srcBytes, theme) {
     begin(tint(COLORS[1])); title('You did it!', 40, 20, 712, 66, C[0]);
     text(d.finishedTagline || 'High five! Show everyone what you made.', 90, 104, 612, 18, INK, { center: true, maxH: 26 });
     box(186, 142, 420, 328, 22, WHITE, YELLOW, 5); await pic(d.hero, 204, 156, 384, 300);
-    for (const [k, [x, y, r]] of [[100, 200, 40], [66, 310, 28], [120, 402, 34], [692, 200, 40], [726, 310, 28], [672, 402, 34]].entries()) star(x, y, r, YELLOW, C[k % 5], 3);
+    for (const [k, [x, y, r]] of [[100, 200, 40], [66, 310, 28], [120, 402, 34], [692, 200, 40], [726, 310, 28], [672, 402, 34]].entries()) if (k < 3 || !linkURL(d)) star(x, y, r, YELLOW, C[k % 5], 3);
+    if (linkURL(d)) { // in place of the stars on the right
+      box(628, 216, 136, 180, 14, WHITE, YELLOW, 3); drawQR(pdf, page, linkURL(d), 644, 232, 104, rgb(0, 0, 0));
+      text(linkWords(d), 636, 346, 120, 13, INK, { center: true, maxH: 40 });
+    }
     text('Super Builder:', 96, 500, 160, 19); box(246, 520, 260, 2, 1, INK); text('Date:', 524, 500, 70, 19); box(582, 520, 116, 2, 1, INK);
     if (theme.smallPrint) text(theme.smallPrint, 96, 556, 600, 5.6, MUTED, { center: true });
     bricks();
